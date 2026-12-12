@@ -45,6 +45,33 @@ describe('Page chat projection', () => {
     expect(render([], [user, reply], [task], { deliverables: { task: { ...saved, excluded: undefined } } }))
       .not.toContain('class="page-card"');
   });
+  it('scans the result index once per snapshot, preserving explicit pages over older entries with the same id', () => {
+    let scans = 0;
+    const stale = { ...page, title: '旧标题', page: { content: '旧内容' } };
+    const deliverables = new Proxy({ task: stale }, {
+      ownKeys(target) { scans++; return Reflect.ownKeys(target); },
+    });
+    const html = render([page], [user, reply], [task], { deliverables });
+    expect(html.match(/class="page-card"/gu)).toHaveLength(1);
+    expect(html).toContain('工作报告');
+    expect(html).not.toMatch(/旧内容|旧标题/u);
+    expect(scans).toBe(1);
+  });
+  it('keeps each equally recent edition and links an older one to the first highest version', () => {
+    const next = { ...page, taskId: 'next', id: 'next', version: 2, title: '新版甲' };
+    const tied = { ...next, taskId: 'tied', id: 'tied', title: '新版乙' };
+    const html = render([page, next, tied]);
+    expect(html.match(/class="page-card"/gu)).toHaveLength(2);
+    expect(html.match(/打开最新的新版甲/gu)).toHaveLength(1);
+    expect(html).toContain('打开新版乙');
+    expect(html).not.toContain('打开最新的新版乙');
+  });
+  it('uses the first assistant reply as a legacy preview when no task response remains', () => {
+    const later = { ...reply, id: 'later', content: '第二条回执' };
+    const html = render([{ ...page, page: undefined, excluded: false }], [user, reply, later]);
+    expect(html).toContain('独立文档内容');
+    expect(html).not.toContain('第二条回执');
+  });
   it('keeps group pages and unrelated results from the bot-wide index out of a private conversation', () => {
     const grouped = { ...page, id: 'group-page', taskId: 'group-task', groupId: 'group-id', title: '群里发布的报告' };
     const offscreen = { ...page, id: 'older-page', taskId: 'older-task', title: '未加载的历史报告' };
@@ -81,6 +108,8 @@ describe('Page chat projection', () => {
   it('does not expose a handoff Page in the specialist private chat through the legacy map', () => {
     const child = { ...task, origin: 'delegation' as const, parentTaskId: 'parent' };
     expect(render([], [user, reply], [child], { deliverables: { task: page } })).not.toContain('class="page-card"');
+    // Even a duplicate listing must not override the task chosen for this message.
+    expect(render([], [user, reply], [child, task], { deliverables: { task: page } })).not.toContain('class="page-card"');
   });
 });
 

@@ -43,6 +43,18 @@ describe('chat day labels', () => {
     expect(dayLabel('2025-12-31T09:00:00+08:00', NOW)).toBe('2025年12月31日');
   });
 
+  it('shows Shanghai clock times on both sides of midnight even with a hidden system entry', () => {
+    const html = render([
+      message('a', '2026-10-15T15:59:00Z'),
+      message('b', '2026-10-15T16:00:00Z', 'system'),
+      message('c', '2026-10-15T16:01:00Z', 'assistant'),
+    ]);
+    expect(html.match(/role="separator"/gu)).toHaveLength(2);
+    expect(html).toContain('23:59</time>');
+    expect(html).toContain('00:01</time>');
+    expect(html).not.toContain('内容 b');
+  });
+
   it('inserts one divider before the first message of each day', () => {
     const html = render([
       message('a', '2026-10-15T09:00:00+08:00'),

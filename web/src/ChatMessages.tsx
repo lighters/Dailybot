@@ -1,7 +1,7 @@
 import { taskSimulation } from '../../src/contracts/page-facts';
 import { sameAppSource } from '../../src/contracts/app-source';
 import { withDigest } from '../../src/contracts/digest';
-import { Fragment, useState } from 'react';
+import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CHAT_PAGE_MAX,
   canRetrySimulation,
@@ -147,8 +147,9 @@ function elsewhereNote(status: CommandRun['status'], lead: string): string {
 
 /** Command cards of a task and of the specialist tasks it handed off, oldest first, each under its own assistant's name. */
 function TaskCommands({ chat, bots, taskId, botName, computerLocal, onDecideCommand, onStopCommand }: CommandProps) {
+  if (!chat.commands?.length) return null;
   const children = (chat.delegatedTasks ?? []).filter(t => t.parentTaskId === taskId);
-  const commands = (chat.commands ?? []).filter(c => c.taskId === taskId || children.some(t => t.taskId === c.taskId));
+  const commands = chat.commands.filter(c => c.taskId === taskId || children.some(t => t.taskId === c.taskId));
   // A hand-off's card is decided in the chat that handed the work over (待处理 opens it there); offering it here too
   // would let two chats decide one card.
   const task = chat.tasks.find(t => t.taskId === taskId);
@@ -344,10 +345,6 @@ function sideEffectSaved(task: PresentedTask): boolean {
   return Boolean(task.createdBotId || taskDelegations(task).length);
 }
 
-function hasReply(chat: Chat, taskId: string): boolean {
-  return chat.messages.some(m => m.taskId === taskId && m.role === 'assistant');
-}
-
 function messageClass(message: ChatMessage, resultCard: boolean, record?: PresentedTask): string {
   const origin = record?.origin === 'routine' ? 'scheduled-message' : record?.origin === 'delegation' ? 'delegated-message' : '';
   return `message ${message.role} ${origin} ${resultCard ? 'with-result' : ''}`;
@@ -414,35 +411,71 @@ function PublishedDigest({ task, message, onReply, onAddDraft }: {
   );
 }
 
-function chatPages(props: ChatMessagesProps): Deliverable[] {
+const messageClock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
+
+function tasksById(tasks: TaskRecord[] = []) {
+  const index = new Map<string, TaskRecord>();
+  // Keep the first match, including its hand-off restrictions, as in the original task lookups.
+  for (const task of tasks) if (!index.has(task.taskId)) index.set(task.taskId, task);
+  return index;
+}
+
+/** Project one conversation snapshot, shared by all its messages and unchanged while typing or receiving steps. */
+function prepareChat(chat: Chat, deliverables: ChatMessagesProps['deliverables'], now: Date) {
+  const tasks = tasksById(chat.tasks);
+  const delegated = tasksById(chat.delegatedTasks);
+  const taskForPage = (id: string) => tasks.get(id) ?? delegated.get(id);
+  const replies = new Map<string, ChatMessage>();
+  const visible = [];
+  let previousDay: string | undefined;
+  for (const message of chat.messages) {
+    if (message.role === 'system') continue;
+    if (message.role === 'assistant' && message.taskId !== undefined && !replies.has(message.taskId)) {
+      replies.set(message.taskId, message);
+    }
+    const day = dayKey(message.createdAt);
+    const time = messageClock.format(new Date(message.createdAt));
+    visible.push({ message, time, divider: day !== previousDay ? dayLabel(message.createdAt, now) : undefined });
+    previousDay = day;
+  }
+  const lastUserTaskId = chat.messages.findLast(item => item.role === 'user' && !item.recalledAt)?.taskId;
+
+  // The bot index includes older and unrelated results. Explicit chat pages also include saved work without a reply.
   const pages = new Map<string, Deliverable>();
-  const visibleTasks = new Set([...props.chat.tasks, ...(props.chat.delegatedTasks ?? [])].map(task => task.taskId));
-  const fromIndex = Object.values(props.deliverables ?? {}).filter(page => visibleTasks.has(page.taskId));
-  for (const page of [...fromIndex, ...(props.chat.pages ?? [])]) {
+  const fromIndex = Object.values(deliverables ?? {}).filter(page => taskForPage(page.taskId));
+  for (const page of [...fromIndex, ...(chat.pages ?? [])]) {
     if (page.groupId) continue;
-    const task = props.chat.tasks.find(task => task.taskId === page.taskId);
+    const task = tasks.get(page.taskId);
     if (task?.origin === 'delegation' && task.parentTaskId && !task.groupId) continue;
     if (page.page || page.excluded === false) pages.set(page.id, page);
   }
-  return [...pages.values()];
+  const pagesByTask = new Map<string, Deliverable[]>();
+  const latestByRoot = new Map<string, Deliverable>();
+  for (const page of pages.values()) {
+    const own = pagesByTask.get(page.taskId);
+    if (own) own.push(page);
+    else pagesByTask.set(page.taskId, [page]);
+    const latest = latestByRoot.get(page.rootId);
+    if (!latest || page.version > latest.version) latestByRoot.set(page.rootId, page);
+  }
+  return { tasks, delegated, taskForPage, replies, visible, lastUserTaskId, pagesByTask, latestByRoot };
 }
 
-function TaskPages(props: ChatMessagesProps & { taskId: string }) {
-  const pages = chatPages(props);
-  const own = pages.filter(page => page.taskId === props.taskId);
-  return <>{own.map(page => {
-    const latest = pages.filter(candidate => candidate.rootId === page.rootId)
-      .reduce((current, candidate) => candidate.version > current.version ? candidate : current, page);
-    const tasks = [...props.chat.tasks, ...(props.chat.delegatedTasks ?? [])];
-    const task = tasks.find(item => item.taskId === page.taskId);
+type ChatIndex = ReturnType<typeof prepareChat>;
+
+function TaskPages({ index, taskId, onOpenPage, onReviewResult }: Pick<ChatMessagesProps, 'onOpenPage' | 'onReviewResult'> & {
+  index: ChatIndex; taskId: string;
+}) {
+  return <>{index.pagesByTask.get(taskId)?.map(page => {
+    const candidate = index.latestByRoot.get(page.rootId);
+    const latest = candidate && candidate.version > page.version ? candidate : page;
     return <PageCard
       key={page.id}
       page={latest}
-      task={latest.id === page.id ? task : tasks.find(item => item.taskId === latest.taskId)}
-      preview={page.page?.content ?? task?.response
-        ?? props.chat.messages.find(message => message.taskId === page.taskId && message.role === 'assistant')?.content ?? ''}
+      task={index.taskForPage(latest.taskId)}
+      preview={page.page?.content ?? index.taskForPage(taskId)?.response ?? index.replies.get(taskId)?.content ?? ''}
       updated={latest.id !== page.id}
-      onOpen={props.onOpenPage ?? props.onReviewResult ?? (() => {})}
+      onOpen={onOpenPage ?? onReviewResult ?? (() => {})}
     />;
   })}</>;
 }
@@ -470,27 +503,74 @@ function SaveReply({ task, onSave }: {
   </div>;
 }
 
-function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
-  const { message, chat, bot, bots, onReact, onReply } = props;
-  const record = chat.tasks.find(t => t.taskId === message.taskId) as PresentedTask | undefined;
+// App recreates event handlers as the draft changes. Buttons keep their identity but must always call the
+// handler from the latest committed render. Losing a capability still removes its button immediately.
+type ChatAction = (...args: never[]) => unknown;
+function useChatAction<F extends ChatAction>(action: F): F;
+function useChatAction<F extends ChatAction>(action?: F): F | undefined;
+function useChatAction(action?: ChatAction) {
+  const latest = useRef(action);
+  useLayoutEffect(() => { latest.current = action; }, [action]);
+  const invoke = useCallback((...args: never[]) => latest.current?.(...args), []);
+  return action && invoke;
+}
+
+function useHistoryProps(props: ChatMessagesProps, index: ChatIndex) {
+  const { chat, bot, bots, mode, computerLocal, retryingTaskId, retryingSimulationId } = props;
+  return {
+    index, chat, bot, bots, mode, computerLocal, retryingTaskId, retryingSimulationId,
+    onReact: useChatAction(props.onReact),
+    onReply: useChatAction(props.onReply),
+    onRecall: useChatAction(props.onRecall),
+    onDraft: useChatAction(props.onDraft),
+    onAddDraft: useChatAction(props.onAddDraft),
+    onOpenModels: useChatAction(props.onOpenModels),
+    onOpenBot: useChatAction(props.onOpenBot),
+    onOpenRoutines: useChatAction(props.onOpenRoutines),
+    onRetry: useChatAction(props.onRetry),
+    onResend: useChatAction(props.onResend),
+    onSaveResult: useChatAction(props.onSaveResult),
+    onOpenPage: useChatAction(props.onOpenPage),
+    onReviewResult: useChatAction(props.onReviewResult),
+    onConfirmProposal: useChatAction(props.onConfirmProposal),
+    onDismissProposal: useChatAction(props.onDismissProposal),
+    onQuestionSettled: useChatAction(props.onQuestionSettled),
+    onDecideCommand: useChatAction(props.onDecideCommand),
+    onStopCommand: useChatAction(props.onStopCommand),
+  };
+}
+
+type HistoryProps = ReturnType<typeof useHistoryProps>;
+
+const MessageHistory = memo(function MessageHistory({ taskSteps, ...props }: HistoryProps & Pick<ChatMessagesProps, 'taskSteps'>) {
+  return props.index.visible.map(({ message, time, divider }) => (
+    <Fragment key={message.id}>
+      {divider && <div className="date-divider" role="separator"><span>{divider}</span></div>}
+      <MessageItem
+        {...props}
+        message={message}
+        time={time}
+        steps={message.role === 'assistant' && message.taskId !== undefined ? taskSteps[message.taskId] : undefined}
+      />
+    </Fragment>
+  ));
+});
+
+const MessageItem = memo(function MessageItem(props: HistoryProps & { message: ChatMessage; time: string; steps?: TaskStep[] }) {
+  const { message, chat, bot, bots, index, onReact, onReply } = props;
+  const record = message.taskId === undefined ? undefined : index.tasks.get(message.taskId);
   const creation = record?.createdBotId;
   const scheduledLabel = record && scheduledExecutionLabel(record);
   const userLabel = record?.origin === 'delegation' ? '来自主助手的任务' : scheduledLabel || '你';
   const author = message.role === 'user' ? userLabel : bot.name;
-  const messageTime = new Date(message.createdAt).toLocaleTimeString('zh-CN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Shanghai',
-  });
   const isFailedReply = record && taskOutcome(record).reply === 'failed' && /model_error/i.test(message.content);
   const displayContent = isFailedReply ? friendlyTaskError(record) ?? '聊天回复未完成。' : message.content;
   const isAssistantTask = message.role === 'assistant' && record;
   const isUserTask = message.role === 'user' && record;
   const simulatedRetry = record?.simulationRetryTaskId
-    ? chat.tasks.find(task => task.taskId === record.simulationRetryTaskId)
+    ? index.tasks.get(record.simulationRetryTaskId)
     : undefined;
   const isSimulatedResent = Boolean(simulatedRetry?.status === 'succeeded' && isLiveTask(simulatedRetry));
-  const lastUserTaskId = chat.messages.findLast(item => item.role === 'user' && !item.recalledAt)?.taskId;
   const simulationPending = simulatedRetry?.status === 'queued' || simulatedRetry?.status === 'running';
   if (message.recalledAt) {
     return (
@@ -501,7 +581,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
   }
   // Only what the user typed in this chat; scheduled and delegated messages were not sent by them.
   const recallable = message.role === 'user' && (record?.origin ?? 'chat') === 'chat' && props.onRecall;
-  const pages = chatPages(props).filter(page => page.taskId === record?.taskId);
+  const pages = (record && index.pagesByTask.get(record.taskId)) ?? [];
   const resultCard = Boolean(isAssistantTask && pages.length);
   const isSimulatedReply = Boolean(isAssistantTask && canRetrySimulation(record) && (!resultCard || taskSimulation(record) === true));
   const duplicatesPage = resultCard && pages.some(page => !page.page || page.page.content === message.content);
@@ -530,7 +610,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       <div className="message-label">
         {author}
         {isSimulatedReply && !isSimulatedResent && <span className="message-simulated-badge">模拟回复</span>}
-        <time dateTime={message.createdAt}>{messageTime}</time>
+        <time dateTime={message.createdAt}>{props.time}</time>
       </div>
       {isUserTask && record.appSource && (
         <p className="message-app-source">
@@ -546,7 +626,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       )}
       {isAssistantTask && (
         <>
-          <TaskSteps steps={props.taskSteps[record.taskId]} />
+          <TaskSteps steps={props.steps} />
           <TaskCommands {...props} taskId={record.taskId} botName={bot.name} />
         </>
       )}
@@ -567,7 +647,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       {isAssistantTask && (
         <PublishedDigest task={record} message={message} onReply={props.onReply} onAddDraft={props.onAddDraft} />
       )}
-      {isAssistantTask && <TaskPages {...props} taskId={record.taskId} />}
+      {resultCard && record && <TaskPages {...props} taskId={record.taskId} />}
       {isAssistantTask && !resultCard && props.onSaveResult && record.status === 'succeeded'
         && !record.routineResult && !record.questionId && !record.messageRecalledAt
         && record.origin !== 'summary' && record.origin !== 'delegation'
@@ -595,7 +675,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
           .map(q => (
             <QuestionCard key={q.questionId} question={q} onSettled={props.onQuestionSettled ?? noQuestionReload} />
           ))}
-      {isUserTask && record.status === 'failed' && !record.routineResult && !hasReply(chat, record.taskId)
+      {isUserTask && record.status === 'failed' && !record.routineResult && !index.replies.has(record.taskId)
         && !pages.length && (
         sideEffectSaved(record)
           ? <SavedOperationNotice task={record} bots={bots} onOpenBot={props.onOpenBot} />
@@ -609,19 +689,19 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
             />
           )
       )}
-      {isUserTask && record.status === 'cancelled' && !hasReply(chat, record.taskId) && (
+      {isUserTask && record.status === 'cancelled' && !index.replies.has(record.taskId) && (
         <p className="task-stopped-note">已停止，这项任务不会继续执行。</p>
       )}
       {isUserTask && (
         <>
           <TaskLibrarySnapshot task={record} />
-          {taskDelegations(record).map((receipt, index, receipts) => (
+          {taskDelegations(record).map((receipt, position, receipts) => (
             <DelegationCard
               key={receipt.childTaskId}
               task={record}
               receipt={receipt}
-              last={index === receipts.length - 1}
-              child={chat.delegatedTasks?.find(child => child.taskId === receipt.childTaskId)}
+              last={position === receipts.length - 1}
+              child={index.delegated.get(receipt.childTaskId)}
               color={props.bots.find(candidate => candidate.botId === receipt.botId)?.color}
               onOpenBot={props.onOpenBot}
             />
@@ -645,7 +725,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       {/* Which model answered is a footnote, not part of the reply (issue #4 client feedback). */}
       {isAssistantTask && <ModelUsageBadge usage={record.modelUsage} />}
       {/* Historical simulated reply may only retry explicitly when host is already live; connecting never auto-resends. */}
-      {isAssistantTask && isSimulatedReply && !simulatedRetry && record.taskId === lastUserTaskId && bot.status === 'active' && (
+      {isAssistantTask && isSimulatedReply && !simulatedRetry && record.taskId === index.lastUserTaskId && bot.status === 'active' && (
         <div className="simulated-reply-actions">
           {props.mode === 'live' ? (
             <button
@@ -681,7 +761,7 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
       )}
     </article>
   );
-}
+});
 
 type RunningTaskProps = Pick<
   ChatMessagesProps,
@@ -733,16 +813,17 @@ function RunningTask({ task, bot, steps, partialText, cancellingTaskId, onCancel
 
 export function ChatMessages(props: ChatMessagesProps) {
   const { chat, bot } = props;
-  const tasks = chat.tasks as PresentedTask[];
-  const orphanReceipts = tasks.filter(t => t.routineResult && !t.replyRetryOf && !hasReply(chat, t.taskId));
-  const orphanDigests = tasks.filter(task => task.digest?.length && !task.messageRecalledAt
-    && (task.status === 'failed' || task.status === 'cancelled') && !hasReply(chat, task.taskId));
-  const running = chat.tasks.filter(t => ['queued', 'running'].includes(t.status));
-  const visible = chat.messages.filter(message => message.role !== 'system');
+  // Relative dividers only change at the Shanghai day boundary.
   const now = props.now ?? new Date();
-  const orphanPages = chatPages(props).filter(page => !hasReply(chat, page.taskId));
-  const orphanPageTasks = [...new Set(orphanPages.map(page => page.taskId))];
-
+  const today = dayKey(now.toISOString());
+  const index = useMemo(() => prepareChat(chat, props.deliverables, now), [chat, props.deliverables, today]);
+  const history = useHistoryProps(props, index);
+  const tasks = chat.tasks as PresentedTask[];
+  const orphanReceipts = tasks.filter(t => t.routineResult && !t.replyRetryOf && !index.replies.has(t.taskId));
+  const orphanDigests = tasks.filter(task => task.digest?.length && !task.messageRecalledAt
+    && (task.status === 'failed' || task.status === 'cancelled') && !index.replies.has(task.taskId));
+  const running = chat.tasks.filter(t => ['queued', 'running'].includes(t.status));
+  const orphanPageTasks = [...index.pagesByTask.keys()].filter(id => !index.replies.has(id));
   const userMessageCount = chat.messages.filter(m => m.role === 'user').length;
   const effectiveAvailability = availabilityFromMode(props.mode ?? '', props.availability);
   const showOnboardingWelcome = canSkipOnboardingView({
@@ -775,21 +856,12 @@ export function ChatMessages(props: ChatMessagesProps) {
           mode={props.mode}
         />
       )}
-      {visible.map((message, index) => (
-        <Fragment key={message.id}>
-          {(index === 0 || dayKey(visible[index - 1].createdAt) !== dayKey(message.createdAt)) && (
-            <div className="date-divider" role="separator">
-              <span>{dayLabel(message.createdAt, now)}</span>
-            </div>
-          )}
-          <MessageItem {...props} message={message} />
-        </Fragment>
-      ))}
+      <MessageHistory {...history} taskSteps={props.taskSteps} />
       {orphanPageTasks.map(taskId => {
-        const task = [...tasks, ...(chat.delegatedTasks ?? [])].find(item => item.taskId === taskId);
+        const task = index.taskForPage(taskId);
         return <div key={taskId} className="message assistant" id={`task-message-${taskId}-assistant`} tabIndex={-1}>
           <div className="message-label">{task?.botSnapshot.name ?? bot.name}</div>
-          <TaskPages {...props} taskId={taskId} />
+          <TaskPages {...props} index={index} taskId={taskId} />
           {task?.status === 'failed' && <p className="task-stopped-note">文档已保存 · 回复失败</p>}
           {task?.status === 'cancelled' && <p className="task-stopped-note">文档已保存 · 已停止</p>}
         </div>;
