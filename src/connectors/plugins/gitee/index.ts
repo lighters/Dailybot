@@ -1,4 +1,5 @@
 import { APP_RESOURCE_LIMIT } from '../../../contracts/app-source.js';
+import { giteeLink } from '../../../contracts/work-link.js';
 import { asArray, asRecord, asString, ConnectorError, type ConnectorPlugin, type ConnectorResource } from '../../framework/contract.js';
 import { giteeReadTools } from './read-tools.js';
 import { GITEE_WEB, parseRepoPath } from './shared.js';
@@ -11,9 +12,6 @@ const RESOURCE = {
   pasteHint: '仓库、Issue、PR 链接或 owner/repo',
   exactLookup: true,
 } as const;
-
-// Match the original path before any URL parser can collapse dot segments or turn a backslash into a slash.
-const REPO_LINK = /^https:\/\/gitee\.com\/([^/?#]+\/[^/?#]+)(\/(?:issues\/I[A-Z0-9]+|pulls\/[1-9]\d*))?\/?(?:[?#]\S*)?$/u;
 
 function repository(value: unknown): ConnectorResource | undefined {
   const repo = asRecord(value);
@@ -76,9 +74,7 @@ export const giteePlugin: ConnectorPlugin = {
   },
 
   async checkResource(http, input) {
-    const link = REPO_LINK.exec(input);
-    if (link?.[2] && link[1].endsWith('.git')) return undefined;
-    const id = link ? link[1].replace(/\.git$/u, '') : input;
+    const id = giteeLink(input)?.resource ?? input;
     const path = parseRepoPath(id);
     if (!path) return undefined;
     if (id.length > APP_RESOURCE_LIMIT) throw new ConnectorError('invalid', `仓库路径不能超过 ${APP_RESOURCE_LIMIT} 字。`);

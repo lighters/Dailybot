@@ -484,8 +484,7 @@ export function editableField(tool: EditableTool): EditableField | undefined {
   return { name: tool.editable, minLength: asNumber(schema.minLength) ?? 0, maxLength };
 }
 
-/** A pasted link or id to check (checkResource); longer input is refused before any request. */
-export const RESOURCE_INPUT_CHARACTERS = 500;
+export { RESOURCE_INPUT_CHARACTERS } from '../../contracts/work-link.js';
 
 /** Limits every tool result shares, so one call cannot flood the model context. */
 export const CONNECTOR_LIST_LIMIT = 30;

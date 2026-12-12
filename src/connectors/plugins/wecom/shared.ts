@@ -40,13 +40,7 @@ export function field(value: unknown): string {
   return clip(asString(value), WECOM_FIELD_CHARACTERS)[0];
 }
 
-/** Recognize only official online-document paths and discard any sharing code or location. */
-export function wecomPageLink(value: unknown) {
-  const link = /^https:\/\/doc\.weixin\.qq\.com\/(doc|sheet)\/([A-Za-z0-9][A-Za-z0-9_-]*)\/?(?:[?#]\S*)?$/u.exec(asString(value));
-  if (!link) return undefined;
-  const [, kind, docid] = link;
-  return { kind, docid, url: `https://doc.weixin.qq.com/${kind}/${docid}` };
-}
+export { wecomPageLink } from '../../../contracts/work-link.js';
 
 /** Appended to every read tool's description; `shown` names what the reply may show of the data instead of ids. */
 export function wecomDataNote(shown: string): string {

@@ -1,3 +1,4 @@
+import { feishuDocxToken } from '../../../contracts/work-link.js';
 import { ConnectorError, type ConnectorHttp } from '../../framework/contract.js';
 
 export const FEISHU = {
@@ -39,6 +40,6 @@ export function serviceLink(input: string) {
 export function documentLink(input: string) {
   const link = serviceLink(input);
   if (!link) return undefined;
-  const token = /^\/docx\/([A-Za-z0-9]{27})\/?$/u.exec(link.url.pathname)?.[1];
+  const token = feishuDocxToken(link.url.pathname);
   return token ? { domain: link.domain, token, url: `${link.url.origin}/docx/${token}` } : undefined;
 }

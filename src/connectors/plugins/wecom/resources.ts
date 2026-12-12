@@ -1,4 +1,4 @@
-import { APP_RESOURCE_LIMIT } from '../../../contracts/app-source.js';
+import { wecomPageId as pageId } from '../../../contracts/work-link.js';
 import {
   asRecord,
   asString,
@@ -19,16 +19,8 @@ const MISSING_HINT = '部分所选内容已不在企业微信的可用列表中�
 const RECENT_WINDOW_MS = 7 * 86_400_000;
 // The CLI takes YYYY-MM-DD HH:mm:ss in server time even when the host has another locale and time zone.
 const SERVER_TIME = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'medium' });
-// Smart pages (a1/b1) and smart sheets (s3) have separate APIs.
-const DOCID = /^(?!(?:a1|b1|s3)_)[A-Za-z0-9][A-Za-z0-9_-]*$/u;
 const FILES_DENIED = '请在企业微信工作台 → 智能机器人检查微盘读取或文档搜索权限，无需重新扫码。';
 const SESSIONS_DENIED = '无法列出机器人的最近会话。请在企业微信工作台 → 智能机器人中申请相应权限，无需重新扫码。';
-
-function pageId(docid: unknown): string | undefined {
-  if (typeof docid !== 'string' || !DOCID.test(docid)) return undefined;
-  const id = `page:${docid}`;
-  return id.length <= APP_RESOURCE_LIMIT ? id : undefined;
-}
 
 function chatResource(session: Record<string, unknown>): ConnectorResource {
   const type = asString(session.chat_type) === 'group' ? '群聊' : '单聊';

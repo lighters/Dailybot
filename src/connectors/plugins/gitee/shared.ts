@@ -1,9 +1,8 @@
 import { Type } from '@earendil-works/pi-ai';
+import { giteeRepoParts } from '../../../contracts/work-link.js';
 import { asRecord, asString, ConnectorError } from '../../framework/contract.js';
 
-export const GITEE_WEB = 'https://gitee.com';
-
-const REPO_PATTERN = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/u;
+export { GITEE_WEB } from '../../../contracts/work-link.js';
 
 export const REPO_PARAMETER = Type.String({ description: 'Gitee 仓库，格式 owner/name，例如 acme/widgets' });
 export const ISSUE_NUMBER_PARAMETER = Type.String({ minLength: 1, description: 'Issue 编号，Gitee 是字母数字串，例如 I8ABC' });
@@ -16,9 +15,9 @@ export interface RepoPath {
 }
 
 export function parseRepoPath(repo: string): RepoPath | undefined {
-  const match = REPO_PATTERN.exec(repo);
-  if (!match || match.slice(1).some(part => /^\.+$/u.test(part))) return undefined;
-  const [, owner, name] = match;
+  const parts = giteeRepoParts(repo);
+  if (!parts) return undefined;
+  const { owner, name } = parts;
   return { owner, name, base: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}` };
 }
 
