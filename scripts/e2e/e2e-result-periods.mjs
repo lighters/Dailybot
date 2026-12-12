@@ -14,6 +14,83 @@ const pageUrl = item => `${base}/api/pages/${encodeURIComponent(item.id)}`;
 const detailUrl = item => `${base}/api/deliverables/${encodeURIComponent(item.id)}`;
 const browser = await chromium.launch();
 
+async function saveElsewhere(item, saved) {
+  const reply = await fetch(`${base}/api/tasks/${item.taskId}/deliverable`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ saved }),
+  });
+  assert.equal(reply.status, 200);
+  assert.equal((await reply.json()).deliverable.excluded, !saved);
+}
+
+// The host has periods 1, 2 and 3. A disconnected reader sees period 1 as the predecessor until it checks again.
+async function missedEvents() {
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', error => report.errors.push(error.message));
+  await page.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
+  await page.route('**/api/events*', route => route.abort());
+  await saveElsewhere(seed.second, false);
+  try {
+    await page.goto(base);
+    await page.locator('#chat-composer').waitFor();
+    const { deliverables } = await (await fetch(`${base}/api/deliverables?selection=saved`)).json();
+    const index = deliverables.findIndex(d => d.id === seed.last.id);
+    assert(index >= 0);
+    await page.locator('.rail-results').click();
+    const rows = page.getByRole('region', { name: '已保存成果' }).locator(':scope > .result-entry');
+    try {
+      await button(rows.nth(index), '历史与管理').click();
+    } catch (error) {
+      console.log({ count: await rows.count(), index, errors: report.errors });
+      await page.screenshot({ path: join(out, 'history-offline-failed.png') });
+      throw error;
+    }
+    const panel = page.getByRole('region', { name: '历史与管理' });
+    await button(panel, '对比上期').waitFor();
+    assert.equal(await panel.getByLabel('选择版本').inputValue(), seed.last.id);
+    assert.equal((await (await fetch(detailUrl(seed.last))).json()).period.previous.id, seed.revised.id);
+    await saveElsewhere(seed.second, true);
+    await button(panel, '对比上期').click();
+    const prior = panel.locator('.goal-compare-source').first();
+    assert.match(await prior.innerText(), /上期.*11\/9 .*第 1 版/u);
+    await button(panel, '收起对比').click();
+    await page.route(pageUrl(seed.second), r => r.fulfill({ status: 503, json: { error: '模拟断开' } }), { times: 1 });
+    await button(panel, '对比上期').click();
+    await button(panel, '重试对比').waitFor();
+    await saveElsewhere(seed.second, false);
+    await button(panel, '重试对比').click();
+    assert.match(await prior.innerText(), /上期.*11\/2 .*第 2 版/u);
+    assert.equal(await panel.getByLabel('选择版本').inputValue(), seed.last.id);
+    report.missedEvents = true;
+  } finally {
+    await page.close();
+    await saveElsewhere(seed.second, true);
+  }
+}
+
+async function switchDuringLookup(page, panel) {
+  const gate = Promise.withResolvers();
+  await page.route(detailUrl(seed.update), async route => {
+    const response = await route.fetch();
+    await gate.promise;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  const requested = page.waitForRequest(detailUrl(seed.update));
+  const stale = page.waitForResponse(detailUrl(seed.update));
+  try {
+    await button(panel, '对比上期').click();
+    await requested;
+    await panel.getByLabel('选择版本').selectOption(seed.current.id);
+    await button(panel, '打开第 1 版').waitFor();
+  } finally {
+    gate.resolve();
+  }
+  await (await stale).finished();
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  assert.equal(await panel.getByLabel('选择版本').inputValue(), seed.current.id);
+  assert.equal(await panel.locator('.goal-comparison').count(), 0);
+}
+
 async function history(page) {
   if (await page.locator('.mobile-menu').isVisible()) await page.locator('.mobile-menu').click();
   await page.locator('.rail-results').click();
@@ -74,6 +151,11 @@ try {
     await button(panel, '收起对比').click();
     await editions.waitFor();
     assert.equal(await periods.count(), 0);
+    if (width === 1280) {
+      await switchDuringLookup(page, panel);
+      await panel.getByLabel('选择版本').selectOption(seed.update.id);
+      await editions.waitFor();
+    }
     await panel.getByLabel('对比版本').selectOption({ label: '上期交付' });
     await periods.waitFor();
     await panel.getByLabel('选择版本').selectOption(seed.current.id);
@@ -106,10 +188,21 @@ try {
     await button(panel, '收起对比').evaluate(el => {
       if (document.activeElement !== el) throw new Error('closing the document should return focus to the comparison');
     });
+    if (width === 375) {
+      await saveElsewhere(seed.prior, false);
+      await periods.waitFor({ state: 'detached' });
+      await panel.locator('.goal-compare-toggle').waitFor({ state: 'detached' });
+      await saveElsewhere(seed.prior, true);
+      await button(panel, '对比上期').waitFor();
+      assert.equal(await periods.count(), 0);
+      await button(panel, '对比上期').click();
+      assert.equal(await periods.locator('.added pre').innerText(), '已确认 11 项，待核对 1 项。');
+    }
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     report.cases.push({ width, colorScheme, priorReads });
     await context.close();
   }
+  await missedEvents();
   assert.deepEqual(report.errors, []);
   assert.deepEqual(report.writes, Array(2).fill(`/api/tasks/${seed.current.taskId}/deliverable`));
   console.log(JSON.stringify(report));

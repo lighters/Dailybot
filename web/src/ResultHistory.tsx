@@ -1,9 +1,10 @@
 import { pageFacts, pageNotices, pageVersionLabel, type PageFacts } from '../../src/contracts/page-facts';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Deliverable, DeliveryComparison, DeliveryPeriod } from '../../src/contracts/deliverable';
 import type { TaskRecord } from '../../src/contracts/domain';
 import type { PageDetail } from '../../src/contracts/pages';
-import { api } from './api';
+import { api, ApiError } from './api';
+import { coalesced, subscribeProductEvents } from './events';
 import { ResultChanges } from './ResultChanges';
 import { PeriodChanges, readDelivery, type Edition } from './PeriodChanges';
 import { versionLabels } from './ResultsPanel';
@@ -41,11 +42,13 @@ export function ResultHistory(props: Props) {
 
 function HistoryPage({ result, onBack, onOpen, onOpenPeriod, restorePrevious, onChanged, onSchedule, initialDetail }: Props) {
   const seed = initialDetail?.deliverable.id === result.id ? initialDetail : undefined;
-  const [selectedId, setSelectedId] = useState(result.id);
+  const [edition, setEdition] = useState(result);
+  const selectedId = edition.id;
   const [detail, setDetail] = useState(seed);
   const [task, setTask] = useState(seed?.task);
-  const [comparisonId, setComparisonId] = useState(seed?.deliverable.previousId ?? '');
-  const [compareWith, setCompareWith] = useState(restorePrevious);
+  const [versionChoice, setVersionChoice] = useState<string>();
+  const [periodView, setPeriodView] = useState<'closed' | 'checking' | 'open' | 'failed'>(restorePrevious ? 'open' : 'closed');
+  const latestRead = useRef(0);
   const toggle = useRef<HTMLButtonElement>(null);
   const restoring = useRef(!!restorePrevious);
   const [before, setBefore] = useState(seed?.comparison);
@@ -59,7 +62,8 @@ function HistoryPage({ result, onBack, onOpen, onOpenPeriod, restorePrevious, on
   const current = detail?.deliverable.id === selectedId ? detail : undefined;
   const selected = current?.deliverable;
   const period = current?.period;
-  const comparingPeriods = !!compareWith && compareWith === period?.previous?.id;
+  const comparisonId = versionChoice ?? selected?.previousId ?? '';
+  const comparingPeriods = periodView !== 'closed' && !!period?.previous;
   const currentTask = task && task.taskId === selected?.taskId && task.botId === selected.botId ? task : undefined;
 
   useEffect(() => {
@@ -70,21 +74,62 @@ function HistoryPage({ result, onBack, onOpen, onOpenPeriod, restorePrevious, on
     toggle.current?.scrollIntoView({ block: 'start' });
   }, [current, comparingPeriods]);
 
+  // A later edit or a restored result may change the previous period while both old pages remain readable.
+  // Keep the selected edition fixed; only the host can resolve its current predecessor.
+  const read = useCallback(async (reason: 'load' | 'compare' | 'refresh') => {
+    const request = ++latestRead.current;
+    if (reason === 'compare') setPeriodView('checking');
+    try {
+      const value = await api<ResultHistoryDetail>(`/api/deliverables/${encodeURIComponent(edition.id)}`);
+      if (request !== latestRead.current) return;
+      const item = value.deliverable;
+      if (item.id !== edition.id || item.botId !== edition.botId || item.taskId !== edition.taskId
+        || item.rootId !== edition.rootId || item.version !== edition.version || item.groupId !== edition.groupId) {
+        throw new ApiError('成果版本不一致', 409);
+      }
+      setError('');
+      setDetail(value);
+      setPeriodView(view => !value.period?.previous ? 'closed' : view === 'checking' ? 'open' : view);
+    } catch (e) {
+      if (request !== latestRead.current) return;
+      if (reason === 'load' || (e instanceof ApiError && [403, 404, 409].includes(e.status))) {
+        setDetail(undefined);
+        setError('没能读取成果，请重试。');
+      } else {
+        setPeriodView(view => view === 'closed' ? view : 'failed');
+        if (reason === 'refresh') setError('没能核实最新成果，请重试。');
+      }
+    }
+  }, [edition]);
+
   useEffect(() => {
     let active = true;
     setError('');
     setActionError('');
-    void api<ResultHistoryDetail>(`/api/deliverables/${encodeURIComponent(selectedId)}`).then(value => {
-      if (!active) return;
-      setDetail(value);
-      setComparisonId(value.deliverable.previousId ?? '');
-    }).catch(() => {
-      if (!active) return;
-      setDetail(undefined);
-      setError('没能读取成果，请重试。');
+    void read('load');
+    const refresh = coalesced(async () => { if (active) await read('refresh'); });
+    let disconnected = false;
+    const unsubscribe = subscribeProductEvents({
+      onEvents(events) {
+        if (events.some(e => e.botId === edition.botId && (
+          e.type === 'message.recalled' || e.type === 'bot.updated'
+          || (e.type === 'task.updated' && (e.data.deliverableId || e.data.status === 'succeeded'))
+        ))) refresh();
+      },
+      onReset: refresh,
+      onConnection(connected) {
+        if (connected && disconnected) refresh();
+        disconnected = !connected;
+      },
     });
-    return () => { active = false; };
-  }, [selectedId, attempt]);
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      latestRead.current++;
+      window.removeEventListener('focus', refresh);
+      unsubscribe();
+    };
+  }, [edition.botId, read, attempt]);
 
   useEffect(() => {
     if (!selected) return;
@@ -133,7 +178,8 @@ function HistoryPage({ result, onBack, onOpen, onOpenPeriod, restorePrevious, on
       const receipt = await api<{ deliverable: Deliverable; period?: DeliveryPeriod }>(
         `/api/tasks/${encodeURIComponent(current.deliverable.taskId)}/deliverable`, { saved },
       );
-      setCompareWith(undefined);
+      latestRead.current++;
+      setPeriodView('closed');
       setDetail({ ...current, deliverable: receipt.deliverable, period: receipt.period });
       onChanged();
     } catch {
@@ -180,9 +226,12 @@ function HistoryPage({ result, onBack, onOpen, onOpenPeriod, restorePrevious, on
                 value={selectedId}
                 disabled={busy}
                 onChange={event => {
-                  setSelectedId(event.target.value);
-                  setCompareWith(undefined);
-                  setComparisonId('');
+                  const next = current.versions.find(version => version.id === event.target.value);
+                  if (!next) return;
+                  latestRead.current++;
+                  setEdition(next);
+                  setPeriodView('closed');
+                  setVersionChoice(undefined);
                   setBefore(undefined);
                 }}
               >
@@ -200,8 +249,8 @@ function HistoryPage({ result, onBack, onOpen, onOpenPeriod, restorePrevious, on
                   value={comparingPeriods ? PRIOR_PERIOD : comparisonId}
                   onChange={event => {
                     const id = event.target.value;
-                    setCompareWith(id === PRIOR_PERIOD ? period?.previous?.id : undefined);
-                    if (id !== PRIOR_PERIOD) setComparisonId(id);
+                    if (id === PRIOR_PERIOD) void read('compare');
+                    else { setPeriodView('closed'); setVersionChoice(id); }
                   }}
                 >
                   <option value="">不对比</option>
@@ -218,19 +267,27 @@ function HistoryPage({ result, onBack, onOpen, onOpenPeriod, restorePrevious, on
               <span>计划 · {period.routineName} · {shanghaiTime(period.startedAt, true)}</span>
               {period.previous && (
                 <button type="button" className="goal-compare-toggle" aria-expanded={comparingPeriods} ref={toggle}
-                  onClick={() => setCompareWith(comparingPeriods ? undefined : period.previous?.id)}>
+                  onClick={() => comparingPeriods ? setPeriodView('closed') : void read('compare')}>
                   {comparingPeriods ? '收起对比' : '对比上期'}
                 </button>
               )}
             </div>
           )}
-          {comparingPeriods && period?.previous && (
+          {comparingPeriods && periodView === 'checking' && <p role="status">正在核对上期交付…</p>}
+          {comparingPeriods && periodView === 'failed' && (
+            <div className="goal-delivery-error" role="alert">
+              没能核实上期交付。
+              <button type="button" onClick={() => void read('compare')}>重试对比</button>
+            </div>
+          )}
+          {periodView === 'open' && period?.previous && (
             <HistoryComparison
               key={`${selected.id}:${period.previous.id}`}
               result={selected}
               comparison={{ ...period, previous: period.previous }}
               onOpen={onOpen}
               onOpenPeriod={onOpenPeriod}
+              onRetry={() => void read('compare')}
             />
           )}
           {!comparingPeriods && comparisonError && <p role="alert">{comparisonError}</p>}
@@ -274,8 +331,9 @@ function HistoryPage({ result, onBack, onOpen, onOpenPeriod, restorePrevious, on
 }
 
 // Recheck the source at the moment of opening. Switching editions or closing the panel invalidates a pending read.
-function HistoryComparison({ result, comparison, onOpen, onOpenPeriod }: Pick<Props, 'result' | 'onOpen' | 'onOpenPeriod'> & {
+function HistoryComparison({ result, comparison, onOpen, onOpenPeriod, onRetry }: Pick<Props, 'result' | 'onOpen' | 'onOpenPeriod'> & {
   comparison: DeliveryComparison;
+  onRetry: () => void;
 }) {
   const [target, setTarget] = useState<Edition>();
   const [failed, setFailed] = useState<Edition>();
@@ -303,7 +361,7 @@ function HistoryComparison({ result, comparison, onOpen, onOpenPeriod }: Pick<Pr
           <button type="button" onClick={() => setTarget(failed)}>重试打开</button>
         </div>
       )}
-      <PeriodChanges botId={result.botId} current={result} comparison={comparison} open={setTarget} />
+      <PeriodChanges botId={result.botId} current={result} comparison={comparison} open={setTarget} onRetry={onRetry} />
     </>
   );
 }
