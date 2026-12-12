@@ -11,7 +11,7 @@ export type PresentedTask = TaskRecord & {
 };
 type OutcomeTask = Pick<PresentedTask,
   'status' | 'phase' | 'origin' | 'routineResult' | 'replyStatus' | 'replyRetryOf' | 'replyRetryTaskId' |
-  'routineExecution' | 'recoveredAt' | 'recoveryRetry'
+  'routineExecution' | 'recoveredAt' | 'recoveryRetry' | 'cancellationPending'
 >;
 
 export function recoveryStatusText(task: Pick<TaskRecord, 'status' | 'recoveryRetry'>): string | undefined {
@@ -24,6 +24,10 @@ export function recoveryStatusText(task: Pick<TaskRecord, 'status' | 'recoveryRe
 export function taskOutcome(task: OutcomeTask) {
   const recovery = recoveryStatusText(task);
   const operationSaved = Boolean(task.routineResult && !task.replyRetryOf);
+  const scheduled = task.origin === 'routine' || Boolean(task.routineExecution);
+  if (scheduled && task.cancellationPending) {
+    return { operationSaved, reply: 'retrying' as const, replyLabel: '正在停止', recovery: undefined, canRetry: false };
+  }
   const reply =
     task.replyStatus ??
     (task.status === 'succeeded' ? 'succeeded' : task.status === 'failed' || task.status === 'cancelled' ? 'failed' : 'retrying');
@@ -35,7 +39,6 @@ export function taskOutcome(task: OutcomeTask) {
         : task.replyRetryTaskId || task.replyRetryOf
           ? '聊天回复重试中'
           : '聊天回复生成中';
-  const scheduled = task.origin === 'routine' || Boolean(task.routineExecution);
   const scheduledLabel =
     ['queued', 'running'].includes(task.status) && /等待恢复/.test(task.phase)
       ? '等待恢复执行'
@@ -117,6 +120,7 @@ export function routineRunLabel(
 ): string {
   // A mail-triggered plan keeps an inert one-time schedule (src/bots/workspace.ts); it is not a one-time plan.
   if (routine.schedule?.kind === 'once' && !routine.trigger && task) {
+    if (task.cancellationPending) return '正在停止';
     if (task.status === 'succeeded') return '已完成';
     if (task.status === 'failed') return '本次执行失败';
     if (task.status === 'cancelled') return '本次已取消';

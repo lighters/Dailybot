@@ -12,6 +12,7 @@ import { MAIL_MAILBOX_CHARACTERS } from '../connectors/plugins/imap/read-tools.j
 import type { ProductStore } from '../storage/product-store.js';
 import type { SendOptions, TaskService } from '../tasks/service.js';
 import type { BotRoutine } from '../bots/workspace.js';
+import { routineRunBusy } from './schedule.js';
 import {
   MAIL_POLL_INTERVAL_MS, MAIL_TRIGGER_FILTER_CHARACTERS, MAIL_TRIGGER_SOURCE, type MailTrigger,
 } from './mail-trigger.js';
@@ -187,7 +188,7 @@ export class MailTriggerService {
     if (!this.eligible(routine) || this.polling.has(routineId)) return undefined;
     // A run still going takes the next mails with it later: the cursor stays, so they coalesce into one run.
     const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
-    if (last && ['queued', 'running'].includes(last.status)) return undefined;
+    if (routineRunBusy(last)) return undefined;
     const availability = this.modelAvailability?.();
     if (availability && !availability.canRun) {
       this.waitWith(routine, modelAdmissionError(availability).message);

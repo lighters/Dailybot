@@ -17,7 +17,7 @@ import { GOAL_KIND, type Goal, type RoutineGoalChoice } from '../contracts/goals
 import { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
 import {
-  describeSchedule, nextOccurrence, PREVIOUS_STILL_RUNNING, untilEnds, validateSchedule, type RoutineSchedule,
+  describeSchedule, nextOccurrence, PREVIOUS_STILL_RUNNING, routineRunBusy, untilEnds, validateSchedule, type RoutineSchedule,
 } from '../routines/schedule.js';
 import { routineIntent, singleRoutineReference } from '../routines/intent.js';
 import { MailTriggerService, validateMailTrigger } from '../routines/triggers.js';
@@ -450,7 +450,7 @@ export class WorkspaceService {
   /** The plan's latest run has not ended; a command card it waits on can keep it going for days. */
   private lastRunBusy(routine: BotRoutine): boolean {
     const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
-    return Boolean(last && ['queued', 'running'].includes(last.status));
+    return routineRunBusy(last);
   }
 
   /**

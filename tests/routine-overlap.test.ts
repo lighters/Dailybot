@@ -38,7 +38,7 @@ function setup() {
   return { store, tasks, workspace, bot, runs, routine };
 }
 
-test('an hourly plan whose run waits on a command card skips the next due time, then runs once that run ends', () => {
+test.each(['running', 'stopping'])('an hourly plan skips a due time while its run is %s, then resumes on schedule', state => {
   const f = setup();
   const created = f.workspace.createRoutine(f.bot.botId, {
     name: '磁盘巡检', prompt: '看一下磁盘', schedule: { kind: 'interval', intervalMinutes: 60 }, requestId: 'r1',
@@ -49,6 +49,7 @@ test('an hourly plan whose run waits on a command card skips the next due time, 
   const first = f.runs()[0];
   // The run is parked on a confirmation card: its task stays running.
   f.tasks.patch(first.taskId, { status: 'running' });
+  if (state === 'stopping') f.tasks.requestCancel(first.taskId);
 
   const secondDue = Date.parse(f.routine(created.id).nextRunAt!);
   f.workspace.tick(secondDue);
@@ -59,7 +60,8 @@ test('an hourly plan whose run waits on a command card skips the next due time, 
   expect(skipped.paused).toBeFalsy();
   expect(Date.parse(skipped.nextRunAt!)).toBeGreaterThanOrEqual(secondDue + HOUR);
 
-  f.tasks.finish(first.taskId, 'succeeded', '磁盘正常');
+  if (state === 'stopping') f.tasks.settleCancel(first.taskId);
+  else f.tasks.finish(first.taskId, 'succeeded', '磁盘正常');
   // Once the run has ended the note is stale: the next tick, due or not, clears it.
   f.workspace.tick(Date.parse(skipped.nextRunAt!) - 1);
   expect(f.runs()).toHaveLength(1);
@@ -69,6 +71,26 @@ test('an hourly plan whose run waits on a command card skips the next due time, 
   const resumed = f.routine(created.id);
   expect(resumed.lastError).toBeUndefined();
   expect(resumed.lastTaskId).not.toBe(first.taskId);
+});
+
+test('a pending stop blocks a second admission only for that plan and only until cancellation settles', () => {
+  const f = setup();
+  const plan = (requestId: string) => f.workspace.createRoutine(f.bot.botId, {
+    name: '磁盘巡检', prompt: '检查磁盘', intervalMinutes: 60, requestId,
+  });
+  const first = plan('first');
+  const sibling = plan('sibling');
+  const run = (id: string, requestId: string) => f.workspace.runRoutineNow(f.bot.botId, id, requestId);
+  const stopping = run(first.id, 'start');
+  f.tasks.requestCancel(stopping.taskId);
+  expect(f.tasks.get(stopping.taskId)).toMatchObject({ status: 'cancelled', cancellationPending: true });
+  expect(run(first.id, 'start').taskId).toBe(stopping.taskId);
+  expect(() => run(first.id, 'retry')).toThrow('还没结束');
+  expect(run(sibling.id, 'other').routineExecution?.routineId).toBe(sibling.id);
+  expect(f.runs()).toHaveLength(2);
+  f.tasks.settleCancel(stopping.taskId);
+  expect(run(first.id, 'retry').taskId).not.toBe(stopping.taskId);
+  expect(f.routine(first.id)).toMatchObject({ nextRunAt: first.nextRunAt, revision: first.revision, paused: false });
 });
 
 test('a one-time plan due while its last run is still going pauses instead of running beside it', () => {
@@ -111,6 +133,17 @@ test('the plan row shows the skip only while the last run is still going', () =>
   const failed = row(false, 'failed');
   expect(failed).not.toContain(PREVIOUS_STILL_RUNNING);
   expect(failed).toContain('上次运行未完成');
+});
+
+test('a plan row distinguishes a pending stop from a settled cancellation', () => {
+  const render = (cancellationPending: boolean) => renderToStaticMarkup(createElement(RoutineEntry, {
+    routine: { id: 'r', name: '巡检', prompt: '检查', paused: false, lastTaskId: 't' },
+    lastTask: { ...lastTask('running'), status: 'cancelled', cancellationPending },
+    disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
+  }));
+  expect(render(true)).toContain('正在停止');
+  expect(render(true)).not.toContain('已停止');
+  expect(render(false)).toContain('已停止');
 });
 
 test('a plan paused by a skip says how to bring it back', () => {

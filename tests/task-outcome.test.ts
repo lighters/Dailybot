@@ -39,6 +39,16 @@ describe('independent plan operation and chat reply presentation', () => {
   expect(html).toContain('定时任务 · 晨间简报'); expect(html).toContain('计划执行'); expect(html).toContain('上海时间'); expect(html).toContain('执行完成 · 结果已保存');
   expect(routineRunLabel({ paused: true, schedule: { kind: 'once' }, lastTaskId: value.taskId }, value)).toBe('已完成');
  });
+ it('keeps scheduled work visibly stopping until the cancellation settles', () => {
+  const pending = task({ origin: 'routine', routineResult: undefined, status: 'cancelled', phase: '正在停止执行', cancellationPending: true });
+  const once = { paused: true, schedule: { kind: 'once' }, lastTaskId: pending.taskId };
+  expect(routineRunLabel(once, pending)).toBe('正在停止');
+  expect(taskOutcome(pending).replyLabel).toBe('正在停止');
+  expect(friendlyTaskError(pending)).toBeUndefined();
+  const settled = { ...pending, cancellationPending: false };
+  expect(routineRunLabel(once, settled)).toBe('本次已取消');
+  expect(taskOutcome(settled).replyLabel).toBe('已取消');
+ });
  it('distinguishes queued, running, pending recovery and persisted recovery without inferring it', () => {
   const base = { origin: 'routine' as const, routineResult: undefined };
   expect(taskOutcome(task({ ...base, status: 'queued' })).replyLabel).toBe('等待执行');

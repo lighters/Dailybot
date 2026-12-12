@@ -290,6 +290,23 @@ describe('mail trigger · polling', () => {
     expect(second.mailSnapshot?.mails).toHaveLength(2);
   });
 
+  it('keeps the mail cursor in place until a pending stop settles, then takes the waiting mail once', async () => {
+    const { application, routine } = await setup({ to: '+minutes' }, { delayMs: 400 });
+    await poll(application, routine.id);
+    arrive(1);
+    const first = (await poll(application, routine.id))!;
+    application.tasks.requestCancel(first.taskId);
+    const cursor = application.store.get(MAIL_CURSOR, routine.id);
+    arrive(2);
+    expect(await poll(application, routine.id)).toBeUndefined();
+    expect(application.store.get(MAIL_CURSOR, routine.id)).toEqual(cursor);
+    await application.cancelTask(first.taskId);
+    const second = (await poll(application, routine.id))!;
+    expect(second.mailSnapshot?.mails).toHaveLength(2);
+    await application.waitForTask(second.taskId, WAIT_MS);
+    expect(await poll(application, routine.id)).toBeUndefined();
+  });
+
   it('a plan edited while its folder was read admits nothing, and the next check runs that mail once', async () => {
     let edit: (() => void) | undefined;
     const { application, bot, routine } = await setup({ to: '+minutes' }, {

@@ -1,4 +1,4 @@
-import { AppError } from '../contracts/domain.js';
+import { AppError, type TaskRecord } from '../contracts/domain.js';
 
 export type RoutineSchedule =
   | { kind: 'interval'; intervalMinutes: number }
@@ -67,6 +67,10 @@ export function nextOccurrence(value: RoutineSchedule, afterMs: number): string 
     }
   }
   throw new AppError('无法计算下次计划时间');
+}
+/** A stop records 'cancelled' before the runtime has actually finished. Keep this plan's slot until it settles. */
+export function routineRunBusy(task?: Pick<TaskRecord, 'status' | 'cancellationPending'>): boolean {
+  return task?.status === 'queued' || task?.status === 'running' || task?.cancellationPending === true;
 }
 /** Set on a scheduled plan when a due time came while its last run was still going; the plan page shows it as is. */
 export const PREVIOUS_STILL_RUNNING = '上一次运行还没结束（可能在等你确认命令），这次到点没有运行；可以在聊天里停止上一次运行';

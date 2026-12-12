@@ -3,6 +3,7 @@ import { shanghaiTime } from './shanghai-time';
 
 type Props = {
   goals: Goal[];
+  disabled?: boolean;
   selected?: Goal;
   onSelect: (goal?: Goal) => void;
 };
@@ -31,7 +32,7 @@ export function routineGoalLabels(goals: Goal[]) {
 }
 
 /** Keep the revision the user actually reviewed. Background refreshes never silently replace or clear it. */
-export function RoutineGoalField({ goals, selected, onSelect }: Props) {
+export function RoutineGoalField({ goals, selected, onSelect, disabled }: Props) {
   const active = goals.filter(goal => goal.status === 'active');
   if (!selected && !active.length) return null;
   const stale = staleChoice(goals, selected);
@@ -40,7 +41,8 @@ export function RoutineGoalField({ goals, selected, onSelect }: Props) {
     <div className="routine-goal">
       <label>
         关联目标（可选）
-        <select value={selected ? choice(selected) : ''} onChange={e => onSelect(active.find(g => choice(g) === e.target.value))}>
+        <select disabled={disabled} value={selected ? choice(selected) : ''}
+          onChange={e => onSelect(active.find(g => choice(g) === e.target.value))}>
           <option value="">不关联目标</option>
           {selected && stale && <option value={choice(selected)} disabled>{selected.title}（已变化）</option>}
           {active.map(goal => <option key={goal.goalId} value={choice(goal)}>{labels.get(goal.goalId)}</option>)}

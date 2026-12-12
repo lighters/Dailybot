@@ -98,15 +98,31 @@ try {
     if (width === 375) await page.route(details, outage);
     if (width === 1920) await page.route(`${base}/api/goals`, outage);
     let created;
+    let submitting;
     if (width === 1280) {
       let originalReceipt;
+      const gate = Promise.withResolvers();
       await page.route(endpoint, async route => {
+        await gate.promise;
         const response = await route.fetch();
         assert.equal(response.status(), 201);
         originalReceipt = await response.json();
         await route.abort('failed');
       }, { times: 1 });
-      await add.click();
+      const sent = page.waitForRequest(req => req.url() === endpoint && req.method() === 'POST');
+      try {
+        await add.click();
+        await sent;
+        // Reproduce the original race if the picker is still editable while the first POST is in flight.
+        if (await picker.isEnabled()) await picker.selectOption(value(seed.twin));
+        submitting = {
+          selected: await picker.inputValue(),
+          editable: await form.locator('input:enabled, textarea:enabled, select:enabled, button:enabled').count(),
+          canReturn: await button(page, '返回详情').isEnabled(),
+        };
+      } finally {
+        gate.resolve();
+      }
       await page.getByText('还没收到添加结果', { exact: false }).waitFor();
       assert.equal((await plans()).length, before.length + 1);
       assert((await goal()).routineIds.includes(originalReceipt.id));
@@ -128,7 +144,10 @@ try {
     assert.equal((await goal(seed.twin.goalId)).routineIds, undefined);
     const confirmation = page.locator('.routine-receipt');
     await confirmation.waitFor();
-    for (const text of [name, seed.goalTitle, seed.deliverable]) assert((await confirmation.innerText()).includes(text));
+    const receipt = await confirmation.innerText();
+    for (const text of [name, seed.goalTitle, seed.deliverable]) assert(receipt.includes(text));
+    assert(!receipt.includes(seed.twin.deliverable), 'the receipt names only the goal sent with the original POST');
+    if (width === 1280) assert.deepEqual(submitting, { selected: value(reviewed), editable: 0, canReturn: false });
     assert(await confirmation.evaluate(node => {
       const rect = node.getBoundingClientRect();
       const panel = node.closest('.panel-scroll').getBoundingClientRect();

@@ -14,7 +14,7 @@ import { ResponsibilitySummary } from './ResponsibilitySummary';
 import { api, ApiError } from './api';
 import type { Goal, RoutineGoalChoice } from '../../src/contracts/goals';
 import { RoutineGoalField, routineGoalLabels, staleChoice } from './RoutineGoalField';
-import { PREVIOUS_STILL_RUNNING, upcomingRuns } from '../../src/routines/schedule';
+import { PREVIOUS_STILL_RUNNING, routineRunBusy, upcomingRuns } from '../../src/routines/schedule';
 import {
   describeMailTrigger, MAIL_POLL_INTERVAL_MS, MAIL_TRIGGER_FILTER_CHARACTERS, mailFolderName, type MailTrigger,
 } from '../../src/routines/mail-trigger';
@@ -204,8 +204,11 @@ function routineNote(r: Routine, lastError: string, runLabel: string, lastTask?:
   if (runLabel === '等待可用预算') return r.paused ? '预算暂不可用，调整预算后恢复此计划' : '今天的模型预算已用完，预算恢复后会补跑一次';
   if (lastError.startsWith(ROUTINE_ENDED_PREFIX)) return `${lastError}；修改截止日期后可以恢复`;
   // A skip explains the plan only while the run it waited for is going; a plan it paused stays explained.
+  if (lastError === PREVIOUS_STILL_RUNNING && lastTask?.cancellationPending) {
+    return r.paused ? '上一次运行正在停止，这次已跳过。修改时间后可以恢复。' : '上一次运行正在停止，这次已跳过。';
+  }
   if (lastError === PREVIOUS_STILL_RUNNING && r.paused) return `${lastError}；修改时间后可以恢复`;
-  if (lastError === PREVIOUS_STILL_RUNNING && lastTask && ['queued', 'running'].includes(lastTask.status)) return lastError;
+  if (lastError === PREVIOUS_STILL_RUNNING && routineRunBusy(lastTask)) return lastError;
   // A plan that paused itself says why and what to do; a running plan's failed run is in its chat.
   return r.paused ? lastError : '上次运行未完成，可在工作记录中查看';
 }
@@ -218,8 +221,9 @@ export function RoutineEntry(props: RoutineEntryProps) {
   const state = runLabel || (r.paused ? '已暂停' : r.trigger ? waiting : `下次 ${date(r.nextRunAt)}`);
   // When the plan last ran and how that run ended (R5-07); a run still going is said by runLabel instead.
   // Non-breaking spaces keep "10月27日 01:46 完成" on one line in a narrow panel.
-  const lastRun = lastTask && LAST_RUN_LABELS[lastTask.status]
-    ? `${date(lastTask.createdAt)} ${LAST_RUN_LABELS[lastTask.status]}`.replace(/ /gu, '\u00a0')
+  const outcome = lastTask?.cancellationPending ? (onceStarted ? '' : '正在停止') : lastTask && LAST_RUN_LABELS[lastTask.status];
+  const lastRun = lastTask && outcome
+    ? `${date(lastTask.createdAt)} ${outcome}`.replace(/ /gu, '\u00a0')
     : '';
   const unfinished = lastTask?.status === 'failed';
   return (
@@ -297,6 +301,7 @@ type BotDetailsProps = {
 };
 
 type PlanRequest = { name: string; prompt: string; requestId: string; goal?: RoutineGoalChoice };
+type PlanSubmission = { request: PlanRequest; reviewedGoal?: Goal };
 
 export function BotDetails(props: BotDetailsProps) {
   const webHint = useId();
@@ -309,7 +314,7 @@ export function BotDetails(props: BotDetailsProps) {
     for (const id of goal.routineIds ?? []) goalByPlan.set(id, label);
   }
   const [goalChoice, setGoalChoice] = useState<Goal>();
-  const [unconfirmed, setUnconfirmed] = useState<PlanRequest>();
+  const [unconfirmed, setUnconfirmed] = useState<PlanSubmission>();
   const [created, setCreated] = useState<{ id: string; name: string; goal?: Goal }>();
   const receipt = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -449,7 +454,7 @@ export function BotDetails(props: BotDetailsProps) {
   }, [bot.botId, readDetails]);
   useEffect(() => {
     void refresh();
-  }, [tasks.length, tasks.map(task => `${task.taskId}:${task.status}`).join(',')]);
+  }, [tasks.length, tasks.map(task => `${task.taskId}:${task.cancellationPending ? 'stopping' : task.status}`).join(',')]);
   async function mutate(action: () => Promise<void>): Promise<boolean> {
     setBusy(true);
     setError('');
@@ -616,10 +621,11 @@ export function BotDetails(props: BotDetailsProps) {
     setGoalChoice(undefined);
     await refresh();
   }
-  async function createPlan(request: PlanRequest) {
+  async function createPlan(submission: PlanSubmission) {
+    const { request, reviewedGoal } = submission;
     try {
       const saved = await api<Routine>(`/api/bots/${bot.botId}/routines`, request);
-      setCreated({ id: saved.id, name: saved.name, goal: goalChoice });
+      setCreated({ id: saved.id, name: saved.name, goal: reviewedGoal });
     } catch (e) {
       if (e instanceof ApiError && e.status < 500) {
         setUnconfirmed(undefined);
@@ -627,7 +633,7 @@ export function BotDetails(props: BotDetailsProps) {
         throw e;
       }
       // The host may have committed both writes before we lost the response. Replay this exact receipt only.
-      setUnconfirmed(request);
+      setUnconfirmed(submission);
       return;
     }
     if (request.goal) props.onRefreshGoals?.();
@@ -681,7 +687,7 @@ export function BotDetails(props: BotDetailsProps) {
   if (unconfirmed) {
     return (
       <div className="panel-form" ref={receipt} tabIndex={-1}>
-        <h3>核对计划「{unconfirmed.name}」</h3>
+        <h3>核对计划「{unconfirmed.request.name}」</h3>
         <p role="alert">还没收到添加结果。重试会沿用同一次请求，已添加的计划不会重复创建。</p>
         <div className="routine-form-actions">
           <button className="details-primary" disabled={busy} onClick={() => void mutate(() => createPlan(unconfirmed))}>
@@ -694,11 +700,11 @@ export function BotDetails(props: BotDetailsProps) {
   }
   if (addingRoutine) {
     const lastTask = editingRoutine?.lastTaskId ? tasks.find(task => task.taskId === editingRoutine.lastTaskId) : undefined;
-    const lastRunning = lastTask !== undefined && ['queued', 'running'].includes(lastTask.status);
+    const lastRunning = routineRunBusy(lastTask);
     return (
       <>
         <div className="panel-subhead">
-          <button className="panel-round" aria-label="返回详情" onClick={closeRoutine}><Icon name="back"/></button>
+          <button className="panel-round" aria-label="返回详情" disabled={busy} onClick={closeRoutine}><Icon name="back"/></button>
           <strong className="panel-top-title">{editingRoutine ? '编辑计划' : '添加计划'}</strong>
         </div>
         <div className="panel-form">
@@ -759,8 +765,10 @@ export function BotDetails(props: BotDetailsProps) {
           )}
             <form
               className="details-form"
+              aria-busy={busy}
               onSubmit={e => {
                 e.preventDefault();
+                if (busy) return;
                 void mutate(async () => {
                   const released = editingRoutine?.source && !source;
                   const sourcePatch = source ? { source } : released ? { source: null } : {};
@@ -786,7 +794,10 @@ export function BotDetails(props: BotDetailsProps) {
                   } else {
                     const goal = goalChoice && { goalId: goalChoice.goalId, expectedRevision: goalChoice.revision };
                     const input = { ...body, ...(goal ? { goal } : {}) };
-                    await createPlan({ ...input, requestId: requestId(routineIntent, JSON.stringify(input)) });
+                    await createPlan({
+                      request: { ...input, requestId: requestId(routineIntent, JSON.stringify(input)) },
+                      reviewedGoal: goalChoice,
+                    });
                   }
                 });
               }}
@@ -799,15 +810,16 @@ export function BotDetails(props: BotDetailsProps) {
               )}
               <label>
                 名称
-                <input value={routineName} maxLength={PLAN_NAME_MAX} required onChange={e => setRoutineName(e.target.value)} />
+                <input disabled={busy} value={routineName} maxLength={PLAN_NAME_MAX} required
+                  onChange={e => setRoutineName(e.target.value)} />
               </label>
               <label>
                 任务内容
-                <textarea value={prompt} maxLength={PLAN_PROMPT_MAX} required onChange={e => setPrompt(e.target.value)} />
+                <textarea disabled={busy} value={prompt} maxLength={PLAN_PROMPT_MAX} required onChange={e => setPrompt(e.target.value)} />
               </label>
               <label>
                 执行计划
-                <select value={scheduleMode} onChange={e => setScheduleMode(e.target.value as typeof scheduleMode)}>
+                <select disabled={busy} value={scheduleMode} onChange={e => setScheduleMode(e.target.value as typeof scheduleMode)}>
                   <option value="daily">每天</option>
                   <option value="workdays">工作日（周一至周五）</option>
                   <option value="weekly">每周指定日期</option>
@@ -821,7 +833,9 @@ export function BotDetails(props: BotDetailsProps) {
                   {mailFoldersFailed ? (
                     <p className="details-caption panel-row-warning">
                       {MAIL_FOLDERS_FAILED}
-                      <button type="button" className="routine-inline-action" onClick={() => setMailRead(n => n + 1)}>重新读取</button>
+                      <button type="button" className="routine-inline-action" disabled={busy} onClick={() => setMailRead(n => n + 1)}>
+                        重新读取
+                      </button>
                     </p>
                   ) : !mailFolders ? (
                     <p className="details-caption" role="status">正在读取已授权的邮箱文件夹…</p>
@@ -830,7 +844,7 @@ export function BotDetails(props: BotDetailsProps) {
                   ) : (
                     <label>
                       邮箱文件夹
-                      <select value={mailbox} required onChange={e => setMailbox(e.target.value)}>
+                      <select disabled={busy} value={mailbox} required onChange={e => setMailbox(e.target.value)}>
                         <option value="">选择已授权的文件夹</option>
                         {mailFolders?.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
                         {mailbox && mailFolders && !mailFolders.some(folder => folder.id === mailbox) && (
@@ -842,6 +856,7 @@ export function BotDetails(props: BotDetailsProps) {
                   <label>
                     收件人地址（可选；也可只写别名，如 +minutes 对应 me+minutes@…）
                     <input
+                      disabled={busy}
                       value={mailTo}
                       maxLength={MAIL_TRIGGER_FILTER_CHARACTERS}
                       placeholder="+minutes"
@@ -850,11 +865,13 @@ export function BotDetails(props: BotDetailsProps) {
                   </label>
                   <label>
                     发件人包含（可选）
-                    <input value={mailFrom} maxLength={MAIL_TRIGGER_FILTER_CHARACTERS} onChange={e => setMailFrom(e.target.value)} />
+                    <input disabled={busy} value={mailFrom} maxLength={MAIL_TRIGGER_FILTER_CHARACTERS}
+                      onChange={e => setMailFrom(e.target.value)} />
                   </label>
                   <label>
                     主题包含（可选）
-                    <input value={mailSubject} maxLength={MAIL_TRIGGER_FILTER_CHARACTERS} onChange={e => setMailSubject(e.target.value)} />
+                    <input disabled={busy} value={mailSubject} maxLength={MAIL_TRIGGER_FILTER_CHARACTERS}
+                      onChange={e => setMailSubject(e.target.value)} />
                   </label>
                   <p className="details-caption">{MAIL_TRIGGER_NOTE}</p>
                 </>
@@ -863,6 +880,7 @@ export function BotDetails(props: BotDetailsProps) {
                   执行间隔（分钟）
                   <input
                     type="number"
+                    disabled={busy}
                     min={5}
                     max={43200}
                     value={interval}
@@ -873,16 +891,17 @@ export function BotDetails(props: BotDetailsProps) {
               ) : scheduleMode === 'once' ? (
                 <label>
                   执行日期与时间（上海）
-                  <input type="datetime-local" value={onceAt} required onChange={e => setOnceAt(e.target.value)} />
+                  <input disabled={busy} type="datetime-local" value={onceAt} required onChange={e => setOnceAt(e.target.value)} />
                 </label>
               ) : (
                 <>
                   <label>
                     执行时间（上海，可用逗号分隔）
-                    <input value={scheduleTime} placeholder="09:00, 18:00" required onChange={e => setScheduleTime(e.target.value)} />
+                    <input disabled={busy} value={scheduleTime} placeholder="09:00, 18:00" required
+                      onChange={e => setScheduleTime(e.target.value)} />
                   </label>
                   {scheduleMode === 'weekly' && (
-                    <fieldset className="routine-weekdays">
+                    <fieldset className="routine-weekdays" disabled={busy}>
                       <legend>执行日期</legend>
                       {['日', '一', '二', '三', '四', '五', '六'].map((day, index) => (
                         <label key={day}>
@@ -911,7 +930,7 @@ export function BotDetails(props: BotDetailsProps) {
               {((skills?.length ?? 0) > 0 || planSkill) && (
                 <label>
                   按技能执行（可选）
-                  <select value={planSkill} onChange={e => setPlanSkill(e.target.value)}>
+                  <select disabled={busy} value={planSkill} onChange={e => setPlanSkill(e.target.value)}>
                     <option value="">不指定</option>
                     {skills?.map(skill => <option key={skill.skillId} value={skill.skillId}>{skill.name}</option>)}
                     {planSkill && skills && !skills.some(skill => skill.skillId === planSkill) && (
@@ -922,18 +941,19 @@ export function BotDetails(props: BotDetailsProps) {
                 </label>
               )}
               {!editingRoutine ? (
-                <RoutineGoalField goals={goals} selected={goalChoice} onSelect={value => { setGoalChoice(value); setError(''); }} />
+                <RoutineGoalField disabled={busy} goals={goals} selected={goalChoice}
+                  onSelect={value => { setGoalChoice(value); setError(''); }} />
               ) : goalByPlan.has(editingRoutine.id) && (
                 <p className="details-caption">关联目标 · {goalByPlan.get(editingRoutine.id)}。可在「目标」中更改关联。</p>
               )}
               {scheduleMode !== 'once' && (
                 <label className="routine-option">
-                  <input type="checkbox" checked={onlyChanges} onChange={e => setOnlyChanges(e.target.checked)} />
+                  <input disabled={busy} type="checkbox" checked={onlyChanges} onChange={e => setOnlyChanges(e.target.checked)} />
                   只在结果有变化时提醒我（没有变化的结果仍会保存在聊天里）
                 </label>
               )}
               <label className="routine-option">
-                <input type="checkbox" checked={saveResults} onChange={e => setSaveResults(e.target.checked)} />
+                <input disabled={busy} type="checkbox" checked={saveResults} onChange={e => setSaveResults(e.target.checked)} />
                 <span>
                   自动保存每次交付到「成果」
                   {saveResults && (
@@ -946,11 +966,11 @@ export function BotDetails(props: BotDetailsProps) {
               {scheduleMode !== 'once' && (
                 <label>
                   截止日期（可选，含当天，上海时间）
-                  <input type="date" value={until} onChange={e => setUntil(e.target.value)} />
+                  <input disabled={busy} type="date" value={until} onChange={e => setUntil(e.target.value)} />
                 </label>
               )}
               {source && (
-                <fieldset className="routine-source-choice">
+                <fieldset className="routine-source-choice" disabled={busy}>
                   <legend>
                     基于成果《{source.title}》
                     {draftSource?.version && ` · 第 ${draftSource.version} 版`}
