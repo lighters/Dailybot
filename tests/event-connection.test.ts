@@ -6,7 +6,7 @@ class FakeEventSource {
   readyState = 0;
   onopen: (() => void) | null = null;
   onerror: (() => void) | null = null;
-  constructor() {
+  constructor(public readonly url: string) {
     FakeEventSource.last = this;
   }
   addEventListener() {}
@@ -20,6 +20,23 @@ class FakeEventSource {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
+});
+
+test('the first subscription starts at the paired pre-snapshot cursor, never skipping later changes', async () => {
+  vi.stubGlobal('EventSource', FakeEventSource);
+  const { startEventsAfter, subscribeProductEvents } = await import('../web/src/events');
+  const handlers = { onEvents: () => {}, onReset: () => {}, onConnection: () => {} };
+  startEventsAfter(-1);
+  startEventsAfter(12.5);
+  startEventsAfter(735);
+  startEventsAfter(890);
+  const close = subscribeProductEvents(handlers);
+  expect(FakeEventSource.last?.url).toBe('/api/events?after=735');
+  startEventsAfter(940);
+  close();
+  const end = subscribeProductEvents(handlers);
+  expect(FakeEventSource.last?.url).toBe('/api/events?after=735');
+  end();
 });
 
 test('a panel that subscribes after the stream opened is told it is connected', async () => {

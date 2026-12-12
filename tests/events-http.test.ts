@@ -72,6 +72,22 @@ afterEach(async () => {
   }
 });
 
+test('a workspace change between the first status read and opening the stream is delivered without old tasks', async () => {
+  await server.listen({ host: '127.0.0.1', port: 0 });
+  const port = (server.server.address() as AddressInfo).port;
+  const base = `http://127.0.0.1:${port}`;
+  const latest = app.store.latestEventSeq();
+  const status = await (await fetch(`${base}/api/devices/status`)).json();
+  expect(status.eventCursor).toBe(latest);
+  app.store.put('bot', 'between', { botId: 'between', name: 'Between' });
+  const changed = app.store.latestEventSeq();
+  expect(changed).toBeGreaterThan(latest);
+  const res = await fetch(`${base}/api/events?after=${status.eventCursor}`);
+  const [frame] = await readSseFrames(res, 1);
+  const events = JSON.parse(frame.data!) as ProductEvent[];
+  expect(events.map(e => e.seq)).toEqual([changed]);
+});
+
 test('events stream delivers writes after the cursor', async () => {
   await server.listen({ host: '127.0.0.1', port: 0 });
   const port = (server.server.address() as AddressInfo).port;

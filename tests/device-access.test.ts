@@ -43,6 +43,7 @@ test('paired desktop and mobile use the same durable Bot, task and history; sess
 test('LAN rejects unauthenticated access, forged cookie, public peers, unknown hosts and cross-origin mutations', async () => {
   const secret = await setup();
   expect((await server.inject({ url: '/api/bots', headers: { host } })).statusCode).toBe(401);
+  expect((await server.inject({ url: '/api/devices/status', headers: { host } })).json()).not.toHaveProperty('eventCursor');
   expect((await server.inject({ url: '/api/bots', headers: { host, cookie: 'dailybot_device=9999999999999.nonce.forged' } })).statusCode).toBe(401);
   expect((await server.inject({ url: '/api/devices/status', headers: { host: 'evil.example' } })).statusCode).toBe(403);
   expect((await server.inject({ url: '/api/devices/status', headers: { host }, remoteAddress: '8.8.8.8' })).statusCode).toBe(403);

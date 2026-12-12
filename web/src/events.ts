@@ -31,8 +31,15 @@ export function eventsTouch(
 }
 
 let sharedSource: EventSource | null = null;
-let lastSeq = 0;
+let lastSeq: number | undefined;
 const subscribers = new Set<EventHandlers>();
+
+/** Read before any workspace snapshots. A slower status read or a remount must never advance a live cursor. */
+export function startEventsAfter(cursor?: number) {
+  if (lastSeq === undefined && !sharedSource && cursor !== undefined && Number.isSafeInteger(cursor) && cursor >= 0) {
+    lastSeq = cursor;
+  }
+}
 
 function notifyEvents(events: ProductEvent[]) {
   for (const handler of subscribers) {
@@ -123,6 +130,7 @@ export function subscribeProductEvents(handlers: EventHandlers): () => void {
   if (sharedSource?.readyState === EventSource.OPEN) handlers.onConnection(true);
 
   if (!sharedSource) {
+    lastSeq ??= 0;
     const url = lastSeq > 0 ? `/api/events?after=${lastSeq}` : '/api/events';
     sharedSource = new EventSource(url);
 

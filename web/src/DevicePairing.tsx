@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from './api';
+import { startEventsAfter } from './events';
 import './pairing.css';
 
 export default function DevicePairing({ children }: { children: ReactNode }) {
@@ -9,7 +10,9 @@ export default function DevicePairing({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   async function check() {
     try {
-      const status = await api<{ paired: boolean; localAuthorization: boolean; requiresPairing: boolean }>('/api/devices/status');
+      type Status = { paired: boolean; localAuthorization: boolean; requiresPairing: boolean; eventCursor?: number };
+      const status = await api<Status>('/api/devices/status');
+      if (status.paired) startEventsAfter(status.eventCursor);
       if (!status.paired && status.localAuthorization && status.requiresPairing) {
         await api('/api/devices/invite', {});
         setPaired(true);

@@ -596,7 +596,7 @@ export function App() {
     }
   }, []);
   // withContext: also re-read the assistant's library, results, capabilities and attachments.
-  const refresh = useCallback(async (withContext = true) => {
+  const refresh = useCallback(async (withContext = true, initial = false) => {
     const request = ++globalAsked.current;
     const statusRequest = ++modelStatusAsked.current;
     try {
@@ -642,6 +642,9 @@ export function App() {
       return;
     }
     if (!id) return;
+    // The selected conversation's mount already reads the chat and context, including on fallback to the main bot.
+    // Leave the navigation handoff below active for a bot being created in another window.
+    if (initial && !localStorage.getItem('dailybot.navigation')) return;
     const read = beginChatRead(id);
     try {
       if (withContext) void loadBotContext(id);
@@ -684,7 +687,7 @@ export function App() {
       }, intervalMs);
     };
 
-    void refresh();
+    void refresh(false, true);
     resetTimer(false);
 
     // A task's run sends many events in a few seconds; each burst shares one reload instead of one reload per batch.

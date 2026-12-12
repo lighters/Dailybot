@@ -69,7 +69,7 @@ try {
       }
     });
     page.on('requestfailed', req => {
-      if (req.url().startsWith(`${base}/api/`) && !req.url().endsWith('/api/events')) {
+      if (req.url().startsWith(`${base}/api/`) && new URL(req.url()).pathname !== '/api/events') {
         httpErrors.push(`FAILED ${new URL(req.url()).pathname}: ${req.failure()?.errorText ?? 'unknown'}`);
       }
     });

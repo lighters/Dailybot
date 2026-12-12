@@ -218,7 +218,12 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   server.get('/api/devices/status', async (request, reply) => {
     reply.header('cache-control', 'no-store');
-    return { requiresPairing: devices.lan, paired: devices.paired(request), localAuthorization: devices.local(request), computer: devices.computer() };
+    const paired = devices.paired(request);
+    return {
+      requiresPairing: devices.lan, paired, localAuthorization: devices.local(request), computer: devices.computer(),
+      // A paired client reads this before its initial snapshots. Do not replay an entire workspace on every open.
+      ...(paired ? { eventCursor: app.store.latestEventSeq() } : {}),
+    };
   });
   server.post('/api/devices/invite', async (request, reply) => devices.invite(request, reply));
   // Settings and decisions change what runs on this Mac, so only a page served to this Mac may send them.
