@@ -15,13 +15,17 @@ export interface RepoPath {
   base: string;
 }
 
-export function repoPath(repo: string): RepoPath {
+export function parseRepoPath(repo: string): RepoPath | undefined {
   const match = REPO_PATTERN.exec(repo);
-  if (!match || match.slice(1).some(part => /^\.+$/u.test(part))) {
-    throw new ConnectorError('invalid', '仓库格式应为 owner/name');
-  }
+  if (!match || match.slice(1).some(part => /^\.+$/u.test(part))) return undefined;
   const [, owner, name] = match;
   return { owner, name, base: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}` };
+}
+
+export function repoPath(repo: string): RepoPath {
+  const path = parseRepoPath(repo);
+  if (!path) throw new ConnectorError('invalid', '仓库格式应为 owner/name');
+  return path;
 }
 
 export function login(user: unknown): string {

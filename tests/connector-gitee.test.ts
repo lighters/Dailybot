@@ -1,4 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   CONNECTOR_BODY_CHARACTERS,
@@ -8,7 +11,10 @@ import {
   markerComment,
 } from '../src/connectors/framework/contract.js';
 import { createConnectorHttp, type ConnectorFetch } from '../src/connectors/framework/http.js';
+import { ConnectorService } from '../src/connectors/framework/service.js';
 import { giteePlugin } from '../src/connectors/plugins/gitee/index.js';
+import { FileCredentials } from '../src/models/credentials.js';
+import { ProductStore } from '../src/storage/product-store.js';
 
 const TOKEN = 'test-token';
 const REPO = 'acme/widgets';
@@ -46,7 +52,7 @@ function gitee(routes: Record<string, Route | { status: number }>) {
     return json(route(request));
   };
   const http = createConnectorHttp(giteePlugin.manifest, TOKEN, fetch);
-  return { http, seen };
+  return { http, seen, fetch };
 }
 
 function readTool(name: string): ConnectorReadTool {
@@ -107,6 +113,95 @@ function createdComments(count: number, offset = 0): Fixture[] {
   }));
 }
 
+describe('Gitee repository picker', () => {
+  const target = 'https://gitee.com/acme/widgets';
+  const route = 'GET /repos/acme/widgets';
+  const resource = { id: REPO, name: REPO, private: true, url: target };
+
+  it('checks the exact repository for a path, browser link or clone URL and drops query parameters and fragments', async () => {
+    const { http, seen } = gitee({ [route]: () => ({ ...fixture('repo'), html_url: target + '?copy=private' }) });
+    const inputs = [
+      REPO, target, target + '/', target + '.git', target + '?ref=other#readme',
+      target + '/issues/I8ABC?from=share#note_1', target + '/pulls/12/#discussion',
+    ];
+    for (const input of inputs) expect(await giteePlugin.checkResource?.(http, input)).toEqual(resource);
+    expect(seen).toHaveLength(inputs.length);
+    for (const { method, url } of seen) {
+      expect(method).toBe('GET');
+      expect(url.origin + url.pathname).toBe('https://gitee.com/api/v5/repos/acme/widgets');
+      expect([...url.searchParams]).toEqual([['access_token', TOKEN]]);
+      expect(url.hash).toBe('');
+    }
+  });
+
+  it('does not treat a malformed, off-site or unrelated link as a request for a repository', async () => {
+    const { http, seen } = gitee({});
+    const invalid = [
+      'acme', 'acme/widgets/issues/I8ABC', 'acme/...', './../widgets', 'acme//widgets',
+      'http://gitee.com/acme/widgets', 'https://gitee.com.other.test/acme/widgets', 'https://gitee.com:8080/acme/widgets',
+      'https://user:pass@gitee.com/acme/widgets', 'https://@gitee.com/acme/widgets', 'https://other.test/acme/widgets',
+      'https://gitee.com/other/../acme/widgets', 'https://gitee.com/other/%2e%2e/acme/widgets',
+      'https://gitee.com/acme%2Fother/widgets', 'https://gitee.com/acme\\widgets', 'https://gitee.com/acme/\twidgets',
+      target + '/issues/new', target + '/pulls/abc', target + '/pulls/0', target + '/issues/I8ABC/extra',
+      target + '/tree/main', target + '/settings', target + '/issues', target + '.git/pulls/1',
+    ];
+    for (const input of invalid) expect(await giteePlugin.checkResource?.(http, input)).toBeUndefined();
+    expect(seen).toEqual([]);
+  });
+
+  it('requires an exact, usable full_name from the service and excludes malformed ids from lists', async () => {
+    const broken = [{}, { full_name: '../widgets' }, { full_name: 'acme/..' }, { full_name: target }];
+    const items = [...broken, fixture('repo')];
+    const { http } = gitee({ 'GET /user/repos': () => items });
+    expect(await giteePlugin.listResources(http, 1)).toEqual({ items: [resource], hasMore: false });
+    for (const reply of [...broken, { full_name: 'other/widgets' }, { full_name: 'ACME/widgets' }]) {
+      const service = gitee({ [route]: () => reply });
+      expect(await giteePlugin.checkResource?.(service.http, target)).toBeUndefined();
+    }
+  });
+
+  it('distinguishes a missing repository from denied access, an expired token and outages', async () => {
+    const check = (status: number) => giteePlugin.checkResource?.(gitee({ [route]: { status } }).http, target + '?ref=private');
+    expect(await check(404)).toBeUndefined();
+    await expect(check(403)).rejects.toMatchObject({ kind: 'forbidden', message: expect.stringContaining('projects') });
+    await expect(check(401)).rejects.toMatchObject({ kind: 'needs_reauth' });
+    await expect(check(429)).rejects.toMatchObject({ kind: 'rate_limited' });
+    await expect(check(503)).rejects.toMatchObject({ kind: 'unavailable' });
+  });
+
+  it('checks without granting, revalidates at save, stores only the repository id and revokes offline', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dailybot-gitee-'));
+    const store = new ProductStore(':memory:');
+    let available = true;
+    const { fetch, seen } = gitee({
+      'GET /user': () => fixture('user'),
+      'GET /user/repos': () => [],
+      [route]: () => available ? fixture('repo') : { full_name: 'acme/other' },
+    });
+    const service = new ConnectorService(store, new FileCredentials(join(dir, 'fake.json')), [giteePlugin], fetch);
+    try {
+      await service.install('gitee', { token: TOKEN });
+      const picked = await service.checkResource('gitee', target + '/issues/I8ABC?share=private');
+      expect(picked).toEqual(resource);
+      expect(service.grant('bot-1', 'gitee')).toEqual([]);
+      available = false;
+      await expect(service.setGrant('bot-1', 'gitee', [picked.id])).rejects.toThrow();
+      expect(service.grant('bot-1', 'gitee')).toEqual([]);
+      available = true;
+      await service.setGrant('bot-1', 'gitee', [picked.id]);
+      expect(service.grantView('bot-1', 'gitee')).toEqual({ resources: [REPO], titles: { [REPO]: REPO }, writable: [REPO] });
+      expect(seen.every(request => request.method === 'GET' && !request.url.href.includes('private'))).toBe(true);
+      seen.length = 0;
+      expect(await service.setGrant('bot-1', 'gitee', [])).toEqual([]);
+      expect(seen).toEqual([]);
+    } finally {
+      await service.close();
+      store.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('gitee connector plugin', () => {
   it('declares the manifest with the token in the access_token query parameter', () => {
     const { manifest } = giteePlugin;
@@ -116,7 +211,9 @@ describe('gitee connector plugin', () => {
     expect(manifest.auth.tokenField).toBe('token');
     expect(manifest.auth.fields).toEqual([expect.objectContaining({ key: 'token', sensitive: true, required: true })]);
     expect(manifest.auth.scopesHint).toContain('issues');
-    expect(manifest.resource).toEqual({ kind: 'repository', label: '仓库' });
+    expect(manifest.resource).toEqual({
+      kind: 'repository', label: '仓库', pasteHint: '仓库、Issue、PR 链接或 owner/repo', exactLookup: true,
+    });
     const tools = [...giteePlugin.readTools, ...giteePlugin.writeTools];
     for (const tool of tools) expect(tool.parameters).toHaveProperty('properties.repo');
   });
