@@ -11,6 +11,7 @@ const sheet = 'https://doc.weixin.qq.com/sheet/S2_5-e';
 const token = 'abcXYZ123'.repeat(3);
 const feishu = `https://team.feishu.cn/docx/${token}`;
 const lark = `https://team.larksuite.com/docx/${token}`;
+const wiki = `https://team.feishu.cn/wiki/${token}`;
 const chat = 'https://applink.feishu.cn/client/chat/open?openChatId=oc_1';
 
 describe('links on saved read steps', () => {
@@ -75,6 +76,14 @@ describe('work links in a draft', () => {
     expect(workLink(url + 'z'.repeat(APP_RESOURCE_LIMIT - expected.resource.length + 1))).toBeUndefined();
   });
 
+  it.each(['feishu.cn', 'larksuite.com'])('identifies the %s wiki node locally without treating it as a document', domain => {
+    const url = wiki.replace('feishu.cn', domain);
+    const expected = { connectorId: 'feishu', kind: 'wiki', domain, resource: 'wiki:' + token, url };
+    expect(workLink(`请阅读[周报](${url.replace('team.', 'TEAM.')}/?from=copy&foo=private#section)。`)).toEqual(expected);
+    expect(workLink(url)).toEqual(expected);
+    expect(workLink(expected.resource)).toBeUndefined();
+  });
+
   it('does not infer a chat from user links, invitation codes, encoded or conflicting AppLink fields', () => {
     for (const value of [
       chat + '&openChatId=oc_1', chat + '&openChatId=oc_2', chat + '&openId=ou_1', chat + '&source=share',
@@ -101,7 +110,7 @@ describe('work links in a draft', () => {
   it('never visits a link or infers a grant from a bare identifier', () => {
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(() => { throw new Error('unexpected network'); });
     try {
-      for (const url of [repo, doc, sheet, feishu, lark, chat]) expect(workLink(url)).toBeDefined();
+      for (const url of [repo, doc, sheet, feishu, lark, wiki, chat]) expect(workLink(url)).toBeDefined();
       for (const value of ['', 'acme/project', 'page:doc_1', 'oc_1', token, 'gitee.com/acme/project']) {
         expect(workLink(value)).toBeUndefined();
       }
@@ -129,13 +138,14 @@ describe('work links in a draft', () => {
       repo + '.git.git', issue + '/extra', pr + '/files', pr + 'xyz', repo + '%2Fsecret', doc + '/other',
       'https://doc.weixin.qq.com/doc/a1_x', 'https://doc.weixin.qq.com/doc/b1_x', 'https://doc.weixin.qq.com/sheet/s3_x',
       'https://drive.weixin.qq.com/s?k=private', 'https://doc.weixin.qq.com/doc/../sheet/a',
-      feishu.replace('/docx/', '/wiki/'), feishu.replace('/docx/', '/other/../docx/'),
+      wiki + '/child', wiki + 'x', wiki.slice(0, -1), wiki.replace('/wiki/', '/other/%2e%2E/wiki/'),
+      feishu.replace('/docx/', '/other/../docx/'),
       feishu.replace('/docx/', '/other/%2E./docx/'), feishu + '/x', feishu + 'x', lark.slice(0, -1),
     ]) expect(workLink(value), value).toBeUndefined();
   });
 
   it('matches literal service hosts before URL parsing can rewrite them', () => {
-    for (const url of [repo, doc, feishu, lark, chat]) {
+    for (const url of [repo, doc, feishu, lark, wiki, chat]) {
       const { hostname } = new URL(url);
       for (const replacement of [
         hostname + '.example', hostname + '@example.com', 'user:pass@' + hostname, '@' + hostname,

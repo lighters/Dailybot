@@ -1,6 +1,6 @@
 import { Type } from '@earendil-works/pi-ai';
 import { FEISHU_CHAT_ID as CHAT_ID } from '../../../contracts/work-link.js';
-import { asNumber, asRecord, ConnectorError, type ConnectorErrorKind } from '../../framework/contract.js';
+import { asNumber, asRecord, ConnectorError, type ConnectorErrorKind, type ConnectorHttp } from '../../framework/contract.js';
 import { connectorFailure } from '../../framework/http.js';
 
 // Feishu and Lark report most failures as a non-zero `code` in the body, usually with HTTP 400; these are the codes
@@ -14,6 +14,7 @@ const CODE_KINDS: Readonly<Record<number, ConnectorErrorKind>> = {
   10014: 'needs_reauth',
   10015: 'needs_reauth',
   99991672: 'forbidden',
+  131006: 'forbidden',
   1770032: 'forbidden',
   230002: 'forbidden',
   230027: 'forbidden',
@@ -21,6 +22,9 @@ const CODE_KINDS: Readonly<Record<number, ConnectorErrorKind>> = {
   232011: 'forbidden',
   99991400: 'rate_limited',
   230020: 'rate_limited',
+  131001: 'unavailable',
+  131007: 'unavailable',
+  131005: 'not_found',
   1770002: 'not_found',
   1770003: 'not_found',
   232009: 'not_found',
@@ -85,12 +89,21 @@ export function chatId(resource: string): string {
 }
 
 /** The docx document id inside a granted `page:…` resource. */
-export function documentId(resource: string): string {
+function documentId(resource: string): string {
   const id = resource.slice(PAGE_PREFIX.length);
   if (!resource.startsWith(PAGE_PREFIX) || !DOCUMENT_ID.test(id)) {
     throw new ConnectorError('invalid', '文档的格式应为 page: 加 27 位新版文档 id');
   }
   return id;
+}
+
+/** Both grants and subsequent reads stay bound to the original docx, even if a wiki link later moves. */
+export async function documentMetadata(http: ConnectorHttp, resource: string) {
+  const token = documentId(resource);
+  const path = `/docx/v1/documents/${encodeURIComponent(token)}`;
+  const document = asRecord(feishuData(await http.getJson(path)).document);
+  if (document.document_id !== token) throw new ConnectorError('not_found', '无法核对原文档，请重新复制新版文档链接');
+  return { path, token, document };
 }
 
 export const CHAT_PARAMETER = Type.String({ description: '已授权的飞书或 Lark 群，格式 chat:oc_…，取自已连接应用的授权列表' });

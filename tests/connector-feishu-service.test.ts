@@ -7,7 +7,7 @@ import { createHttpServer } from '../src/api/routes.js';
 import { openApplication } from '../src/app/bootstrap.js';
 import { ExternalActionService } from '../src/connectors/framework/actions.js';
 import { asRecord } from '../src/connectors/framework/contract.js';
-import { APP_ID, APP_SECRET, DOC_ID, FakeFeishu } from './fixtures/fake-feishu.js';
+import { APP_ID, APP_SECRET, DOC_ID, FakeFeishu, WIKI_ALIAS_NODE_ID, WIKI_DOC_ID, WIKI_NODE_ID } from './fixtures/fake-feishu.js';
 import { ConnectorService } from '../src/connectors/framework/service.js';
 import { feishuPlugin } from '../src/connectors/plugins/feishu/index.js';
 import { workLink } from '../src/contracts/work-link.js';
@@ -152,6 +152,80 @@ describe('feishu connector through the connector service', () => {
     await expect(read()).rejects.toMatchObject({ kind: 'forbidden' });
     expect(remote.exchanges).toBe(3);
     expect([...remote.hosts]).toEqual([`open.${domain}`]);
+  });
+
+  it.each(['feishu.cn', 'larksuite.com'])('checks one %s wiki node and grants only the verified original document', async domain => {
+    const remote = new FakeFeishu();
+    const app = await openApplication({
+      dataDir: join(dir, 'wiki'), testSimulation: true, connectorPlugins: [feishuPlugin], connectorFetch: remote.fetch,
+    });
+    const server = await createHttpServer(app);
+    try {
+      const botId = app.bots.create({ name: '资料助理' }, 'wiki-bot').bot.botId;
+      await app.connectors.install('feishu', { ...CREDENTIALS, domain });
+      const checked = (input: string) => server.inject({
+        method: 'POST', url: '/api/connectors/feishu/resources/check', payload: { input, expectedConnectionRevision: 1 },
+      });
+      const grant = (resources: string[]) => server.inject({
+        method: 'PUT', url: `/api/bots/${botId}/connectors/feishu`, payload: { resources, expectedConnectionRevision: 1 },
+      });
+      const url = `https://team.${domain}/wiki/${WIKI_NODE_ID}`;
+      const page = `page:${WIKI_DOC_ID}`;
+      const docPath = `/docx/v1/documents/${WIKI_DOC_ID}`;
+      const root = await app.connectors.resources('feishu', 1);
+      expect(root.items.some(item => item.id === page)).toBe(false);
+      expect(remote.requests.some(path => path.includes('/wiki/'))).toBe(false);
+      remote.requests.length = 0;
+      const other = domain === 'feishu.cn' ? 'larksuite.com' : 'feishu.cn';
+      expect((await checked(url.replace(domain, other))).statusCode).toBe(400);
+      expect((await grant([`wiki:${WIKI_NODE_ID}`])).statusCode).toBe(400);
+      expect((await grant([url])).statusCode).toBe(400);
+      expect(remote.requests).toEqual([]);
+      const result = await checked(`${url}/?from=copy&share=private#section`);
+      expect(result.statusCode, result.body).toBe(200);
+      expect(result.json().resource).toEqual({ id: page, name: '文档 · 知识库周报', private: true, url });
+      expect(remote.requests).toEqual(['/wiki/v2/spaces/get_node', docPath]);
+      expect(app.connectors.grant(botId, 'feishu')).toEqual([]);
+      remote.requests.length = 0;
+      remote.wikiDocument = DOC_ID;
+      expect((await grant([page])).statusCode).toBe(200);
+      expect(app.connectors.grantView(botId, 'feishu')).toEqual({
+        resources: [page], titles: { [page]: '文档 · 知识库周报' }, writable: [],
+      });
+      const auth = { botId, ...app.connectors.binding('feishu') };
+      const read = (id: string) => app.connectors.read('feishu', 'feishu_read_doc', { page: id }, id, undefined, auth);
+      expect((await read(page)).items).toMatchObject([{ page, title: '知识库周报', text: '知识库周报：本周已完成验收。' }]);
+      await expect(read(PAGE)).rejects.toMatchObject({ kind: 'forbidden' });
+      expect(remote.requests).toEqual([docPath, docPath, `${docPath}/raw_content`]);
+      expect((await checked(url)).json().resource.id).toBe(PAGE);
+      const alias = url.replace(WIKI_NODE_ID, WIKI_ALIAS_NODE_ID);
+      expect((await checked(alias)).json().resource).toMatchObject({ id: PAGE, name: '文档 · 周报', url: alias });
+      expect(app.connectors.grant(botId, 'feishu')).toEqual([page]);
+      expect((await grant([])).statusCode).toBe(200);
+      await expect(read(page)).rejects.toMatchObject({ kind: 'forbidden' });
+      expect([...remote.hosts]).toEqual([`open.${domain}`]);
+      expect(remote.sent).toEqual([]);
+    } finally {
+      await server.close();
+      await app.close();
+    }
+  });
+
+  it('stops before looking up the document if the deployment changes during wiki lookup', async () => {
+    const remote = new FakeFeishu();
+    const connectors: ConnectorService = new ConnectorService(store, secrets, [feishuPlugin], async (url, init) => {
+      const response = await remote.fetch(url, init);
+      if (new URL(url).pathname.endsWith('/get_node')) {
+        await connectors.install('feishu', { ...CREDENTIALS, domain: 'larksuite.com' });
+      }
+      return response;
+    });
+    await connectors.install('feishu', CREDENTIALS);
+    const input = `https://team.feishu.cn/wiki/${WIKI_NODE_ID}`;
+    await expect(connectors.checkResource('feishu', input, 1)).rejects.toThrow('连接已变化');
+    expect(remote.requests).toContain('/wiki/v2/spaces/get_node');
+    expect(remote.requests.some(path => path.includes('/docx/'))).toBe(false);
+    expect(connectors.installed('feishu')?.settings?.domain).toBe('larksuite.com');
   });
 
   it('rejects malformed and unknown deployments before exchanging credentials or reading resources', async () => {

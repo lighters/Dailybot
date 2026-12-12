@@ -1,4 +1,3 @@
-import { feishuDocxToken } from '../../../contracts/work-link.js';
 import { ConnectorError, type ConnectorHttp } from '../../framework/contract.js';
 
 export const FEISHU = {
@@ -34,12 +33,4 @@ export function serviceLink(input: string) {
   if (url.username || url.password || url.port || url.hostname.split('.').some(label => !label)) return undefined;
   const domain = DOMAINS.find(({ value }) => url.hostname === value || url.hostname.endsWith(`.${value}`));
   return domain && { url, domain };
-}
-
-/** Canonical document links omit copied query parameters and fragments, and must match the resource id. */
-export function documentLink(input: string) {
-  const link = serviceLink(input);
-  if (!link) return undefined;
-  const token = feishuDocxToken(link.url.pathname);
-  return token ? { domain: link.domain, token, url: `${link.url.origin}/docx/${token}` } : undefined;
 }

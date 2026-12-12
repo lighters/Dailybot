@@ -9,7 +9,7 @@ import {
   CONNECTOR_LIST_LIMIT,
   type ConnectorReadTool,
 } from '../../framework/contract.js';
-import { CHAT_PARAMETER, chatId, documentId, feishuData, PAGE_PARAMETER } from './shared.js';
+import { CHAT_PARAMETER, chatId, documentMetadata, feishuData, PAGE_PARAMETER } from './shared.js';
 
 const DEFAULT_MESSAGE_COUNT = 20;
 const RECALLED = '[已撤回]';
@@ -136,8 +136,7 @@ const readDoc: ConnectorReadTool<typeof READ_DOC> = {
   resource: 'page',
   parameters: READ_DOC,
   async execute(_args, { http, repo }) {
-    const path = `/docx/v1/documents/${encodeURIComponent(documentId(repo))}`;
-    const document = asRecord(feishuData(await http.getJson(path)).document);
+    const { path, document } = await documentMetadata(http, repo);
     const raw = feishuData(await http.getJson(`${path}/raw_content`, { lang: 0 }));
     const [text, truncated] = clip(asString(raw.content));
     const item = { page: repo, title: asString(document.title), revision: asNumber(document.revision_id), text };

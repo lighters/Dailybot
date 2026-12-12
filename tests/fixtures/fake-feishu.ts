@@ -4,6 +4,9 @@ import type { ConnectorFetch } from '../../src/connectors/framework/http.js';
 export const APP_ID = 'cli_test';
 export const APP_SECRET = 'feishu-secret-xyz';
 export const DOC_ID = 'doxcnAJ9VRRJqVMYZ1MyKnavXWe';
+export const WIKI_NODE_ID = 'wikcnAJ9VRRJqVMYZ1MyKnavXWe';
+export const WIKI_DOC_ID = 'doxcnBJ9VRRJqVMYZ1MyKnavXWe';
+export const WIKI_ALIAS_NODE_ID = 'wikcnBJ9VRRJqVMYZ1MyKnavXWe';
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 const ok = (data: unknown) => json({ code: 0, msg: 'success', data });
@@ -13,6 +16,7 @@ export class FakeFeishu {
   exchanges = 0;
   revokeNext = false;
   disabled = false;
+  wikiDocument = WIKI_DOC_ID;
   sent: Record<string, unknown>[] = [];
   /** What GET /im/v1/messages lists; undefined lists one plain message. */
   messages: Record<string, unknown>[] | undefined;
@@ -46,6 +50,15 @@ export class FakeFeishu {
       const link = `https://team.${url.host.slice(5)}/docx/${DOC_ID}?from=copy`;
       return ok({ files: [{ token: DOC_ID, name: '周报', type: 'docx', url: link }] });
     }
+    if (path === '/wiki/v2/spaces/get_node') {
+      const token = url.searchParams.get('token');
+      if (init?.method !== 'GET' || url.searchParams.size !== 1) return json({ code: 131002 }, 400);
+      const doc = token === WIKI_NODE_ID ? this.wikiDocument : token === WIKI_ALIAS_NODE_ID ? DOC_ID : undefined;
+      if (!doc) return json({ code: 131005 }, 400);
+      return ok({ node: { node_token: token, node_type: 'origin', obj_type: 'docx', obj_token: doc, title: '节点名称' } });
+    }
+    if (path === `/docx/v1/documents/${WIKI_DOC_ID}`) return ok({ document: { document_id: WIKI_DOC_ID, title: '知识库周报' } });
+    if (path === `/docx/v1/documents/${WIKI_DOC_ID}/raw_content`) return ok({ content: '知识库周报：本周已完成验收。' });
     if (path === `/docx/v1/documents/${DOC_ID}`) return ok({ document: { document_id: DOC_ID, title: '周报' } });
     if (path === `/docx/v1/documents/${DOC_ID}/raw_content`) return ok({ content: '本周计划' });
     if (path === '/im/v1/messages' && init?.method === 'POST') {

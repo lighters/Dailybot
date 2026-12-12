@@ -16,6 +16,10 @@ const CHAT = 'chat:oc_a0553eda9014c201e6969b478895c230';
 const CHAT_LINK = 'https://applink.feishu.cn/client/chat/open?openChatId=oc_1';
 const DOC_ID = 'doxcnAJ9VRRJqVMYZ1MyKnavXWe';
 const PAGE = `page:${DOC_ID}`;
+const NODE = 'wikcnAJ9VRRJqVMYZ1MyKnavXWe';
+const WIKI = `https://acme.feishu.cn/wiki/${NODE}`;
+const GET_NODE = 'GET /wiki/v2/spaces/get_node';
+const node = { node_type: 'origin', node_token: NODE, obj_type: 'docx', obj_token: DOC_ID };
 
 interface Seen {
   method: string;
@@ -30,7 +34,7 @@ const json = (body: unknown, status = 200) =>
 const ok = (data: unknown) => ({ code: 0, msg: 'success', data });
 
 /** A fake Feishu open platform: routes on "METHOD /path" (without /open-apis) and records every request. */
-function feishu(routes: Record<string, Route>, token: string | null = TOKEN) {
+function feishu(routes: Record<string, Route>, token: string | null = TOKEN, apiBase = feishuPlugin.manifest.apiBase) {
   const seen: Seen[] = [];
   const fetch: ConnectorFetch = async (input, init) => {
     const url = new URL(input);
@@ -44,7 +48,7 @@ function feishu(routes: Record<string, Route>, token: string | null = TOKEN) {
     const answer = route(request);
     return answer instanceof Response ? answer : json(answer);
   };
-  return { http: createConnectorHttp(feishuPlugin.manifest, token ?? undefined, fetch), seen };
+  return { http: createConnectorHttp({ ...feishuPlugin.manifest, apiBase }, token ?? undefined, fetch), seen };
 }
 
 function readTool(name: string): ConnectorReadTool {
@@ -95,6 +99,9 @@ describe('feishu connector plugin', () => {
       ],
     });
     expect(manifest.resource.exactLookup).toBe(true);
+    expect(manifest.resource.pasteHint).toContain('知识库');
+    expect(manifest.auth.scopesHint).toContain('wiki:node:read');
+    expect(manifest.auth.scopesHint).toContain('wiki:wiki:readonly');
     expect(manifest.auth.scopesHint).toContain('im:message.group_msg');
     expect(feishuPlugin.writeTools.map(tool => tool.name)).toEqual(['feishu_send_message']);
     expect(feishuPlugin.writeTools[0].resource).toBe('chat');
@@ -406,6 +413,71 @@ describe('feishu check a pasted link or id', () => {
   };
   const docRoute = { [`GET /docx/v1/documents/${DOC_ID}`]: () => ok({ document: { document_id: DOC_ID, title: '周报' } }) };
 
+  it('resolves only the explicit wiki link, then verifies the underlying docx id and title', async () => {
+    const { http, seen } = feishu({ ...docRoute, [GET_NODE]: () => ok({ node: { ...node, origin_node_token: NODE, title: '另一个标题' } }) });
+    const result = await check(http, WIKI + '/?from=copy&share=private#location');
+    expect(result).toEqual({ id: PAGE, name: '文档 · 周报', url: WIKI, private: true });
+    expect(seen.map(({ method, url }) => [method, url.pathname, url.search])).toEqual([
+      ['GET', '/open-apis/wiki/v2/spaces/get_node', `?token=${NODE}`],
+      ['GET', `/open-apis/docx/v1/documents/${DOC_ID}`, ''],
+    ]);
+    expect(resourceWritable(feishuPlugin, result!.id)).toBe(false);
+  });
+
+  it('never follows shortcuts, mismatched nodes, non-docx objects or malformed document tokens', async () => {
+    for (const invalid of [
+      { node_type: 'shortcut', origin_node_token: 'different' }, { node_type: undefined }, { origin_node_token: 'other' },
+      { node_token: 'other' }, { node_token: undefined }, { obj_type: 'sheet' }, { obj_type: 'doc' }, { obj_type: 'file' },
+      { obj_token: 'bad/value' }, { obj_token: undefined }, { obj_token: [DOC_ID] }, { obj_token: 'x'.repeat(28) },
+    ]) {
+      const { http, seen } = feishu({ [GET_NODE]: () => ok({ node: { ...node, ...invalid } }), ...docRoute });
+      const error = await failure(check(http, WIKI));
+      expect(error.kind).toBe('invalid');
+      expect(error.message).toContain('请');
+      expect(seen).toHaveLength(1);
+    }
+  });
+
+  it.each([
+    ['feishu.cn', 'wiki:node:read', 131006, 400],
+    ['larksuite.com', 'wiki:wiki:readonly', 99991672, 200],
+    ['larksuite.com', 'wiki:wiki:readonly', 131006, 400],
+  ] as const)('explains the %s wiki read scope without echoing sensitive data', async (domain, scope, code, status) => {
+    const { http, seen } = feishu({ [GET_NODE]: () => json({ code, msg: 'secret' }, status) }, TOKEN, `https://open.${domain}/open-apis`);
+    const error = await failure(check(http, WIKI.replace('feishu.cn', domain) + '?secret=copy'));
+    expect(error.kind).toBe('forbidden');
+    expect(error.message).toContain(scope);
+    expect(error.message).toContain('查看');
+    expect(error.message).not.toContain('secret');
+    expect(seen).toHaveLength(1);
+  });
+
+  it('keeps node lookup failures separate from underlying document permission errors', async () => {
+    const missing = feishu({ [GET_NODE]: () => json({ code: 131005 }, 400) });
+    expect((await failure(check(missing.http, WIKI))).message).toContain('知识库');
+    const refused = feishu({
+      [GET_NODE]: () => ok({ node }),
+      [`GET /docx/v1/documents/${DOC_ID}`]: () => json({ code: 1770032 }, 403),
+    });
+    const error = await failure(check(refused.http, WIKI));
+    expect(error.kind).toBe('forbidden');
+    expect(error.message).toContain('docx:document:readonly');
+    expect(error.message).not.toContain('wiki:');
+  });
+
+  it('does not open text for missing or mismatched document identity at lookup or at read time', async () => {
+    for (const document_id of ['other', undefined]) {
+      const { http, seen } = feishu({
+        [GET_NODE]: () => ok({ node }),
+        [`GET /docx/v1/documents/${DOC_ID}`]: () => ok({ document: { document_id, title: '旧位置' } }),
+      });
+      expect((await failure(check(http, WIKI))).message).toContain('文档');
+      expect(await check(http, PAGE)).toBeUndefined();
+      await expect(readTool('feishu_read_doc').execute({ page: PAGE }, { http, repo: PAGE })).rejects.toThrow('文档');
+      expect(seen.some(request => request.url.pathname.endsWith('/raw_content'))).toBe(false);
+    }
+  });
+
   it('opens a shared document from its link, its page id or its bare token', async () => {
     const { http, seen } = feishu(docRoute);
     const link = `https://acme.feishu.cn/docx/${DOC_ID}?from=from_copylink`;
@@ -453,7 +525,9 @@ describe('feishu check a pasted link or id', () => {
     const inputs = [
       `https://evil.example/docx/${DOC_ID}`,
       `http://acme.feishu.cn/docx/${DOC_ID}`,
-      `https://acme.feishu.cn/wiki/${DOC_ID}`,
+      WIKI + '/child', WIKI + 'x', WIKI.slice(0, -1), WIKI.replace('acme.', 'acme%2e'),
+      WIKI.replace('acme.', 'user@acme.'), WIKI.replace('.cn/', '.cn:443/'), WIKI.replace('/wiki/', '/other/../wiki/'),
+      WIKI.replace('/wiki/', '/other/%2e%2e/wiki/'), WIKI.replace('/wiki/', '/wiki/../docx/'), `wiki:${NODE}`,
       `https://acme.feishu.cn.evil.com/docx/${DOC_ID}`,
       `https://acme.feishu.cn:8999/docx/${DOC_ID}`,
       `https://notfeishu.cn/docx/${DOC_ID}`,
