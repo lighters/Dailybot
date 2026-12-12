@@ -6,6 +6,7 @@ import { createHttpServer } from '../src/api/routes.js';
 import { type Application, openApplication } from '../src/app/bootstrap.js';
 import { feishuPlugin } from '../src/connectors/plugins/feishu/index.js';
 import { giteePlugin } from '../src/connectors/plugins/gitee/index.js';
+import { DISCONNECT_PENDING } from '../src/contracts/domain.js';
 import { APP_ID, APP_SECRET, DOC_ID, FakeFeishu } from './fixtures/fake-feishu.js';
 
 const repo = 'team/widgets';
@@ -130,6 +131,19 @@ it.each(['revoke', 'reconnect'])('drops late checks after %s without expiring a 
   expect(reply.body).not.toMatch(/过时|proof/u);
   const entries = (await server.inject('/api/connectors')).json().connectors;
   expect(entries.find((e: { id: string }) => e.id === 'gitee').install.status).toBe('connected');
+});
+
+it('does not return the last page of results if disconnection has started but has not finished', async () => {
+  await grant();
+  const authorization = { botId, ...app.connectors.binding('gitee') };
+  result = async () => {
+    app.store.put('connector-change', 'gitee', { kind: 'uninstall', connectionRevision: 1 });
+    return Response.json([{ title: '过时' }]);
+  };
+  const pending = app.connectors.read('gitee', 'gitee_list_issues', { repo }, repo, undefined, authorization);
+  await expect(pending).rejects.toThrow(DISCONNECT_PENDING);
+  expect((await read('gitee', repo)).statusCode).toBe(409);
+  expect(lookups).toHaveLength(1);
 });
 
 it('a resource lookup still reports an expired login for the current Feishu connection', async () => {

@@ -927,12 +927,17 @@ export class ConnectorService {
     this.store.put(CONNECTOR_INSTALL, id, next);
   }
 
-  private async saved(plugin: AnyConnectorPlugin): Promise<Credentials> {
-    const id = plugin.manifest.id;
+  private checkConnectionChange(id: string) {
     if (this.changing.has(id)) throw new ConnectorRefusal('unavailable', CONNECTION_CHANGING);
     // A disconnect the last start could not finish: the user asked for it, so the connection is not used meanwhile.
     const pending = this.store.get<PendingChange>(CONNECTOR_CHANGE, id);
     if (pending?.kind === 'uninstall') throw new ConnectorRefusal('unavailable', DISCONNECT_PENDING);
+    return pending;
+  }
+
+  private async saved(plugin: AnyConnectorPlugin): Promise<Credentials> {
+    const id = plugin.manifest.id;
+    const pending = this.checkConnectionChange(id);
     const generation = this.generation(id);
     const install = this.installed(id);
     const credential = await this.secrets.read(id);
@@ -1179,7 +1184,9 @@ export class ConnectorService {
     authorization?: { botId: string; principalKey?: string; connectionRevision?: number }
   ): Promise<ConnectorToolResult> {
     const assertAllowed = () => {
-      if (authorization && (!this.matchesBinding(id, authorization) || !this.grantedNow(authorization.botId, id, repo))) {
+      if (!authorization) return;
+      this.checkConnectionChange(id);
+      if (!this.matchesBinding(id, authorization) || !this.grantedNow(authorization.botId, id, repo)) {
         throw new ConnectorError('forbidden', '连接或资源授权已变更，请重新发起读取');
       }
     };
