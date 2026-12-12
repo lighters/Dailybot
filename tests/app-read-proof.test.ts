@@ -208,6 +208,33 @@ it('needs both a current host read for the selected resource and a matching term
   expect(reads.finish(step, entry)).toBeUndefined();
 });
 
+it.each([
+  { phase: 'metadata', scoped: true }, { phase: 'body', scoped: true }, { phase: 'body', scoped: false },
+])('revoking a document during $phase stops subsequent reads and discards late content (scoped=$scoped)', async ({ phase, scoped }) => {
+  const page = 'page:' + DOC_ID;
+  const path = `/docx/v1/documents/${DOC_ID}`;
+  const raw = path + '/raw_content';
+  await app.connectors.install('feishu', { app_id: APP_ID, app_secret: APP_SECRET, domain: 'feishu.cn' });
+  await app.connectors.setGrant(botId, 'feishu', [page]);
+  feishu.requests = [];
+  const fetch = feishu.fetch;
+  feishu.fetch = async (input, init) => {
+    const result = await fetch(input, init);
+    if (new URL(input).pathname.endsWith(phase === 'metadata' ? path : raw)) await app.connectors.setGrant(botId, 'feishu', []);
+    return result;
+  };
+  let transcript = '';
+  model.appendResponses([
+    call(fauxToolCall('feishu_read_doc', { page })),
+    context => { transcript = JSON.stringify(context.messages); return answer(); },
+  ]);
+  const task = await send('revoke', scoped ? { connectorId: 'feishu', revision: 1, resource: page } : undefined);
+  expect(feishu.requests).toEqual(phase === 'metadata' ? [path] : [path, raw]);
+  expect(transcript).not.toContain('本周计划');
+  if (!scoped) expect(transcript).toContain('连接或资源授权已变更');
+  expect((await steps(task.taskId))[0]?.appRead).toEqual(scoped ? { status: 'failed', target: '文档正文' } : undefined);
+});
+
 it.each(['feishu.cn', 'larksuite.com'])('binds group reads to %s and never guesses a document tenant', async domain => {
   const chat = 'chat:oc_1';
   const page = 'page:' + DOC_ID;

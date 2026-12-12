@@ -913,7 +913,9 @@ export class ConnectorService {
 
   /** Still granted right now: a running task may use less than it was admitted with, never more. */
   grantedNow(botId: string, id: string, repo: string): boolean {
-    return frozenConnectorGrants(this.store, botId).some(g => g.connectorId === id && g.resources.includes(repo));
+    const grant = this.store.get<ConnectorGrant>(CONNECTOR_GRANT, grantId(botId, id));
+    return grant?.botId === botId && grant.connectorId === id && grant.resources.includes(repo)
+      && this.installed(id)?.status === 'connected';
   }
 
   markNeedsReauth(id: string, expected?: ConnectionBinding): void {
@@ -950,9 +952,9 @@ export class ConnectorService {
   }
 
   /** The saved connection bound to its transport; plugin code receives the client but never the secret. */
-  async connection(id: string, signal?: AbortSignal): Promise<ConnectorConnection> {
+  async connection(id: string, signal?: AbortSignal, beforeRead?: () => void): Promise<ConnectorConnection> {
     const plugin = this.plugin(id);
-    return this.bind(plugin, await this.saved(plugin), signal);
+    return this.bind(plugin, await this.saved(plugin), signal, beforeRead);
   }
 
   /** Reconciliation may use a retained process generation, but never a replacement account's credentials. */
@@ -987,17 +989,21 @@ export class ConnectorService {
     });
   }
 
-  private async bind(plugin: AnyConnectorPlugin, credentials: Credentials, signal?: AbortSignal): Promise<ConnectorConnection> {
+  private async bind(
+    plugin: AnyConnectorPlugin, credentials: Credentials, signal?: AbortSignal, beforeRead?: () => void
+  ): Promise<ConnectorConnection> {
     if (plugin.transport === 'imap') return this.bindImap(plugin, credentials, signal);
     if (plugin.transport === 'process') return this.bindProcess(plugin, credentials, signal);
-    return this.bindHttp(plugin, credentials);
+    return this.bindHttp(plugin, credentials, beforeRead);
   }
 
-  private bindHttp(plugin: ConnectorPlugin, credentials: Credentials): ConnectorConnection {
+  private bindHttp(plugin: ConnectorPlugin, credentials: Credentials, beforeRead?: () => void): ConnectorConnection {
     const { settings } = credentials;
     const manifest = httpTarget(plugin.manifest, settings);
     const auth = manifest.auth;
     const beforeRequest = (write: boolean) => {
+      // A document or Issue can need several requests, including retries after a token refresh.
+      if (!write) beforeRead?.();
       if (this.stale(plugin.manifest.id, credentials)) {
         throw new ConnectorError(write ? 'forbidden' : 'unavailable', CONNECTION_CHANGED);
       }
@@ -1172,13 +1178,19 @@ export class ConnectorService {
     id: string, tool: string, args: unknown, repo: string, signal?: AbortSignal,
     authorization?: { botId: string; principalKey?: string; connectionRevision?: number }
   ): Promise<ConnectorToolResult> {
-    const allowed = () => !authorization || (this.matchesBinding(id, authorization)
-      && this.grantedNow(authorization.botId, id, repo));
-    if (!allowed()) throw new ConnectorError('forbidden', '连接或资源授权已变更，请重新发起读取');
-    const connection = await this.connection(id, signal);
+    const assertAllowed = () => {
+      if (authorization && (!this.matchesBinding(id, authorization) || !this.grantedNow(authorization.botId, id, repo))) {
+        throw new ConnectorError('forbidden', '连接或资源授权已变更，请重新发起读取');
+      }
+    };
+    assertAllowed();
+    const connection = await this.connection(id, signal, assertAllowed);
     // Credential loading and program/version preparation await; revoke or switch can happen during either.
-    if (!allowed()) throw new ConnectorError('forbidden', '连接或资源授权已变更，请重新发起读取');
-    return connection.read(tool, args, repo);
+    assertAllowed();
+    const result = await connection.read(tool, args, repo);
+    // Do not hand a late result to the model or count it as a successful read after a revocation.
+    assertAllowed();
+    return result;
   }
 
   private checkRevision(id: string, expected?: number, message = '连接已更换，请重新打开选择器'): void {
