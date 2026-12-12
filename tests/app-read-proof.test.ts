@@ -12,6 +12,7 @@ import type { AppSource } from '../src/contracts/app-source.js';
 import type { TaskRecord } from '../src/contracts/domain.js';
 import type { TaskStep } from '../src/contracts/events.js';
 import { AppReads } from '../src/runtime/app-reads.js';
+import { readProof } from '../src/connectors/read-proof.js';
 import { APP_ID, APP_SECRET, DOC_ID, FakeFeishu } from './fixtures/fake-feishu.js';
 
 const repo = 'team/widgets';
@@ -150,6 +151,15 @@ it('records the actual personal plan run and never transfers the previous read i
   expect(second.appSource).toEqual(gitee);
   expect((await steps(first.taskId))[0]?.appRead).toEqual({ status: 'read', target: 'Issue I123', url: url + '/issues/I123' });
   expect(await steps(second.taskId)).toEqual([]);
+});
+
+it('distinguishes a status-only read from the full Issue across the supported number range', () => {
+  const number = 'I' + 'A'.repeat(63);
+  const inspect = (id: string, stateOnly: boolean) => readProof(gitee, { service: 'Gitee', title: repo }, 'gitee_get_issue',
+    { repo, number: id, stateOnly }, { items: [{ number: id, state: 'closed' }], urls: [], truncated: false });
+  expect(inspect(number, true)).toEqual({ status: 'read', target: `Issue ${number} 状态`, url: url + '/issues/' + number });
+  expect(inspect(number, false)?.target).toBe(`Issue ${number}`);
+  expect(inspect(number + 'B', false)).toBeUndefined();
 });
 
 it('needs both a current host read for the selected resource and a matching terminal tool result', async () => {

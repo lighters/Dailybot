@@ -136,10 +136,29 @@ async function verify(page) {
   await grant([project], []);
   await item(page).click();
   assert.equal(await button(page, '立即核对').count(), 0);
-  await toggle(page).uncheck();
-  const normal = await submit(page, '保存计划', path + '/' + plan.id, 'PATCH');
-  assert(!normal.issueWatch && !normal.issueWatchStatus);
-  assert.deepEqual(normal.appSource, source);
+  // Two editors open the same revision. The old tab must not run the changed plan under a stale label.
+  const other = await page.context().newPage();
+  other.setDefaultTimeout(8000);
+  try {
+    await other.goto(base);
+    await other.locator('.bot-heading').click();
+    await item(other).click();
+    const input = form(other).getByLabel('任务内容');
+    await input.fill('本地修改的要求');
+    assert(await button(other, '现在运行一次').isEnabled());
+    await toggle(page).uncheck();
+    const normal = await submit(page, '保存计划', path + '/' + plan.id, 'PATCH');
+    assert(!normal.issueWatch && !normal.issueWatchStatus);
+    assert.deepEqual(normal.appSource, source);
+    await other.getByText(/计划已更新，请返回详情/u).waitFor();
+    assert(await button(other, '现在运行一次').isDisabled());
+    assert.equal(await input.inputValue(), '本地修改的要求');
+    assert(await toggle(other).isChecked());
+    await capture(other, 'watch-other-tab');
+    assert.equal((await state()).models.length, 1);
+  } finally {
+    await other.close();
+  }
 }
 
 await api('/api/connectors/gitee/install', 'POST', { fields: { token: 'test-market-access' } });
