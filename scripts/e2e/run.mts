@@ -131,6 +131,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-result-reuse.mjs': { noSeed: true, seeds: ['seed-weekly-review.mts'] },
   'e2e-routine-delivery.mjs': { noSeed: true, seeds: ['seed-weekly-review.mts'] },
   'e2e-routine-goal.mjs': { noSeed: true, seeds: ['seed-weekly-review.mts'] },
+  'e2e-goal-plan.mjs': { noSeed: true, seeds: ['seed-weekly-review.mts'] },
   'e2e.mjs': {},
   'e2e-routine.mjs': {},
   'e2e-unbind.mjs': {},

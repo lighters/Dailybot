@@ -278,10 +278,11 @@ export function DeleteRoutineDialog({ name, ...rest }: DeleteRoutineDialogProps)
   );
 }
 
-/** A draft from a result card names the result it repeats; the form lets the user pick the material mode. */
+/** A result supplies an exact source. A goal supplies a reviewed assignment and no source document. */
 export type RoutineDraft = {
   name: string;
   prompt: string;
+  goal?: Goal;
   source?: { taskId: string; title: string; createdAt: string; snapshotNotes: number; version?: number };
 };
 const MATERIALS_LABELS: Record<RoutineMaterials, string> = { snapshot: '固定当时的资料快照', latest: '每次读取最新资料' };
@@ -298,6 +299,7 @@ type BotDetailsProps = {
   onRetryTask?: (id: string) => void;
   retryingTaskId?: string;
   routineDraft?: RoutineDraft;
+  onCancelGoalDraft?: () => void;
 };
 
 type PlanRequest = { name: string; prompt: string; requestId: string; goal?: RoutineGoalChoice };
@@ -313,7 +315,8 @@ export function BotDetails(props: BotDetailsProps) {
     const label = `${labels.get(goal.goalId)}${goal.status === 'paused' ? '（已暂停）' : ''}`;
     for (const id of goal.routineIds ?? []) goalByPlan.set(id, label);
   }
-  const [goalChoice, setGoalChoice] = useState<Goal>();
+  const [goalChoice, setGoalChoice] = useState(routineDraft?.goal);
+  const [draftGoal, setDraftGoal] = useState(routineDraft?.goal);
   const [unconfirmed, setUnconfirmed] = useState<PlanSubmission>();
   const [created, setCreated] = useState<{ id: string; name: string; goal?: Goal }>();
   const receipt = useRef<HTMLDivElement>(null);
@@ -344,7 +347,9 @@ export function BotDetails(props: BotDetailsProps) {
   const [editingRoutine, setEditingRoutine] = useState<Routine>();
   const [deleting, setDeleting] = useState<Routine>();
   const [deleteError, setDeleteError] = useState('');
-  const [scheduleMode, setScheduleMode] = useState<'interval' | 'daily' | 'workdays' | 'weekly' | 'once' | 'mail'>('daily');
+  const [scheduleMode, setScheduleMode] = useState<'' | 'interval' | 'daily' | 'workdays' | 'weekly' | 'once' | 'mail'>(
+    routineDraft?.goal ? '' : 'daily',
+  );
   const [mailbox, setMailbox] = useState('');
   const [mailTo, setMailTo] = useState('');
   const [mailFrom, setMailFrom] = useState('');
@@ -572,6 +577,7 @@ export function BotDetails(props: BotDetailsProps) {
     setPlanSkill(r?.skillId ?? '');
   }
   function routineSchedule(): Schedule {
+    if (!scheduleMode) throw new Error('请选择执行计划');
     if (scheduleMode === 'interval') return { kind: 'interval', intervalMinutes: interval };
     if (scheduleMode === 'once') {
       if (!onceAt) throw new Error('请选择一次性执行时间');
@@ -588,7 +594,7 @@ export function BotDetails(props: BotDetailsProps) {
   }
   // What the form would save, as the next few run times; nothing while the schedule fields are incomplete.
   function previewRuns(): string[] {
-    if (scheduleMode === 'mail') return [];
+    if (!scheduleMode || scheduleMode === 'mail') return [];
     try {
       const schedule = routineSchedule();
       const from = Date.now();
@@ -606,10 +612,15 @@ export function BotDetails(props: BotDetailsProps) {
   const active = bot.status === 'active';
   const running = tasks.filter(task => ['queued', 'running'].includes(task.status)).length;
   function closeRoutine() {
+    setDraftGoal(undefined);
     setUnconfirmed(undefined);
     setAddingRoutine(false);
     setEditingRoutine(undefined);
     setError('');
+  }
+  function cancelRoutine() {
+    if (draftGoal && props.onCancelGoalDraft) props.onCancelGoalDraft();
+    else closeRoutine();
   }
   async function finishRoutine() {
     routineIntent.current = undefined;
@@ -704,7 +715,9 @@ export function BotDetails(props: BotDetailsProps) {
     return (
       <>
         <div className="panel-subhead">
-          <button className="panel-round" aria-label="返回详情" disabled={busy} onClick={closeRoutine}><Icon name="back"/></button>
+          <button className="panel-round" aria-label={draftGoal ? '返回目标' : '返回详情'} disabled={busy} onClick={cancelRoutine}>
+            <Icon name="back"/>
+          </button>
           <strong className="panel-top-title">{editingRoutine ? '编辑计划' : '添加计划'}</strong>
         </div>
         <div className="panel-form">
@@ -768,7 +781,7 @@ export function BotDetails(props: BotDetailsProps) {
               aria-busy={busy}
               onSubmit={e => {
                 e.preventDefault();
-                if (busy) return;
+                if (busy || !scheduleMode) return;
                 void mutate(async () => {
                   const released = editingRoutine?.source && !source;
                   const sourcePatch = source ? { source } : released ? { source: null } : {};
@@ -802,6 +815,11 @@ export function BotDetails(props: BotDetailsProps) {
                 });
               }}
             >
+              {draftGoal && (
+                <p className="details-caption">
+                  由「{bot.name}」执行。已填入目标「{draftGoal.title}」的每次交付，请核对任务内容并选择执行时间。
+                </p>
+              )}
               {draftSource && (
                 <p className="details-caption">
                   由「{bot.name}」执行。{(draftSource.version ?? 1) > 1
@@ -819,7 +837,9 @@ export function BotDetails(props: BotDetailsProps) {
               </label>
               <label>
                 执行计划
-                <select disabled={busy} value={scheduleMode} onChange={e => setScheduleMode(e.target.value as typeof scheduleMode)}>
+                <select disabled={busy} required value={scheduleMode}
+                  onChange={e => setScheduleMode(e.target.value as typeof scheduleMode)}>
+                  {!scheduleMode && <option value="" disabled>请选择执行计划</option>}
                   <option value="daily">每天</option>
                   <option value="workdays">工作日（周一至周五）</option>
                   <option value="weekly">每周指定日期</option>
@@ -828,7 +848,7 @@ export function BotDetails(props: BotDetailsProps) {
                   <option value="mail">新邮件到达时</option>
                 </select>
               </label>
-              {scheduleMode === 'mail' ? (
+              {!scheduleMode ? null : scheduleMode === 'mail' ? (
                 <>
                   {mailFoldersFailed ? (
                     <p className="details-caption panel-row-warning">
@@ -1013,12 +1033,12 @@ export function BotDetails(props: BotDetailsProps) {
               <div className="routine-form-actions">
                 <button
                   className="details-primary"
-                  disabled={busy || staleChoice(goals, goalChoice)
+                  disabled={busy || !scheduleMode || staleChoice(goals, goalChoice)
                     || (scheduleMode === 'mail' && (mailFoldersFailed || !mailFolders?.length))}
                 >
                   {editingRoutine ? '保存计划' : '添加计划'}
                 </button>
-                <button type="button" disabled={busy} onClick={closeRoutine}>
+                <button type="button" disabled={busy} onClick={cancelRoutine}>
                   取消
                 </button>
                 {editingRoutine && (

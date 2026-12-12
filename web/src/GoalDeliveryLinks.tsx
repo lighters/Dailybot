@@ -6,7 +6,7 @@ import type { PageDetail } from '../../src/contracts/pages';
 import { PeriodChanges, readDelivery, type Edition } from './PeriodChanges';
 import { Icon } from './icons';
 
-export type GoalBookmark = { goalId: string; row: string; compareWith?: string };
+export type GoalBookmark = { goalId: string; row?: string; compareWith?: string };
 export type OpenGoalPage = (detail: PageDetail, bookmark: GoalBookmark) => void;
 type Request = { row: string; target: Edition; compareWith?: string; open?: OpenGoalPage };
 

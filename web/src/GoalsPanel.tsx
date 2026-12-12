@@ -29,6 +29,7 @@ type GoalsPanelProps = {
   /** Resolves when the change is saved; a refused one shows its reason here. */
   onAct: (goal: Goal, action: GoalAction) => Promise<void>;
   onOpenChat: (botId: string) => void;
+  onDraftPlan?: (goal: Goal) => void;
   /** The plans of an assistant, for linking them to its goal. */
   loadPlans: (botId: string) => Promise<GoalPlan[]>;
   onLink: (goal: Goal, routineId: string, linked: boolean) => Promise<void>;
@@ -46,7 +47,7 @@ const GROUPS: { title: string; statuses: GoalStatus[] }[] = [
 const STATUS_LABELS: Record<GoalStatus, string> = { active: '进行中', paused: '已暂停', done: '已完成', ended: '已结束' };
 const GOAL_SCOPE_NOTE = '目标记录持续跟进的约定，不会自动创建定时计划。';
 const GOAL_SOURCE_NOTE = '完成条件、每次交付和第一步来自创建时的目标提议；第一步不会随运行更新。';
-const PLAN_SCOPE_NOTE = '这里只关联已保存的计划，不会新建计划或扩大权限；取消关联不会删除计划，也不会恢复已暂停的计划。';
+const PLAN_SCOPE_NOTE = '开关只关联已有计划，不会扩大权限。取消关联会保留计划和当前的暂停状态。';
 // Completing or ending cannot be undone, so each takes a second click on the same button.
 // The confirm names the goal: by the actions at the bottom of the page its title may be scrolled out of view. The title
 // is shortened so the button stays on one line, and 不能撤销 is never split.
@@ -104,7 +105,7 @@ export function goalPlanSummary(goal: Goal, plan: GoalPlan, now = Date.now()): {
 const plansCaption = (goal: Goal, botName: string, plans: GoalPlan[] | undefined) => {
   if (goal.status === 'done' || goal.status === 'ended') return `${SETTLED_LABELS[goal.status]}，计划不再随它暂停或恢复。`;
   if (!plans) return '正在读取计划…';
-  if (!plans.length) return `「${botName}」还没有计划。需要定时推进，就在聊天里让它建一个。`;
+  if (!plans.length) return `「${botName}」还没有计划。`;
   return '打开的计划属于这个目标：随目标暂停、结束；继续目标时，只恢复因暂停目标而停下的计划。'
     + '已过截止日期或技能已归档的计划不能恢复。';
 };
@@ -251,7 +252,7 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun, onOpenPage, bookmark }:
  * the work itself happens in the assistant's chat.
  */
 export function GoalsPanel({
-  goals, bots, busy, onAct, onOpenChat, loadPlans, onLink, loadProgress, onOpenRun, onOpenPage, returnToGoal,
+  goals, bots, busy, onAct, onOpenChat, onDraftPlan, loadPlans, onLink, loadProgress, onOpenRun, onOpenPage, returnToGoal,
 }: GoalsPanelProps) {
   const [openId, setOpenId] = useState(returnToGoal?.goalId);
   const [bookmark, setBookmark] = useState(returnToGoal);
@@ -349,6 +350,7 @@ export function GoalsPanel({
   };
   if (open) {
     const settled = open.status === 'done' || open.status === 'ended';
+    const canDraft = open.status === 'active' && onDraftPlan && bots.some(bot => bot.botId === open.botId && bot.status === 'active');
     const knownPlans = plansFor?.goalId === open.goalId && plansFor.botId === open.botId ? plans : undefined;
     const goalCurrent = (goalVersions[open.goalId] ?? 0) <= open.revision && planChange?.goalId !== open.goalId;
     const plansCurrent = goalCurrent && Boolean(knownPlans) && plansFor?.revision === open.revision;
@@ -428,7 +430,15 @@ export function GoalsPanel({
             </div>
           </div>
           <p className="details-caption">创建于 {shanghaiTime(open.createdAt)}。{GOAL_SOURCE_NOTE}</p>
-          <h3>「{nameOf(open.botId)}」的计划</h3>
+          <div className="panel-group-heading goal-plans-heading">
+            <h3>「{nameOf(open.botId)}」的计划</h3>
+            {canDraft && (
+              <button type="button" className="panel-more" aria-label="为此目标添加计划"
+                disabled={busy || !goalCurrent} onClick={() => onDraftPlan(open)}>
+                添加计划
+              </button>
+            )}
+          </div>
           {knownPlans && knownPlans.length > 0 && (
             <div className="panel-card">
               {knownPlans.map(plan => {
@@ -470,7 +480,7 @@ export function GoalsPanel({
           {currentPlanError ? <p className="error" role="alert">计划暂时无法读取：{currentPlanError}</p>
             : <p className="details-caption">{knownPlans && !plansCurrent
               ? '正在更新计划状态…' : plansCaption(open, nameOf(open.botId), knownPlans)}</p>}
-          {!settled && <p className="details-caption">{PLAN_SCOPE_NOTE}</p>}
+          {!settled && !!knownPlans?.length && <p className="details-caption">{PLAN_SCOPE_NOTE}</p>}
           <div className="goal-actions">
             {ACTIONS_FOR[open.status].map(action => (
               <button

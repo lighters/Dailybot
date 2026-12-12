@@ -462,7 +462,7 @@ export function App() {
   const returnSummaryBot = useRef<string | undefined>(undefined);
   const notificationOpenedBot = useRef<string | undefined>(undefined);
   const [webEnabled, setWebEnabled] = useState(true);
-  const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { taskId: string }>();
+  const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { returnChat?: string }>();
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
@@ -1044,12 +1044,29 @@ export function App() {
     switchBot(task.botId);
     openPanel('assistant');
     setRoutineDraft({
-      name, prompt: task.prompt, taskId: task.taskId,
+      name, prompt: task.prompt,
       source: {
         taskId: task.taskId, title: name, createdAt: result.createdAt, version: result.version,
         snapshotNotes: task.librarySnapshot?.length ?? task.libraryContext?.length ?? 0,
       },
     });
+  }
+  function scheduleGoal(goal: Goal) {
+    if (goal.status !== 'active' || !bots.some(bot => bot.botId === goal.botId && bot.status === 'active')) return;
+    const returnChat = selectedRef.current;
+    switchBot(goal.botId);
+    openPanel('assistant');
+    setRoutineDraft({ name: goal.title, prompt: goal.deliverable, goal, returnChat });
+  }
+  function cancelGoalDraft() {
+    if (!routineDraft?.goal) return;
+    const { returnChat, goal } = routineDraft;
+    if (returnChat && (bots.some(bot => bot.botId === returnChat && bot.status === 'active')
+      || groups.some(item => item.group.groupId === groupIdOf(returnChat) && item.group.status === 'active'))) {
+      switchBot(returnChat);
+    }
+    openPanel('goals');
+    setPageReturn({ goalId: goal.goalId });
   }
   // A file given in the chat is for the next message only; 保存为资料 moves it into the Library afterwards.
   async function addLibraryFile(file: File) {
@@ -2267,6 +2284,7 @@ export function App() {
               }
             }}
             onOpenChat={botId => { cancelPendingOpen(); setPanel(undefined); switchBot(botId); }}
+            onDraftPlan={scheduleGoal}
             loadPlans={loadGoalPlans}
             loadProgress={loadGoalProgress}
             onOpenRun={(botId, taskId) => openResult({ botId, taskId })}
@@ -2331,12 +2349,13 @@ export function App() {
           </>) : current ? (
           <Suspense fallback={null}>
             <BotDetails
-              key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
+              key={`${current.botId}:${routineDraft?.source?.taskId ?? routineDraft?.goal?.goalId ?? ''}`}
               bot={current}
               goals={goals}
               onRefreshGoals={() => void refreshActivity()}
               tasks={chat?.bot.botId === current.botId ? chat.tasks : []}
               routineDraft={routineDraft}
+              onCancelGoalDraft={cancelGoalDraft}
               onOpenTask={openTask}
               onCancelTask={id => void cancelTask(id)}
               onRetryTask={id => void retryReply(id)}
