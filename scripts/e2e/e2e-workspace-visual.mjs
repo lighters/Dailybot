@@ -21,6 +21,7 @@ const report = { toleranceCssPx: 1, frozenBaseline: true, measurements: [], fail
   'Authoring toolbar excluded from reference viewport; no product control removed.',
   'Unconfigured first-run renders .welcome-onboarding with 稍后设置 instead of .connect-card or .composer-meta.',
   'Main assistant pin and model warning represent real state; neutral account icon does not invent a user initial.',
+  'The model description uses the current workspace-default copy on both sides for geometry. Frozen sources are unchanged.',
 ] };
 const onboardingPairs = [
   ['onboarding-heading', '.welcome h1', '.welcome h1'], ['onboarding-avatar', '.welcome>.avatar', '.welcome>.avatar'],
@@ -37,6 +38,7 @@ const composerPairs = [
 const settingsPairs = [
   ['dialog', '.settings-dialog', '#settings-dialog'], ['pane', '.settings-pane', '.ws-content'],
   ['title', '#settings-section-title', '.ws-head h1'],
+  ['description', '.settings-model-heading p', '.ws-head p'],
   ['add-action', '.settings-model-heading>.settings-button', '.ws-head>.ws-button'],
   ['close', '.settings-close', '.settings-close'],
 ];
@@ -52,7 +54,7 @@ async function measure(page, selector, text = false) {
 }
 async function compare(product, reference, pairs, label) {
   for (const [name, actualSelector, expectedSelector] of pairs) {
-    for (const text of name === 'heading' || name === 'title' ? [false, true] : [false]) {
+    for (const text of ['heading', 'title', 'description'].includes(name) ? [false, true] : [false]) {
       const actual = await measure(product, actualSelector, text);
       const expected = await measure(reference, expectedSelector, text);
       const delta = Object.fromEntries(['x', 'y', 'width', 'height'].map(key => [key, actual[key] - expected[key]]));
@@ -125,6 +127,13 @@ try {
       await product.getByRole('button', { name: '添加服务', exact: true }).waitFor();
       await product.evaluate(() => document.fonts.ready);
       await reference.evaluate(() => window.DailyPrototype.openSettings('models'));
+      // The old automatic-routing copy changes the intrinsic header width and wraps on narrow screens.
+      // Check both strings before measuring the frozen layout with the same content as the product.
+      const description = '连接模型服务，或为工作区指定默认模型。';
+      const oldDescription = reference.locator('.ws-head p');
+      assert.equal(await oldDescription.innerText(), 'Dailybot 根据任务档位，从已连接服务中自动选用模型。');
+      assert.equal(await product.locator('.settings-model-heading p').innerText(), description);
+      await oldDescription.evaluate((element, text) => { element.textContent = text; }, description);
       await compare(product, reference, settingsPairs, `models-${label}`);
       for (const [page, kind] of [[product, 'product'], [reference, 'reference']]) {
         await page.screenshot({ path: join(out, `models-${kind}-${label}.png`), animations: 'disabled' });
