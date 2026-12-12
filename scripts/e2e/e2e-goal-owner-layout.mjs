@@ -80,17 +80,29 @@ try {
       });
       const value = row.locator('.panel-row-main>span');
       const button = row.getByRole('button');
-      const heading = page.locator('.goal-page>h3');
+      const goal = page.locator('.goal-page');
+      const heading = goal.getByRole('heading', { name: `「${item.name}」的计划`, exact: true });
+      const addPlan = goal.getByRole('button', { name: '为此目标添加计划' });
       const caption = page.locator('.goal-page>.details-caption').filter({ hasText: item.name });
       await caption.waitFor();
       await row.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
       const geometry = await textGeometry(value, true);
       const headingGeometry = await textGeometry(heading, false);
+      const addGeometry = await textGeometry(addPlan, false);
+      const addRect = await addPlan.boundingBox();
+      const headingRect = await heading.boundingBox();
       const captionGeometry = await textGeometry(caption, false);
       const visibleLabel = await button.innerText();
       const accessibleLabel = await button.getAttribute('aria-label');
       const rect = await button.boundingBox();
-      const result = { name, geometry, headingGeometry, captionGeometry, visibleLabel, accessibleLabel, buttonRect: rect };
+      const result = {
+        name, geometry, headingGeometry, addGeometry, addRect, captionGeometry, visibleLabel, accessibleLabel, buttonRect: rect,
+      };
+      if (!addRect || !headingRect || !addGeometry.within || addGeometry.lines.length !== 1
+        || addRect.width < 44 || addRect.height < 44 || addRect.x + addRect.width > width
+        || headingRect.x + headingRect.width > addRect.x) {
+        report.failures.push(`${name}: 添加计划 must fit on one line beside the owner without overlap`);
+      }
       if (geometry.text !== item.name || !geometry.within || !headingGeometry.within || !captionGeometry.within) {
         report.failures.push(`${name}: full name must remain inside its visible text container`);
       }
@@ -104,6 +116,18 @@ try {
         report.failures.push(`${name}: action target must stay at least 44px`);
       if (key === 'Enter')
         await page.screenshot({ path: join(out, `owner-${theme}-${width}-${item.kind}.png`) });
+      // The new action shares a line with long names. Click near the last character or activate it with the keyboard.
+      if (key === 'Enter' && addRect) {
+        await addPlan.click({ position: { x: addRect.width - 11, y: addRect.height / 2 } });
+      } else {
+        await addPlan.press(key);
+      }
+      const form = page.locator('.details-form');
+      await form.waitFor();
+      assert((await form.innerText()).includes(`由「${item.name}」执行`));
+      assert.equal(await form.getByLabel('名称', { exact: true }).inputValue(), item.goalTitle);
+      await form.getByRole('button', { name: '取消', exact: true }).click();
+      await heading.waitFor();
       const loaded = page.waitForResponse(response => response.url().startsWith(`${base}/api/bots/${item.botId}/chat`));
       await button.focus();
       await page.keyboard.press(key);
