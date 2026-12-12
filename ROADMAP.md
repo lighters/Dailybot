@@ -1,7 +1,17 @@
 # Dailybot Roadmap
 
-更新：2026-11-13。本文只保留核心能力、当前排期与验收门槛，不再按竞品功能逐项扩张。
+更新于 2026-12-12。本文记录核心能力、当前排期与验收门槛。
 本机客户端更新使用 `pnpm release --local`；实际安装版本与提交以 `/api/health` 为准，历史见[发布记录](docs/operations/2026-11-03-page-local-release.md)。
+
+## 2026-12-12 · 从一份纪要到每周交付
+
+[对标与迭代决策](docs/research/2026-12-12-grok-bot-weekly-review.md) · [产品需求](docs/design/dailybot-prd.md) · [复测方法](scripts/e2e/README.md#每周交付)
+
+- 本轮完成了从文档或目标建计划、可选自动保存、单次停止与跨期对比。修复跨助手误投、切换保存设置推迟执行、停止中重复运行等问题。
+- 下一轮先用两次获准的企微会议材料验证出处、时间、负责人和待核项。以用户确认可采用的交付计数，单独记录缺失资料与权限不足。
+- 在能核实来源后，再按实际反馈选择局部修改或外出时确认。云端持续运行、自动外发和团队共享权限不在本轮范围内。
+
+## 历史迭代
 
 模型密钥输入框局部修复（2026-11-06）：在 `fix/model-key-form` 复用设置字段与按钮，
 三宽浅深色、失败输入保留与连接验证通过；[验收](docs/operations/2026-11-06-model-key-form-acceptance.md)。
@@ -143,7 +153,7 @@ ui-sdk依赖和通用/通知/更新设置控件已从混合工作区独立提取
 | 工作区默认模型 | 模型服务总览可手选模型或切回自动。新任务在准入时冻结模型，Magpie 空目录或授权失效时拒绝依赖该模型的新任务 | [隔离验收](docs/operations/2026-11-19-default-model-acceptance.md) · [准入回归](docs/operations/2026-11-19-default-model-acceptance.md#模型准入回归) |
 | 资料与可修改成果 | PDF / DOCX / 文本、资料检索、版本快照、本次附件、成果保存 / 改稿 / 导出已有；不支持扫描件 OCR，完整来源核验仍需业务验收 | [资料](docs/operations/issue5-documents-acceptance.md)、[成果](docs/operations/result-workspace-acceptance-20261020.md) |
 | 有界专业协作 | 最多 3 位按点名顺序交办，群聊、共享预算、取消和部分失败已有；两助手真实协作有证据，后续修复仍有真实复验欠账 | [协作](docs/operations/multi-delegation-acceptance.md)、[真实模型记录](docs/operations/real-acceptance-20261024.md) |
-| 持续工作与复用 | 计划、技能、可控记忆、目标与动态首版已有；目标可关联计划并查看冻结归属的最近运行；完整任务 / 成果进展闭环仍待验收；邮件触发只有离线证据 | [计划](docs/operations/routine-execution-acceptance.md)、[目标](docs/operations/2026-10-28-goals-pr-review.md)、[可见链](docs/operations/2026-10-28-persistent-chain-acceptance.md) |
+| 持续工作与复用 | 计划、技能、记忆、目标与动态已有。目标可关联或新建计划，查看具体交付、比较两期并单独停止任务。真实连续采用和邮件触发仍待现场验收 | [每周交付](docs/research/2026-12-12-grok-bot-weekly-review.md)、[计划](docs/operations/routine-execution-acceptance.md)、[目标](docs/operations/2026-10-28-goals-pr-review.md) |
 | 工作资料连接 | GitHub 真实模型读写有验收。企微真实扫码与身份已验证（10-23），当时首次真实读取因缺微盘能力被拒（851008），获批后尚未在 Dailybot 复验。飞书仅离线证据且只支持 feishu.cn。微信与消息渠道未接入 | [连接器](docs/operations/connector-plugins-acceptance.md)、[连接体验](docs/operations/2026-10-23-connector-onboarding-acceptance.md) |
 | 可信执行与跨端查看 | 持久预算、任务冻结、审批、恢复、Mac 客户端与局域网访问已有；无云端 24/7、完整公网实体手机与推送闭环 | [恢复](docs/operations/2026-11-02-persistent-recovery-acceptance.md)、[客户端](docs/operations/electron-shell-acceptance.md)、[设备](docs/operations/device-access.md) |
 
@@ -151,7 +161,7 @@ ui-sdk依赖和通用/通知/更新设置控件已从混合工作区独立提取
 [最终回归记录](docs/operations/2026-11-13-e2e-maintenance-acceptance.md)与[本轮晨报](docs/iterations/2026-11-13-maintainer-report.md)。
 Magpie历史范围见[专项记录](docs/operations/2026-11-03-magpie-acceptance.md)；上述隔离工程验收不代表真实账号、费用或完整业务成功率。
 
-## 当前迭代 · Grok 对齐 Page 体验（2026-11-03，Owner 已确认原型）
+## 历史迭代 · Grok 对齐 Page 体验（2026-11-03，Owner 已确认原型）
 
 **三项 P1 已修复，离线复验与独立审阅通过，已合入主干、推送并本地发布**：
 多 Bot 聊天 → Page 预览 → 阅读中继续对话修改 → 右上 Share 本地导出。

@@ -49,6 +49,28 @@ POSIX只清理自身新建PGID，Windows仅直接child fallback、子孙未实�
 覆盖等待、刷新、到期恢复、停止与普通模型失败，生成 1280 / 1920 / 375 截图及 `recovery-retry-e2e.json`。
 不使用用户数据、模型账号或外部写入。
 
+## 每周交付
+
+按上面的环境说明配置 Playwright。下列场景用本机临时数据、独立宿主和模拟模型，不需要企微登录或模型密钥。
+
+```sh
+pnpm build
+pnpm e2e e2e-result-reuse.mjs e2e-routine-goal.mjs e2e-goal-plan.mjs e2e-routine-delivery.mjs \
+  e2e-goal-deliveries.mjs e2e-result-periods.mjs e2e-goal-active.mjs --keep
+```
+
+每个场景的临时目录由命令打印。检查 `out/` 下对应 JSON 和各宽度截图。无需留存截图时去掉 `--keep`。
+
+| 场景与证据文件名 | 验证重点 |
+| --- | --- |
+| `result-reuse` | 跨助手与群聊、选定版本、取消、原会话草稿、迟到的文档请求 |
+| `routine-goal` | 同名目标、版本变化、丢回执重试、刷新失败、实际运行与读取交付 |
+| `goal-plan` | 从目标添加计划、显式选择频率、取消返回、原输入与明确清空的资料范围保留、保存一次 |
+| `routine-delivery` | 自动保存开关、运行时冻结的版本正文、目标交付 |
+| `goal-deliveries` | 从目标打开旧原稿、晚到的修订、跨期差异、阅读后返回、取消保存与重试 |
+| `result-periods` | 未关联目标的计划、改稿和上期交付、原文与焦点返回、跨标签更新和事件流断开 |
+| `goal-active` | 只停止一次运行、迟到回执、停止失败与完成竞态、另一个任务保持独立 |
+
 ## 用法
 
 真实工作入门：`pnpm e2e e2e-onboarding.mjs --keep` 使用connect-model专用合成provider，
