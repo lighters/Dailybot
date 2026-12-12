@@ -24,6 +24,17 @@ export interface ProductEvent {
   createdAt: string;
 }
 
+/** Evidence for one host-executed read, independent of how the assistant's reply ended. Never contains the body. */
+export interface AppReadProof {
+  status: 'read' | 'empty' | 'failed';
+  /** A host label, for example a sheet directory rather than the cells of a sheet. */
+  target?: string;
+  /** Returned records, not the total available in the service. */
+  count?: number;
+  truncated?: true;
+  url?: string;
+}
+
 export interface TaskStep {
   taskId: string;
   toolCallId: string;
@@ -32,4 +43,6 @@ export interface TaskStep {
   status: 'running' | 'succeeded' | 'failed';
   startedAt: string;
   finishedAt?: string;
+  /** Missing on ordinary tasks and older steps, or when the call could not be verified. */
+  appRead?: AppReadProof;
 }

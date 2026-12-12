@@ -1,4 +1,4 @@
-import { APP_RESOURCE_LIMIT } from './app-source.js';
+import { APP_RESOURCE_LIMIT, type AppSource, type AppSourceReceipt, isAppSource } from './app-source.js';
 import { MESSAGE_MAX } from './domain.js';
 
 /** A pasted link or id to check (checkResource); longer input is refused before any request. */
@@ -113,4 +113,21 @@ export function workLink(text: string): WorkLink | undefined {
     return;
   }
   return feishuChatLink(input) ?? feishuLink(input);
+}
+
+/** Recheck a saved read link against this task. Pasted variants, sharing codes and other deployments never pass. */
+export function validAppReadUrl(url: unknown, source?: AppSource, receipt?: AppSourceReceipt): url is string {
+  if (typeof url !== 'string' || !isAppSource(source) || !receipt) return false;
+  const link = workLink(url);
+  if (!link || link.url !== url || link.connectorId !== source.connectorId || link.resource !== source.resource) return false;
+  switch (link.connectorId) {
+    case 'gitee':
+      return receipt.service === 'Gitee' && (link.kind === 'repo' || link.kind === 'issue');
+    case 'wecom':
+      return receipt.service === '企业微信' && link.kind === receipt.wecomPage;
+    case 'feishu':
+      // The grant stores a document id but no verified tenant host. Only group AppLinks have a fixed origin.
+      return link.kind === 'chat' && ((link.domain === 'feishu.cn' && receipt.service === '飞书')
+        || (link.domain === 'larksuite.com' && receipt.service === 'Lark'));
+  }
 }
