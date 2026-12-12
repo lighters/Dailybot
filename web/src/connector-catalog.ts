@@ -19,6 +19,13 @@ export function connectorUsable(entry: ConnectorCatalogEntry): boolean {
   return entry.install?.status === 'connected' && !entry.install.disconnectPending;
 }
 
+export function appName(entry: ConnectorCatalogEntry): string {
+  if (entry.id === 'feishu' && entry.install && entry.fields.some(f => f.key === 'domain' && f.defaultValue === 'larksuite.com')) {
+    return 'Lark';
+  }
+  return entry.name;
+}
+
 export { sendOnly } from '../../src/contracts/app-source';
 
 /** A user-supplied name such as "constructor" must never resolve to an inherited property. */

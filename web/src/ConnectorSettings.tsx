@@ -1,14 +1,23 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { LoginView } from '../../src/connectors/framework/login';
-import type { ConnectorCatalogEntry } from '../../src/connectors/framework/service';
+import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
 import { DISCONNECT_PENDING, WECOM_CLI_SETUP_REQUIRED } from '../../src/contracts/domain';
 import { ApiError, api } from './api';
 import { ConfirmDialog } from './ConfirmDialog';
-import { useFocusRescue } from './modal';
+import { LOGIN_INSTALLING, loginRunning, type LoginRequest, TokenForm } from './ConnectorSetup';
+import { appName, connectorUsable, EMPTY_GRANT, loadCatalog, type ConnectorCatalog } from './connector-catalog';
+import { Icon } from './icons';
+import { marketChanged } from './market-changes';
+import { MarketAccess } from './MarketAccess';
+import { MarketSkills } from './MarketSkills';
+import { MarketToolbar, type MarketView } from './MarketToolbar';
+import { appGuide, connectorMatches, domesticFirst, matchesTerms, workSkills } from './plugin-market';
+import { SettingsContext, type MarketAssistant } from './settings-context';
 import { SettingsButton } from './SettingsButton';
-import { SettingsGroup, SettingsNotice, SettingsRow, SettingsStatus } from './SettingsGroup';
+import { SettingsNotice, SettingsStatus } from './SettingsGroup';
+import './market.css';
 
-const INTRO = '连接后，可以在每个助手的详情里选择它能用哪些内容，例如仓库、群、页面或邮箱文件夹。密钥只保存在这台电脑上，不会发给模型。';
+const INTRO = '密钥只保存在这台电脑上，不会发给模型。';
 const WRITE_NOTE = '助手要在这些应用里发送或新建内容时，都会先生成确认卡，你确认后才发送。';
 const NEEDS_REAUTH = '密钥已失效或权限不足，请重新填写';
 /** How often the form reads the QR login's progress from the host. */
@@ -17,16 +26,10 @@ const IDLE_LOGIN: LoginView = { state: 'idle', qr: false, qrVersion: 0 };
 /** After this many failed reads in a row the form stops asking and says so once. */
 const LOGIN_READ_FAILURES = 4;
 const LOGIN_READ_FAILED = '读取扫码状态失败；请关闭后重新打开设置查看是否已连接';
-const LOGIN_STARTING = '正在准备扫码登录…';
-const LOGIN_INSTALLING = '正在下载安装企业微信连接组件…';
 const WECOM_SETUP_POINTS = [
   'Dailybot 将下载官方 wecom-cli 并安装到应用数据目录。',
   '安装后自动打开二维码，请用手机扫码确认。',
 ];
-/** For a QR-login connector, the submit button only checks a login made in a terminal. */
-const TERMINAL_VERIFY = '已在终端登录，验证';
-
-type LoginRequest = 'starting' | 'installing';
 type LoginStart = { fields: Record<string, string>; installOfficialCli?: true };
 
 type ConnectorState = NonNullable<ConnectorCatalogEntry['install']>['status'] | 'pending' | 'disconnected';
@@ -46,38 +49,13 @@ function editLabel(entry: ConnectorCatalogEntry): string {
   return entry.install.status === 'needs_reauth' ? '重新连接' : '更换账号';
 }
 
-const loginRunning = (login: LoginView) => ['installing', 'starting', 'waiting_for_scan', 'verifying'].includes(login.state);
-
-function shanghaiClock(iso: string): string {
-  return new Date(iso).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false });
-}
-
-/** The status line under the QR; empty when no login has run in this form. */
-function loginStatus(name: string, login: LoginView): string {
-  switch (login.state) {
-    case 'installing':
-      return LOGIN_INSTALLING;
-    case 'starting':
-      return '正在启动登录程序，稍等二维码出现…';
-    case 'waiting_for_scan': {
-      const until = login.expiresAt ? `，${shanghaiClock(login.expiresAt)} 前有效` : '';
-      return `请用手机上的${name}扫码，并在手机上确认${until}。`;
-    }
-    case 'verifying':
-      return '已扫码，正在确认登录…';
-    case 'done':
-      return '已连接';
-    case 'cancelled':
-      return '已取消扫码登录';
-    case 'failed':
-      return login.message ?? '登录没有完成，请重新扫码';
-    case 'idle':
-      return '';
-  }
-}
-
 type ConnectorSettingsViewProps = {
   connectors: ConnectorCatalogEntry[];
+  assistant?: MarketAssistant;
+  grants?: ConnectorCatalog['grants'];
+  onSaved?: (id: string, grant: GrantedResources) => void;
+  onReload?: () => void;
+  spotlight?: string;
   editing?: string;
   busy: boolean;
   error: string;
@@ -94,168 +72,30 @@ type ConnectorSettingsViewProps = {
   onCancelLogin: (id: string) => void;
 };
 
-function LoginProgress({ entry, login }: { entry: ConnectorCatalogEntry; login: LoginView }) {
-  const status = loginStatus(entry.name, login);
-  return (
-    <>
-      {login.qr && login.state === 'waiting_for_scan' && (
-        <img
-          className="connector-login-qr"
-          src={`/api/connectors/${entry.id}/login/qr?v=${login.qrVersion}`}
-          alt={`${entry.name}登录二维码：用手机上的${entry.name}扫一扫`}
-          width={216}
-          height={216}
-        />
-      )}
-      <SettingsNotice error={login.state === 'failed'}>{status}</SettingsNotice>
-    </>
-  );
-}
-
-function TokenForm({ entry, busy, loginError, login, loginRequest, onCancel, onSubmit, onLogin, onCancelLogin }: {
-  entry: ConnectorCatalogEntry;
-  busy: boolean;
-  loginError: string;
-  login: LoginView;
-  loginRequest?: LoginRequest;
-  onCancel: () => void;
-  onSubmit: (fields: Record<string, string>) => void;
-  onLogin: (fields: Record<string, string>) => void;
-  onCancelLogin: () => void;
-}) {
-  const [values, setValues] = useState<Record<string, string>>({});
-  const form = useRef<HTMLFormElement>(null);
-  const actions = useRef<HTMLDivElement>(null);
-  // The buttons swap when a login starts or ends; focus moves to the one that took the removed one's place.
-  useFocusRescue(form);
-  const ready = entry.fields.every(field => !field.required || values[field.key]?.trim());
-  const installing = loginRequest === 'installing' || login.state === 'installing';
-  const running = installing || loginRunning(login);
-  const paths = entry.login;
-  const showingQr = login.state === 'waiting_for_scan' && login.qr;
-  useLayoutEffect(() => {
-    // Reveal the QR controls before useFocusRescue looks for the replacement button.
-    if (showingQr) form.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-  }, [showingQr]);
-  useLayoutEffect(() => {
-    if (loginRequest || loginError || installing) actions.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-  }, [loginRequest, loginError, installing]);
-  const credentialFields = (
-    <>
-      {entry.fields.map(field => (
-        <label key={field.key}>
-          <span>{field.label}</span>
-          <input
-            type={field.sensitive ? 'password' : 'text'}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={field.placeholder}
-            value={values[field.key] ?? ''}
-            disabled={running}
-            onChange={event => setValues({ ...values, [field.key]: event.target.value })}
-          />
-        </label>
-      ))}
-    </>
-  );
-  return (
-    <form
-      ref={form}
-      className="connector-form"
-      aria-label={`${entry.name}连接设置`}
-      onSubmit={event => {
-        event.preventDefault();
-        if (ready && !running && !busy) onSubmit(values);
-      }}
-    >
-      {paths ? (
-        <>
-          <p className="settings-note">用手机扫码连接。完成后，在助手详情选择它可用的内容。</p>
-          {!running && (
-            <details className="connector-terminal">
-              <summary>高级设置与诊断</summary>
-              {credentialFields}
-              <small>
-                {entry.scopesHint}{' '}
-                <a href={entry.tokenUrl} target="_blank" rel="noreferrer">查看安装说明</a>
-              </small>
-              {paths.terminal && (
-                <>
-                  <small>
-                    在终端运行 <code>{paths.terminal}</code>，扫码确认后点“{TERMINAL_VERIFY}”。
-                    登录保存在这条命令里的目录，只属于 Dailybot。
-                  </small>
-                  <SettingsButton type="submit" busy={busy} disabled={!ready}>
-                    {busy ? '正在验证…' : TERMINAL_VERIFY}
-                  </SettingsButton>
-                </>
-              )}
-            </details>
-          )}
-        </>
-      ) : (
-        <>
-          {credentialFields}
-          <small>
-            {entry.scopesHint}{' '}
-            <a href={entry.tokenUrl} target="_blank" rel="noreferrer">去获取密钥</a>
-          </small>
-        </>
-      )}
-      {loginRequest && <SettingsNotice>{loginRequest === 'installing' ? LOGIN_INSTALLING : LOGIN_STARTING}</SettingsNotice>}
-      {paths && !loginRequest && login.state !== 'idle' && <LoginProgress entry={entry} login={login} />}
-      {paths && loginError && <SettingsNotice error>{loginError}</SettingsNotice>}
-      <div className="connector-form-actions" ref={actions}>
-        {installing ? (
-          <SettingsButton key="close-installing" data-focus-fallback="form" onClick={onCancel}>关闭</SettingsButton>
-        ) : running ? (
-          <SettingsButton
-            // Its own element, not the form's 取消 reused: once the login ends focus moves on to 扫码登录.
-            key="cancel-login"
-            data-focus-fallback="form"
-            busy={busy}
-            onClick={() => {
-              if (!busy) onCancelLogin();
-            }}
-          >
-            取消
-          </SettingsButton>
-        ) : (
-          <>
-            <SettingsButton onClick={onCancel}>取消</SettingsButton>
-            {paths && (
-              <SettingsButton
-                className="primary"
-                data-focus-fallback="form"
-                disabled={!ready}
-                // Keep focus until the host responds, so the replacement cancel button can inherit it.
-                busy={busy}
-                onClick={() => {
-                  if (!busy) onLogin(values);
-                }}
-              >
-                扫码登录
-              </SettingsButton>
-            )}
-            {!paths && (
-              <SettingsButton type="submit" className="primary" busy={busy} disabled={!ready}>
-                {busy ? '正在验证…' : '验证并连接'}
-              </SettingsButton>
-            )}
-          </>
-        )}
-      </div>
-    </form>
-  );
-}
-
 export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
   const {
-    connectors, editing, busy, error, login, loginError = '', loginRequest, wecomSetupConfirmation,
+    connectors, assistant, grants, editing, busy, error, login, loginError = '', loginRequest, wecomSetupConfirmation,
     onEdit, onInstall, onUninstall, onLogin, onCancelLogin,
   } = props;
   const section = useRef<HTMLDivElement>(null);
   const opened = useRef(editing);
+  const [picking, setPicking] = useState<string>();
+  const [disconnect, setDisconnect] = useState<ConnectorCatalogEntry>();
+  const [view, setView] = useState<MarketView>('apps');
+  const [search, setSearch] = useState('');
+  const apps = connectors.filter(entry => connectorMatches(entry, search));
+  const connected = apps.filter(connectorUsable);
+  const skills = workSkills.filter(item => matchesTerms([item.name, item.whenToUse, item.keywords].join(' '), search));
+  const visible = view === 'connected' ? connected : apps;
+  const counts = { apps: apps.length, connected: connected.length, skills: skills.length };
+  const locked = !!editing || !!picking;
+  const { spotlight } = props;
+  useLayoutEffect(() => {
+    if (!spotlight) return;
+    const row = section.current?.querySelector<HTMLElement>(`[data-market-app="${CSS.escape(spotlight)}"]`);
+    row?.querySelector<HTMLElement>('[data-market-grant], [data-connector-edit]')?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [spotlight]);
   // A save can close the form before the refreshed catalog enables its row button.
   useEffect(() => {
     const previous = opened.current;
@@ -265,52 +105,125 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
     if (document.activeElement && document.activeElement !== document.body) return;
     section.current?.querySelector<HTMLElement>(`[data-connector-edit="${previous}"]`)?.focus();
   }, [editing, busy]);
-  const inlineError = error && connectors.some(entry => entry.id === props.errorConnectorId);
+  const inlineError = error && view !== 'skills' && visible.some(entry => entry.id === props.errorConnectorId);
   return (
-    <div className="app-connections" ref={section}>
-      <SettingsGroup title="工作应用" description={INTRO} footer={<p className="settings-note">{WRITE_NOTE}</p>}>
-        {connectors.map(entry => {
-          const status = connectorStatus(entry);
-          const expanded = editing === entry.id;
-          return (
-            <div className="connector-row" key={entry.id}>
-              <SettingsRow title={entry.name} description={<SettingsStatus state={status.state}>{status.text}</SettingsStatus>}>
-                {!expanded && (
-                  <>
-                    {entry.install && <SettingsButton disabled={busy} onClick={() => onUninstall(entry.id)}>断开</SettingsButton>}
-                    <SettingsButton
-                      data-connector-edit={entry.id}
-                      disabled={busy}
-                      onClick={() => onEdit(entry.id)}
-                    >
-                      {editLabel(entry)}
-                    </SettingsButton>
-                  </>
-                )}
-              </SettingsRow>
-              {expanded && (
-                <TokenForm
-                  entry={entry}
-                  busy={busy}
-                  loginError={loginError}
-                  login={login}
-                  loginRequest={loginRequest}
-                  onCancel={() => onEdit(undefined)}
-                  onSubmit={fields => onInstall(entry.id, fields)}
-                  onLogin={fields => onLogin(entry.id, fields)}
-                  onCancelLogin={() => onCancelLogin(entry.id)}
-                />
-              )}
-              {inlineError && entry.id === props.errorConnectorId && (
-                <SettingsNotice error>
-                  {expanded ? error.replace(/请在设置 → 连接里重新填写$/u, '请重新填写后验证') : error}
-                </SettingsNotice>
-              )}
-            </div>
-          );
-        })}
-        {error && !inlineError && <SettingsNotice error>{error}</SettingsNotice>}
-      </SettingsGroup>
+    <div className="app-connections plugin-market" ref={section} aria-label="插件市场" role="region">
+      <MarketToolbar
+        view={view}
+        counts={counts}
+        hasConnected={connectors.some(connectorUsable)}
+        search={search}
+        disabled={locked || busy}
+        onView={setView}
+        onSearch={setSearch}
+      />
+      {!counts[view] && (
+        <div className="market-empty">
+          <p role="status">{search ? '没有匹配的结果' : '还没有可用的连接'}</p>
+          {view !== 'apps' && counts.apps > 0 &&
+            <SettingsButton onClick={() => setView('apps')}>查看 {counts.apps} 个应用插件</SettingsButton>}
+          {view !== 'skills' && counts.skills > 0 &&
+            <SettingsButton onClick={() => setView('skills')}>查看 {counts.skills} 个技能模板</SettingsButton>}
+          {search && <SettingsButton onClick={() => setSearch('')}>清空筛选</SettingsButton>}
+        </div>
+      )}
+      {view === 'skills' ? (
+        <MarketSkills key={assistant?.botId} items={skills} assistant={assistant}/>
+      ) : (
+        <>
+          {visible.length > 0 && <div className="settings-card market-apps">
+            {visible.map(entry => {
+              const status = connectorStatus(entry);
+              const expanded = editing === entry.id;
+              const guide = appGuide(entry);
+              const name = appName(entry);
+              return (
+                <div className="connector-row" key={entry.id} data-market-app={entry.id} data-expanded={expanded || picking === entry.id}>
+                  <div className="settings-row" data-installed={!!entry.install}>
+                    <span className="app-mark" data-app={entry.id} aria-hidden="true"/>
+                    <div className="settings-row-text">
+                      <div className="market-app-title">
+                        <strong>{name}</strong>
+                        {entry.id === 'feishu' && !entry.install && <span>Lark</span>}
+                        <small><SettingsStatus state={status.state}>{status.text}</SettingsStatus></small>
+                      </div>
+                      <span className="market-summary">{guide.summary}</span>
+                    </div>
+                    {!expanded && (
+                      <div className="settings-row-control">
+                        {!entry.install && guide.method && <span className="market-method">{guide.method}</span>}
+                        {entry.install && <SettingsButton disabled={busy || locked} onClick={() => setDisconnect(entry)}>
+                          断开
+                        </SettingsButton>}
+                        <SettingsButton
+                          data-connector-edit={entry.id}
+                          disabled={busy || !!picking}
+                          onClick={() => onEdit(entry.id)}
+                        >{editLabel(entry)}</SettingsButton>
+                      </div>
+                    )}
+                  </div>
+                  {expanded ? (
+                    <TokenForm
+                      entry={entry}
+                      busy={busy}
+                      loginError={loginError}
+                      login={login}
+                      loginRequest={loginRequest}
+                      onCancel={() => onEdit(undefined)}
+                      onSubmit={fields => onInstall(entry.id, fields)}
+                      onLogin={fields => onLogin(entry.id, fields)}
+                      onCancelLogin={() => onCancelLogin(entry.id)}
+                    />
+                  ) : assistant && connectorUsable(entry) && (
+                    <MarketAccess
+                      key={JSON.stringify([assistant.botId, entry.install?.revision])}
+                      assistant={assistant}
+                      entry={entry}
+                      grant={grants?.[entry.id] ?? EMPTY_GRANT}
+                      picking={picking === entry.id}
+                      disabled={busy || locked}
+                      onPick={open => setPicking(open ? entry.id : undefined)}
+                      onSaved={grant => {
+                        props.onSaved?.(entry.id, grant);
+                        setPicking(undefined);
+                      }}
+                      onReload={() => {
+                        setPicking(undefined);
+                        props.onReload?.();
+                      }}
+                    />
+                  )}
+                  {inlineError && entry.id === props.errorConnectorId && (
+                    <SettingsNotice error>
+                      {expanded ? error.replace(/请在设置 → 连接里重新填写$/u, '请重新填写后验证') : error}
+                    </SettingsNotice>
+                  )}
+                </div>
+              );
+            })}
+          </div>}
+          <p className="market-footnote">
+            <Icon name="shield"/>
+            <span>{INTRO}{!assistant && '连接后，请在助手详情选择它能用的资料。'}{WRITE_NOTE}</span>
+          </p>
+        </>
+      )}
+      {error && !inlineError && <SettingsNotice error>{error}</SettingsNotice>}
+      {disconnect && (
+        <ConfirmDialog
+          title={`断开 ${appName(disconnect)}？`}
+          points={['所有助手都将失去此连接的访问权限。', '重新连接后，需要重新选择可用的资料。']}
+          confirmLabel="确认断开"
+          busyLabel="正在断开…"
+          busy={busy}
+          onCancel={() => setDisconnect(undefined)}
+          onConfirm={() => {
+            setDisconnect(undefined);
+            onUninstall(disconnect.id);
+          }}
+        />
+      )}
       {wecomSetupConfirmation && (
         <ConfirmDialog
           title="安装企业微信连接组件？"
@@ -331,7 +244,18 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
  * host; this form only starts, watches and explicitly cancels it. Navigation leaves the host session running.
  */
 export function ConnectorSettings() {
-  const [connectors, setConnectors] = useState<ConnectorCatalogEntry[]>([]);
+  const settings = useContext(SettingsContext);
+  const assistant = settings?.marketAssistant;
+  return <Market key={assistant?.botId} assistant={assistant} target={settings?.marketApp}/>;
+}
+
+function Market({ assistant, target }: { assistant?: MarketAssistant; target?: string }) {
+  const [catalog, setCatalog] = useState<ConnectorCatalog>();
+  const [loadError, setLoadError] = useState('');
+  const botId = assistant?.botId;
+  const firstTarget = useRef(target);
+  const loadVersion = useRef(0);
+  const connectors = catalog?.connectors ?? [];
   const [editing, setEditing] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; connectorId?: string }>();
@@ -340,14 +264,27 @@ export function ConnectorSettings() {
   const [loginRequest, setLoginRequest] = useState<LoginRequest>();
   const [wecomSetupFields, setWecomSetupFields] = useState<Record<string, string>>();
   const formVersion = useRef(0);
-  useEffect(() => () => { formVersion.current += 1; }, []);
-  const refresh = useCallback(async () => {
-    try {
-      setConnectors((await api<{ connectors: ConnectorCatalogEntry[] }>('/api/connectors')).connectors);
-    } catch (e) {
-      setError({ message: `读取连接状态失败：${(e as Error).message}` });
-    }
+  useEffect(() => () => {
+    formVersion.current += 1;
+    loadVersion.current += 1;
   }, []);
+  const refresh = useCallback(async () => {
+    const version = ++loadVersion.current;
+    setLoadError('');
+    try {
+      const fresh = await loadCatalog(botId);
+      if (version !== loadVersion.current) return;
+      setCatalog({ ...fresh, connectors: domesticFirst(fresh.connectors) });
+      const requested = fresh.connectors.find(entry => entry.id === firstTarget.current);
+      firstTarget.current = undefined;
+      if (requested && !connectorUsable(requested) && !requested.install?.disconnectPending) setEditing(requested.id);
+    } catch (e) {
+      if (version === loadVersion.current) {
+        setCatalog(undefined);
+        setLoadError(`读取连接状态失败：${(e as Error).message}`);
+      }
+    }
+  }, [botId]);
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -365,6 +302,7 @@ export function ConnectorSettings() {
         failures = 0;
         setLogin({ id: running, view });
         if (view.state === 'done') {
+          marketChanged('connectors');
           setEditing(undefined);
           void refresh();
         } else if (loginRunning(view)) timer = setTimeout(read, LOGIN_REFRESH_MS);
@@ -404,6 +342,7 @@ export function ConnectorSettings() {
     setError(undefined);
     try {
       await action();
+      marketChanged('connectors');
       done?.();
       await refresh();
     } catch (e) {
@@ -439,8 +378,19 @@ export function ConnectorSettings() {
     }
   }
 
+  if (!catalog) return loadError ? (
+    <SettingsNotice error>{loadError} <SettingsButton onClick={() => void refresh()}>重试</SettingsButton></SettingsNotice>
+  ) : <SettingsNotice>正在读取应用和授权…</SettingsNotice>;
   return (
     <ConnectorSettingsView
+      spotlight={target}
+      assistant={assistant}
+      grants={catalog.grants}
+      onReload={() => void refresh()}
+      onSaved={(id, grant) => {
+        setCatalog(previous => previous && ({ ...previous, grants: { ...previous.grants, [id]: grant } }));
+        marketChanged('connectors');
+      }}
       connectors={connectors}
       editing={editing}
       busy={busy}

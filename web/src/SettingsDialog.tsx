@@ -40,7 +40,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     icon: 'bell', Component: NotificationSettings },
   { id: 'models', label: '模型服务', group: '连接与沟通', description: '连接模型服务，或为工作区指定默认模型。',
     icon: 'chip', Component: ModelsSettings },
-  { id: 'connections', label: '应用连接', group: '连接与沟通', description: '管理工作应用的连接与授权。',
+  { id: 'connections', label: '应用连接', group: '连接与沟通', description: '在插件市场连接工作应用，选择助手可以使用的资料。',
     icon: 'link', Component: ConnectorSettings },
   { id: 'channels', label: '消息渠道', group: '连接与沟通', description: '将助手带到你日常使用的沟通渠道。',
     icon: 'users', Component: ChannelsSettings },
@@ -80,7 +80,11 @@ export function SettingsDialog({ section, onSection, onClose }: SettingsDialogPr
       modal.current?.querySelector<HTMLElement>('#settings-section-title')?.focus();
     }
   }, [directory, current.id, modal]);
-  const visible = SETTINGS_SECTIONS.filter(item => `${item.label}${item.group}`.includes(query.trim()));
+  const aliases = '插件市场 企微 企业微信 码云 Gitee 飞书 Lark GitHub Notion 邮箱 IMAP';
+  const visible = SETTINGS_SECTIONS.filter(item => {
+    const terms = `${item.label}${item.group}${item.id === 'connections' ? aliases : ''}`;
+    return terms.toLowerCase().includes(query.trim().toLowerCase());
+  });
   return (
     <div className="modal-backdrop settings-backdrop">
       <section
@@ -113,7 +117,7 @@ export function SettingsDialog({ section, onSection, onClose }: SettingsDialogPr
           ))}
           {!visible.length && <p className="settings-note" role="status">没有找到相关设置</p>}
         </nav>
-        <div className="settings-pane">
+        <div className="settings-pane" data-section={current.id}>
           <button className="settings-directory-back" onClick={() => setDirectory(true)}>
             <Icon name="back"/>返回设置目录
           </button>

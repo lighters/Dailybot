@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
 import { DISCONNECT_PENDING } from '../../src/contracts/domain';
-import { connectorUsable, EMPTY_GRANT, grantTitle, loadCatalog, sendOnly } from './connector-catalog';
+import { appName, connectorUsable, EMPTY_GRANT, grantTitle, loadCatalog, sendOnly } from './connector-catalog';
 import { PanelRow } from './PanelRow';
 import { marketChanged, useMarketRevision } from './market-changes';
 import { ResourcePicker } from './ResourcePicker';
@@ -90,7 +90,7 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
           const grant = grants[entry.id] ?? EMPTY_GRANT;
           const usable = connectorUsable(entry);
           return (
-            <PanelRow key={entry.id} className="connector-row" title={entry.name} note={grantLine(entry, grant)}>
+            <PanelRow key={entry.id} className="connector-row" title={appName(entry)} note={grantLine(entry, grant)}>
               {usable && picking !== entry.id && (
                 <SettingsButton disabled={disabled} data-resource-picker={entry.id} onClick={() => setPicking(entry.id)}>
                   选择{entry.resourceLabel}

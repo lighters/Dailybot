@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { AppSource } from '../../src/contracts/app-source';
-import { connectorUsable, grantTitle, loadCatalog } from './connector-catalog';
+import { appName, connectorUsable, grantTitle, loadCatalog } from './connector-catalog';
 import { Icon } from './icons';
 import { useMarketRevision } from './market-changes';
 import './app-source.css';
@@ -32,7 +32,7 @@ export function AppSourceChip({ botId, source, disabled, onChoose, onClear }: Pr
         setWarning('应用授权已变化，请重新选择');
         return;
       }
-      setLabel(`${entry.name} · ${grantTitle(grant.titles, source.resource)}`);
+      setLabel(`${appName(entry)} · ${grantTitle(grant.titles, source.resource)}`);
     }, () => {
       if (active) setWarning('暂时无法核对应用资料');
     });

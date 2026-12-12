@@ -1,0 +1,36 @@
+/* Brand marks are bundled locally. Sources and licenses live in public/apps. */
+.app-mark {
+  width:40px;
+  height:40px;
+  flex:none;
+  display:grid;
+  place-items:center;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--bg);
+  color:var(--text);
+}
+.app-mark::before {
+  content:"";
+  width:65%;
+  height:65%;
+  background:currentColor;
+  mask:var(--glyph) center / contain no-repeat;
+}
+.app-mark[data-app="wecom"] { --glyph:url(/apps/wecom.svg); color:light-dark(#2475e0,#69abff); }
+.app-mark[data-app="feishu"]::before { mask:none; background:url(/apps/feishu.svg) center / contain no-repeat; }
+.app-mark[data-app="gitee"] { --glyph:url(/apps/gitee.svg); color:light-dark(#cf1322,#ff656c); }
+.app-mark[data-app="github"] { --glyph:url(/apps/github.svg); }
+.app-mark[data-app="notion"] { --glyph:url(/apps/notion.svg); }
+.app-mark[data-app="imap"] { --glyph:url(/apps/mail.svg); }
+.app-mark[data-app="wecom-dayuan"] { --glyph:url(/apps/group.svg); }
+.app-mark:is([data-app="imap"],[data-app="wecom-dayuan"])::before {
+  mask:none;
+  background:var(--glyph) center / contain no-repeat;
+  filter:invert(var(--invert,0));
+  opacity:.72;
+}
+:root[data-theme="dark"] .app-mark { --invert:1; }
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) .app-mark { --invert:1; }
+}

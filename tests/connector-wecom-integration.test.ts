@@ -288,7 +288,11 @@ describe('WeCom connector end to end', () => {
       const generations = join(stateDir('wecom'), 'generations');
       const [generation] = await readdir(generations);
       await writeFile(join(generations, generation, 'auth', 'scanned'), '');
-      await vi.waitFor(() => expect(application.connectors.installed('wecom')?.status).toBe('connected'), { timeout: WAIT_MS });
+      // The user can start a new login when the previous QR has finished cleanup and the UI shows done.
+      await vi.waitFor(() => {
+        expect(application.connectors.loginView('wecom').state).toBe('done');
+        expect(application.connectors.installed('wecom')?.status).toBe('connected');
+      }, { timeout: WAIT_MS });
       expect((await start()).statusCode).toBe(200);
       expect(fixture.requests).toEqual([fixture.release.url]);
     } finally {

@@ -1,0 +1,35 @@
+Dailybot displays these marks to identify services. Each brand belongs to its respective owner.
+
+Bundled icon sources and SHA identifiers for the original files
+
+wecom.svg
+https://github.com/Tencent/tdesign-icons/blob/develop/svg/logo-wecom.svg
+Git blob c8bc19864f63ff92b5899a799a6f245d2c009100
+
+feishu.svg
+https://github.com/homarr-labs/dashboard-icons/blob/main/svg/lark.svg
+Git blob 5bb586b22662fb68affbe8e29775f561674486ae
+
+gitee.svg
+https://github.com/simple-icons/simple-icons/blob/develop/icons/gitee.svg
+Git blob 457e48299e76a90f937d68b0d983d97130f0a7e2
+
+github.svg
+https://github.com/simple-icons/simple-icons/blob/develop/icons/github.svg
+Git blob 538ec5bf2a9a5724899daf728577cd0b8beaae90
+
+notion.svg
+https://github.com/simple-icons/simple-icons/blob/develop/icons/notion.svg
+Git blob 2917f42eebd0293e5df2c5ef934a4386042bd6ef
+
+mail.svg
+https://github.com/Tencent/tdesign-icons/blob/develop/svg/mail.svg
+Git blob 3e2906f6b1733c8f515ec1e2cf44d7d4deb59a73
+
+group.svg
+https://github.com/Tencent/tdesign-icons/blob/develop/svg/usergroup.svg
+Git blob 52c10095d6704b009fd315887530ee9d34aef6e9
+
+WeCom, mail and user group icons are from Tencent TDesign Icons (MIT). See TDesign-LICENSE.txt.
+Gitee, GitHub and Notion are from Simple Icons (CC0 1.0). See Simple-Icons-LICENSE.txt.
+The Lark mark is from Dashboard Icons (Apache 2.0). See Dashboard-Icons-LICENSE.txt.
