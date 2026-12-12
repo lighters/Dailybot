@@ -35,9 +35,18 @@ try {
     botId: owner.botId, title: '跟进上线评审', doneWhen: '完成上线验收', deliverable: '每周更新上线计划与待核项',
     nextStep: '整理评审结论', sourceTaskId: first.taskId,
   }, 'weekly-goal');
+  const related = (id: string, title: string, botId: string, deliverable: string) => app.goals.create({
+    botId, title, doneWhen: '确认相关事项', deliverable, nextStep: '确认工作安排', sourceTaskId: id,
+  }, id);
+  const twin = related('same-title', goal.title, owner.botId, '准备演示数据');
+  const foreign = related('foreign', '核对产品成本', other.botId, '成本对账');
+  const hold = related('hold', '整理暂停的事项', owner.botId, '核对事项');
+  app.goals.act(hold.goalId, hold.revision, 'pause');
+  const settled = related('settled', '跟进已结束的事项', owner.botId, '核对事项');
+  app.goals.act(settled.goalId, settled.revision, 'end');
   console.log(JSON.stringify({
     owner: owner.botId, other: other.botId, ownerName: owner.name, groupName: group.name, first, amended,
-    goalId: goal.goalId, goalTitle: goal.title,
+    goalId: goal.goalId, goalTitle: goal.title, deliverable: goal.deliverable, twin, foreign, hold, settled,
   }));
 } finally {
   await app.close();

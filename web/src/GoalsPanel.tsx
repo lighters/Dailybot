@@ -485,6 +485,9 @@ export function GoalsPanel({
       {GROUPS.map(group => {
         const rows = goals.filter(goal => group.statuses.includes(goal.status));
         if (!rows.length) return null;
+        const labels = new Map<string, number>();
+        const label = (goal: Goal) => `${goal.botId}:${goal.title}`;
+        for (const goal of rows) labels.set(label(goal), (labels.get(label(goal)) ?? 0) + 1);
         return (
           <div key={group.title} className="pending-group">
             <h3>{group.title}</h3>
@@ -492,6 +495,7 @@ export function GoalsPanel({
               <article key={goal.goalId} className="result-entry">
                 <button className="result-open" onClick={() => openGoal(goal.goalId)}>
                   <strong>{goal.title}</strong>
+                  {(labels.get(label(goal)) ?? 0) > 1 && <span>每次交付 · {goal.deliverable}</span>}
                   <span>{nameOf(goal.botId)} · {rowState(goal)} · {shanghaiTime(goal.updatedAt)}</span>
                 </button>
               </article>

@@ -13,7 +13,7 @@ import type { Skill } from '../contracts/skills.js';
 import { deliverableId, type Deliverable } from '../contracts/deliverable.js';
 import { PLAN_SKILL_GONE as SKILL_GONE, skillActive } from '../skills/service.js';
 import { UPCOMING_PLANS, type UpcomingPlan } from '../contracts/inbox.js';
-import { GOAL_KIND, type Goal } from '../contracts/goals.js';
+import { GOAL_KIND, type Goal, type RoutineGoalChoice } from '../contracts/goals.js';
 import { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
 import {
@@ -307,6 +307,7 @@ export class WorkspaceService {
     input: {
       name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string; source?: RoutineSource;
       until?: string; notifyOnlyOnChange?: boolean; saveResults?: boolean; skillId?: string; skillName?: string; trigger?: unknown;
+      goal?: RoutineGoalChoice;
     },
     /** Checked inside the once, so a replay of a plan already made returns it whatever changed since. */
     admit: () => void = () => undefined
@@ -319,14 +320,31 @@ export class WorkspaceService {
       ...(input.until !== undefined ? { until: input.until } : {}),
       ...(input.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: input.notifyOnlyOnChange } : {}),
       ...(input.saveResults !== undefined ? { saveResults: input.saveResults } : {}),
+      ...(input.goal ? { goal: { goalId: input.goal.goalId, expectedRevision: input.goal.expectedRevision } } : {}),
       ...(input.skillId !== undefined ? { skillId: input.skillId } : {}),
       ...(input.skillName !== undefined ? { skillName: input.skillName } : {}),
     };
     // A name resolves inside the once: a replay after the skill was renamed or archived returns the plan it made.
     return this.store.once(`routine:${input.requestId}`, JSON.stringify(signature), () => {
       admit();
-      return this.createInternal(botId, { ...input, ...(input.skillName !== undefined ? this.createSkill(input.skillName) : {}) });
+      const skill = input.skillName !== undefined ? this.createSkill(input.skillName) : {};
+      const routine = this.createInternal(botId, { ...input, ...skill });
+      if (input.goal) this.linkNewRoutine(routine, input.goal);
+      return routine;
     });
+  }
+  /** Inside the create receipt. The plan is brand new, so no other goal can already own or pause it. */
+  private linkNewRoutine(routine: BotRoutine, { goalId, expectedRevision }: RoutineGoalChoice) {
+    const goal = this.store.get<Goal>(GOAL_KIND, goalId);
+    if (!goal || goal.botId !== routine.botId) throw new AppError('找不到这个助手的目标。计划未创建，请重新选择。', 404);
+    if (goal.status !== 'active' || goal.revision !== expectedRevision) {
+      throw new AppError('目标已变化。计划未创建，请重新选择进行中的目标。', 409);
+    }
+    const linked: Goal = {
+      ...goal, routineIds: [...(goal.routineIds ?? []), routine.id],
+      revision: goal.revision + 1, updatedAt: new Date().toISOString(),
+    };
+    this.store.put(GOAL_KIND, goalId, linked);
   }
   private updateInternal(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) {
     this.requireActive(botId); const record = this.routine(botId, id);
@@ -337,7 +355,8 @@ export class WorkspaceService {
     if (record.trigger && !trigger && !patch.schedule) throw new AppError(MAIL_NEEDS_SCHEDULE);
     // The editor sends the entire form. Recomputing an unchanged schedule can postpone a due or budget-blocked run.
     const requested = !trigger && 'schedule' in patch ? validateSchedule(patch.schedule) : undefined;
-    const retime = requested && (Boolean(record.trigger) || JSON.stringify(requested) !== JSON.stringify(validateSchedule(record.schedule)));
+    const retime = requested && (Boolean(record.trigger)
+      || JSON.stringify(requested) !== JSON.stringify(validateSchedule(record.schedule)));
     const schedule = trigger
       ? (record.trigger ? record.schedule! : mailPlaceholder(new Date().toISOString()))
       : retime ? this.preparedSchedule(requested) : record.schedule!;

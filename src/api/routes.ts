@@ -914,6 +914,10 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
       source: routineSourceSchema, until: ROUTINE_UNTIL_SCHEMA, notifyOnlyOnChange: { type: 'boolean' },
       saveResults: { type: 'boolean' },
+      goal: {
+        type: 'object', additionalProperties: false, required: ['goalId', 'expectedRevision'],
+        properties: { goalId: { type: 'string', minLength: 1, maxLength: 160 }, expectedRevision: { type: 'integer', minimum: 1 } },
+      },
       skillId: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, trigger: mailTriggerSchema,
     },
   } } }, async (request, reply) => reply.code(201).send(app.workspace.createRoutine(request.params.id, request.body)));

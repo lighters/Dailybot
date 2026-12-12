@@ -2327,6 +2327,8 @@ export function App() {
             <BotDetails
               key={`${current.botId}:${routineDraft?.taskId ?? ''}`}
               bot={current}
+              goals={goals}
+              onRefreshGoals={() => void refreshActivity()}
               tasks={chat?.bot.botId === current.botId ? chat.tasks : []}
               routineDraft={routineDraft}
               onOpenTask={openTask}

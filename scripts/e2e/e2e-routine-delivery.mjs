@@ -87,7 +87,7 @@ try {
     await row.getByText(/自动保存成果/u).waitFor();
     await button(page, '关闭面板').click();
     await rail(page, '.rail-goals');
-    await page.locator('.side-panel .result-open').filter({ hasText: seed.goalTitle }).click();
+    await page.locator('.side-panel .result-open').filter({ hasText: seed.deliverable }).click();
     const link = page.locator('.goal-plan').filter({ hasText: name }).getByRole('switch');
     await receipt(page, 'POST', `/api/goals/${seed.goalId}/routines`, 200, link);
     await page.reload();

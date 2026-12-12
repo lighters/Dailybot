@@ -11,7 +11,9 @@ import {
 } from '../../src/contracts/domain';
 import type { BotResponsibility } from '../../src/contracts/bot-responsibility';
 import { ResponsibilitySummary } from './ResponsibilitySummary';
-import { api } from './api';
+import { api, ApiError } from './api';
+import type { Goal, RoutineGoalChoice } from '../../src/contracts/goals';
+import { RoutineGoalField, staleChoice } from './RoutineGoalField';
 import { PREVIOUS_STILL_RUNNING, upcomingRuns } from '../../src/routines/schedule';
 import {
   describeMailTrigger, MAIL_POLL_INTERVAL_MS, MAIL_TRIGGER_FILTER_CHARACTERS, mailFolderName, type MailTrigger,
@@ -182,6 +184,7 @@ const RECENT_ROWS = 3;
 
 type RoutineEntryProps = {
   routine: Routine;
+  goal?: Goal;
   lastTask?: TaskRecord;
   delivery?: Delivery;
   disabled: boolean;
@@ -229,6 +232,7 @@ export function RoutineEntry(props: RoutineEntryProps) {
         </small>
         {r.skillId && <small>{skillName ? `按技能《${skillName}》执行` : skillName === null ? '指定的技能已归档' : '按指定技能执行'}</small>}
         {r.source && <small className="routine-source">{sourceLine(r.source)}</small>}
+        {props.goal && <small>关联目标 · {props.goal.title}{props.goal.status === 'paused' && '（已暂停）'}</small>}
         {(delivery || lastRun) && (
           <small className={unfinished || (delivery && deliveryFailed(delivery)) ? 'panel-row-warning' : undefined}>
             上次结果：{[lastRun, delivery && deliveryLabel(delivery)].filter(Boolean).join(' · ')}
@@ -282,6 +286,8 @@ function sourceLine(source: RoutineSource) {
 }
 type BotDetailsProps = {
   bot: BotDefinition;
+  goals?: Goal[];
+  onRefreshGoals?: () => void;
   tasks: TaskRecord[];
   onOpenTask?: (id: string) => void;
   onCancelTask: (id: string) => void;
@@ -290,9 +296,16 @@ type BotDetailsProps = {
   routineDraft?: RoutineDraft;
 };
 
+type PlanRequest = { name: string; prompt: string; requestId: string; goal?: RoutineGoalChoice };
+
 export function BotDetails(props: BotDetailsProps) {
   const webHint = useId();
   const { bot, tasks, onOpenTask, routineDraft } = props;
+  const goals = (props.goals ?? []).filter(g => g.botId === bot.botId && (g.status === 'active' || g.status === 'paused'));
+  const goalByPlan = new Map<string, Goal>();
+  for (const goal of goals) for (const id of goal.routineIds ?? []) goalByPlan.set(id, goal);
+  const [goalChoice, setGoalChoice] = useState<Goal>();
+  const [unconfirmed, setUnconfirmed] = useState<PlanRequest>();
   const [capabilities, setCapabilities] = useState<BotCapabilities>();
   const [webSearchStatus, setWebSearchStatus] = useState<WebSearchStatus>({ state: 'unavailable' });
   const [detailsRead, setDetailsRead] = useState<DetailsRead>({ botId: bot.botId, status: 'loading' });
@@ -510,6 +523,7 @@ export function BotDetails(props: BotDetailsProps) {
     loadSkills();
     setError('');
     setEditingRoutine(r);
+    setGoalChoice(undefined);
     setAddingRoutine(true);
     setRoutineName(r?.name ?? '');
     setPrompt(r?.prompt ?? '');
@@ -575,9 +589,36 @@ export function BotDetails(props: BotDetailsProps) {
   const active = bot.status === 'active';
   const running = tasks.filter(task => ['queued', 'running'].includes(task.status)).length;
   function closeRoutine() {
+    setUnconfirmed(undefined);
     setAddingRoutine(false);
     setEditingRoutine(undefined);
     setError('');
+  }
+  async function finishRoutine() {
+    routineIntent.current = undefined;
+    closeRoutine();
+    setRoutineName('');
+    setPrompt('');
+    setSource(undefined);
+    setDraftSource(undefined);
+    setGoalChoice(undefined);
+    await refresh();
+  }
+  async function createPlan(request: PlanRequest) {
+    try {
+      await api(`/api/bots/${bot.botId}/routines`, request);
+    } catch (e) {
+      if (e instanceof ApiError && e.status < 500) {
+        setUnconfirmed(undefined);
+        if (request.goal) props.onRefreshGoals?.();
+        throw e;
+      }
+      // The host may have committed both writes before we lost the response. Replay this exact receipt only.
+      setUnconfirmed(request);
+      return;
+    }
+    if (request.goal) props.onRefreshGoals?.();
+    await finishRoutine();
   }
   function askDelete(r: Routine) {
     setDeleteError('');
@@ -623,6 +664,20 @@ export function BotDetails(props: BotDetailsProps) {
   const readNote = data && read.status !== 'ready' && <p className="details-caption" role="status">{DETAILS_STALE}</p>;
   const computerNote = !data && detailsUnavailable ? '暂时无法读取电脑状态。' : computerState(data, running);
   // Editing a plan replaces the page, as in Grok Bot: the page itself holds no forms.
+  if (unconfirmed) {
+    return (
+      <div className="panel-form">
+        <h3>核对计划「{unconfirmed.name}」</h3>
+        <p role="alert">还没收到添加结果。重试会沿用同一次请求，已添加的计划不会重复创建。</p>
+        <div className="routine-form-actions">
+          <button className="details-primary" disabled={busy} onClick={() => void mutate(() => createPlan(unconfirmed))}>
+            重试添加
+          </button>
+          <button disabled={busy} onClick={closeRoutine}>返回计划列表</button>
+        </div>
+      </div>
+    );
+  }
   if (addingRoutine) {
     const lastTask = editingRoutine?.lastTaskId ? tasks.find(task => task.taskId === editingRoutine.lastTaskId) : undefined;
     const lastRunning = lastTask !== undefined && ['queued', 'running'].includes(lastTask.status);
@@ -713,20 +768,12 @@ export function BotDetails(props: BotDetailsProps) {
                       { expectedRevision: editingRoutine.revision ?? 1, patch: body },
                       'PATCH',
                     );
+                    await finishRoutine();
                   } else {
-                    await api(`/api/bots/${bot.botId}/routines`, {
-                      ...body,
-                      requestId: requestId(routineIntent, JSON.stringify(body)),
-                    });
+                    const goal = goalChoice && { goalId: goalChoice.goalId, expectedRevision: goalChoice.revision };
+                    const input = { ...body, ...(goal ? { goal } : {}) };
+                    await createPlan({ ...input, requestId: requestId(routineIntent, JSON.stringify(input)) });
                   }
-                  routineIntent.current = undefined;
-                  setAddingRoutine(false);
-                  setEditingRoutine(undefined);
-                  setRoutineName('');
-                  setPrompt('');
-                  setSource(undefined);
-                  setDraftSource(undefined);
-                  await refresh();
                 });
               }}
             >
@@ -860,6 +907,11 @@ export function BotDetails(props: BotDetailsProps) {
                   </select>
                 </label>
               )}
+              {!editingRoutine ? (
+                <RoutineGoalField goals={goals} selected={goalChoice} onSelect={value => { setGoalChoice(value); setError(''); }} />
+              ) : goalByPlan.has(editingRoutine.id) && (
+                <p className="details-caption">关联目标 · {goalByPlan.get(editingRoutine.id)?.title}。可在「目标」中更改关联。</p>
+              )}
               {scheduleMode !== 'once' && (
                 <label className="routine-option">
                   <input type="checkbox" checked={onlyChanges} onChange={e => setOnlyChanges(e.target.checked)} />
@@ -927,7 +979,8 @@ export function BotDetails(props: BotDetailsProps) {
               <div className="routine-form-actions">
                 <button
                   className="details-primary"
-                  disabled={busy || (scheduleMode === 'mail' && (mailFoldersFailed || !mailFolders?.length))}
+                  disabled={busy || staleChoice(goals, goalChoice)
+                    || (scheduleMode === 'mail' && (mailFoldersFailed || !mailFolders?.length))}
                 >
                   {editingRoutine ? '保存计划' : '添加计划'}
                 </button>
@@ -1093,6 +1146,7 @@ export function BotDetails(props: BotDetailsProps) {
                     <RoutineEntry
                       key={r.id}
                       routine={r}
+                      goal={goalByPlan.get(r.id)}
                       lastTask={tasks.find(task => task.taskId === r.lastTaskId)}
                       delivery={r.lastTaskId ? data.deliveries?.[r.lastTaskId] : undefined}
                       skillName={skills ? skills.find(skill => skill.skillId === r.skillId)?.name ?? null : undefined}

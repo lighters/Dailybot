@@ -68,6 +68,11 @@
 }
 .details-form .routine-preview{margin:0;font-size:var(--font-caption);line-height:1.6;color:var(--text-2)}
 .routine-preview-run{white-space:nowrap}
+.routine-goal,.routine-goal label,.routine-goal select{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.routine-goal select{text-overflow:ellipsis;padding-right:20px}
+.routine-goal .details-caption{margin:6px 0 0}
+.routine-goal span{display:block}
+.routine-goal span+span{margin-top:4px}
 .details-form .routine-option input{width:auto;margin-top:3px;flex-shrink:0}
 .routine-weekdays input{width:13px;margin:0;accent-color:var(--accent-text)}
 .routine-form-actions,.routine-entry-actions{display:flex;align-items:center;gap:12px;margin-top:12px}

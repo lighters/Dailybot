@@ -36,6 +36,9 @@ export interface GoalAssignment {
   revision: number;
 }
 
+/** Explicit choice in the new plan form. The revision is the one the user reviewed, before linking. */
+export type RoutineGoalChoice = { goalId: string; expectedRevision: number };
+
 export const GOAL_PROGRESS_RUNS = 10;
 export interface GoalDelivery {
   id: string;
