@@ -3,6 +3,7 @@ import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connecto
 import { DISCONNECT_PENDING } from '../../src/contracts/domain';
 import { connectorUsable, EMPTY_GRANT, grantTitle, loadCatalog, sendOnly } from './connector-catalog';
 import { PanelRow } from './PanelRow';
+import { marketChanged, useMarketRevision } from './market-changes';
 import { ResourcePicker } from './ResourcePicker';
 import { SettingsButton } from './SettingsButton';
 import { SettingsNotice } from './SettingsGroup';
@@ -62,6 +63,7 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
   }, [picking]);
 
   const [attempt, setAttempt] = useState(0);
+  const revision = useMarketRevision('connectors');
   useEffect(() => {
     let active = true;
     setError('');
@@ -73,7 +75,7 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
       setGrants(catalog.grants);
     }, (e: Error) => { if (active) setError(e.message); });
     return () => { active = false; };
-  }, [botId, attempt]);
+  }, [botId, attempt, revision]);
 
   return (
     <section className="panel-group" ref={section}>
@@ -104,6 +106,7 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
                   onCancel={() => setPicking(undefined)}
                   onSaved={grant => {
                     setGrants(current => ({ ...current, [entry.id]: grant }));
+                    marketChanged('source');
                     setPicking(current => current === entry.id ? undefined : current);
                   }}
                 />

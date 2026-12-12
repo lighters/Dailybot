@@ -842,15 +842,26 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     } },
   }, async request => app.skills.restore(request.params.id, request.body.revision, request.body.expectedRevision));
   server.get<{ Params: { id: string } }>('/api/bots/:id/skills', async request => app.skills.forBot(request.params.id));
-  server.put<{ Params: { id: string }; Body: { skillIds: string[]; expectedRevision: number } }>('/api/bots/:id/skills', {
+  type EnableSkills = { skillIds: string[]; expectedRevision: number; reviewedSkill?: { skillId: string; revision: number } };
+  server.put<{ Params: { id: string }; Body: EnableSkills }>('/api/bots/:id/skills', {
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['skillIds', 'expectedRevision'],
       properties: {
         skillIds: { type: 'array', maxItems: BOT_SKILLS_MAX, items: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX } },
         expectedRevision: { type: 'integer', minimum: 0 },
+        reviewedSkill: {
+          type: 'object', additionalProperties: false, required: ['skillId', 'revision'],
+          properties: {
+            skillId: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX },
+            revision: { type: 'integer', minimum: 1 },
+          },
+        },
       },
     } },
-  }, async request => app.skills.setForBot(request.params.id, request.body.skillIds, request.body.expectedRevision));
+  }, async request => {
+    const { skillIds, expectedRevision, reviewedSkill } = request.body;
+    return app.skills.setForBot(request.params.id, skillIds, expectedRevision, reviewedSkill);
+  });
   const workspaceOwner = () => app.bots.list().find(bot => bot.isMain)?.ownerId;
   const ownedTask = (id: string, owner = workspaceOwner()) => {
     const task = app.tasks.get(id);

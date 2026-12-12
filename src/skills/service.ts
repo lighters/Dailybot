@@ -160,14 +160,20 @@ export class SkillService {
     return { botId, skillIds, revision: saved?.revision ?? 0, updatedAt: saved?.updatedAt ?? '' };
   }
 
-  setForBot(botId: string, skillIds: string[], expectedRevision: number): BotSkills {
+  setForBot(botId: string, skillIds: string[], expectedRevision: number, reviewedSkill?: Pick<Skill, 'skillId' | 'revision'>): BotSkills {
     return this.store.transaction(() => {
       if (this.bots.get(botId).status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
       const current = this.forBot(botId);
       if (current.revision !== expectedRevision) throw new AppError('助手的技能已被修改，请刷新后再改', 409);
       const unique = [...new Set(skillIds)];
       if (unique.length > BOT_SKILLS_MAX) throw new AppError(`每个助手最多启用 ${BOT_SKILLS_MAX} 个技能`, 409);
-      for (const id of unique) this.get(id);
+      if (reviewedSkill && !unique.includes(reviewedSkill.skillId)) throw new AppError('请核对要启用的技能', 400);
+      for (const id of unique) {
+        const skill = this.get(id);
+        if (reviewedSkill?.skillId === id && reviewedSkill.revision !== skill.revision) {
+          throw new AppError('技能内容已变化，请重新查看后启用', 409);
+        }
+      }
       const next: BotSkills = { botId, skillIds: unique, revision: current.revision + 1, updatedAt: new Date().toISOString() };
       this.store.put(BOT_SKILLS_KIND, botId, next);
       return next;

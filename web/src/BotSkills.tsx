@@ -4,12 +4,14 @@ import { SettingsNotice } from './SettingsGroup';
 import { useCallback, useEffect, useState } from 'react';
 import type { BotSkills as BotSkillList, Skill } from '../../src/contracts/skills';
 import { api } from './api';
+import { useMarketRevision } from './market-changes';
 import { settingsHash } from './settings-hash';
 
 const SCOPE_NOTE = '启用只让这个助手可用，不会开始执行或创建计划。每次任务冻结当时的版本，已提交任务不随之后的编辑改变。';
 
 /** Which of the account's skills this assistant may use; a change applies to the next task, not a running one. */
 export function BotSkills({ botId, disabled }: { botId: string; disabled: boolean }) {
+  const revision = useMarketRevision('skills');
   const [skills, setSkills] = useState<Skill[]>();
   const [enabled, setEnabled] = useState<BotSkillList>();
   const [busy, setBusy] = useState(false);
@@ -29,7 +31,7 @@ export function BotSkills({ botId, disabled }: { botId: string; disabled: boolea
   useEffect(() => {
     setError('');
     void refresh();
-  }, [refresh]);
+  }, [refresh, revision]);
   const toggle = async (skillId: string) => {
     if (!enabled) return;
     const on = enabled.skillIds.includes(skillId);

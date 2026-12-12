@@ -66,6 +66,20 @@ test('names are unique, edits need the current revision, and an assistant enable
   expect(() => app.skills.setForBot(bot.botId, [skill.skillId], 5)).toThrow('已被修改');
 });
 
+test('the marketplace enables only the skill revision the user reviewed, keeping other enabled skills', async () => {
+  const app = await setup();
+  const bot = app.bots.create({ name: '会议助手', purpose: '整理会议' }, 'b1').bot;
+  const first = app.skills.create({ ...STANDUP, name: '整理笔记', requestId: 's0' });
+  const enabled = app.skills.setForBot(bot.botId, [first.skillId], 0);
+  const skill = app.skills.create({ ...STANDUP, requestId: 's1' });
+  const ids = [...enabled.skillIds, skill.skillId];
+  const reviewed = { skillId: skill.skillId, revision: skill.revision };
+  const updated = app.skills.update(skill.skillId, { ...STANDUP, body: '已在另一窗口修改' }, 1);
+  expect(() => app.skills.setForBot(bot.botId, ids, enabled.revision, reviewed)).toThrow('内容已变化');
+  expect(app.skills.forBot(bot.botId)).toEqual(enabled);
+  expect(app.skills.setForBot(bot.botId, ids, enabled.revision, updated).skillIds).toEqual(ids);
+});
+
 test('the prompt lists only name and when to use; use_skill reads the frozen text; handoffs get only allowed skills', async () => {
   const app = await setup();
   const bot = app.bots.create({ name: '会议助手', purpose: '整理会议' }, 'b1').bot;

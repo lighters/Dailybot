@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AppSource } from '../../src/contracts/app-source';
 import { connectorUsable, grantTitle, loadCatalog } from './connector-catalog';
 import { Icon } from './icons';
+import { useMarketRevision } from './market-changes';
 import './app-source.css';
 
 type Props = {
@@ -16,8 +17,11 @@ type Props = {
 export function AppSourceChip({ botId, source, disabled, onChoose, onClear }: Props) {
   const [label, setLabel] = useState<string>();
   const [warning, setWarning] = useState('');
+  const revision = useMarketRevision('source');
   useEffect(() => {
     if (!source) return;
+    setLabel(undefined);
+    setWarning('');
     let active = true;
     void loadCatalog(botId).then(({ connectors, grants }) => {
       if (!active) return;
@@ -33,7 +37,7 @@ export function AppSourceChip({ botId, source, disabled, onChoose, onClear }: Pr
       if (active) setWarning('暂时无法核对应用资料');
     });
     return () => { active = false; };
-  }, [botId, source]);
+  }, [botId, source, revision]);
   const message = source ? warning : '无法恢复上次选择，请重新选择';
   return (
     <div className="app-source-chip" role="group" aria-label="本次应用访问">

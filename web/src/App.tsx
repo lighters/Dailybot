@@ -2183,7 +2183,7 @@ export function App() {
         <AttachmentChips attachments={attachments} busy={importing || sending} onKeep={keepAttachment} onDiscard={discardAttachment} />
         {current && appSource !== undefined && (
           <AppSourceChip
-            key={JSON.stringify([selected, appSource, Boolean(settings)])}
+            key={JSON.stringify([selected, appSource])}
             botId={selected}
             source={appSource}
             disabled={sending}
