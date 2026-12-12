@@ -1,6 +1,6 @@
 // No model and no provider account. A preview, a connector form or a skill install cannot send a chat message.
 import assert from 'node:assert/strict';
-import { api, button, capture, closeSettings, market, row, runBrowser } from './market-browser.mjs';
+import { api, button, capture, checkFirstScreen, closeSettings, market, row, runBrowser } from './market-browser.mjs';
 
 const main = (await api('/api/bots')).bots.find(bot => bot.isMain);
 const skills = `/api/bots/${main.botId}/skills`;
@@ -102,6 +102,7 @@ await runBrowser(cases.map(([label, w, h, theme, task, id, material, sample]) =>
     page.on('request', r => {
       if (r.method() !== 'GET' && /\/(messages|connectors)(\/|$)/.test(new URL(r.url()).pathname)) writes.push(r.method());
     });
+    await checkFirstScreen(page);
     await button(page.locator('.work-examples'), task).click();
     await page.locator('.work-sample-output').getByText(sample).waitFor();
     await capture(page, `${label}-preview`);

@@ -95,3 +95,25 @@
   .welcome .welcome-sources button { padding:0 4px; gap:4px; font-size:var(--font-caption); }
   .welcome .welcome-sources .app-mark { width:18px; height:18px; }
 }
+
+/* Keep the first task, app links and composer in view on short phones and laptop windows. */
+@media (max-height:850px) {
+  .messages:has(> .welcome-onboarding) { padding-bottom:8px; }
+  .welcome.welcome-onboarding { margin:clamp(12px, calc(25vh - 168px), 44px) auto 8px; }
+  .welcome-onboarding .avatar { width:48px; height:48px; margin-bottom:14px; }
+  .welcome-onboarding .welcome-onboarding-actions { margin-top:16px; }
+  .welcome-onboarding .work-preview { margin-top:16px; }
+}
+@media (max-height:700px), (max-width:600px) and (max-height:760px) {
+  .welcome-onboarding .avatar { display:none; }
+  .welcome-onboarding h1 { margin-bottom:6px; }
+}
+@media (max-height:620px) {
+  .welcome.welcome-onboarding { margin-block:6px; }
+  .welcome.welcome-onboarding h1 { font-size:var(--font-title); margin-bottom:2px; }
+  .welcome-onboarding .welcome-onboarding-actions,.welcome-onboarding .work-preview { margin-top:8px; }
+  .welcome-onboarding .welcome-sources { margin-top:2px; }
+  .welcome-onboarding .work-sample { padding-block:6px; gap:4px; }
+  .welcome-onboarding .work-sample-input { padding-bottom:4px; }
+  .welcome-onboarding .work-prepare { padding-block:2px; }
+}

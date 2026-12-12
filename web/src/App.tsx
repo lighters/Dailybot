@@ -978,8 +978,14 @@ export function App() {
     if (openingChat.current) {
       openingChat.current = false;
       following.current = true;
+      if (!chat?.messages.length) box.scrollTo({ top: 0, behavior: 'instant' });
     }
     if (activePage) return;
+    // A welcome screen starts at its heading. Leave scrolling to the user until the first message arrives.
+    if (!chat?.messages.length) {
+      setShowJump(false);
+      return;
+    }
     if (following.current) scrollToLatest();
     else if (box.scrollHeight > lastHeight.current) setShowJump(true);
     lastHeight.current = box.scrollHeight;
@@ -996,7 +1002,7 @@ export function App() {
   }, [revision, selected]);
   function onMessagesScroll() {
     const box = messagesBox.current;
-    if (!box || openingChat.current) return;
+    if (!box || openingChat.current || !chat?.messages.length) return;
     following.current = isNearBottom(box);
     if (!following.current) {
       // Reading back up keeps what is already loaded: a refresh must not take away the messages in view, and one

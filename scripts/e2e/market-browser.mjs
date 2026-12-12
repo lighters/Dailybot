@@ -20,6 +20,24 @@ export async function api(path, method = 'GET', body) {
 
 export const button = (where, name) => where.getByRole('button', { name, exact: typeof name === 'string' });
 export const row = (page, app) => page.locator(`[data-market-app="${app}"]`);
+
+export async function checkFirstScreen(page) {
+  const welcome = page.locator('.welcome-onboarding');
+  await welcome.waitFor();
+  const clipped = await welcome.evaluate(async node => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const area = node.closest('.messages').getBoundingClientRect();
+    const targets = node.querySelectorAll('.avatar, h1, .welcome-onboarding-actions button, .work-prepare button, .welcome-sources button');
+    return [...targets].filter(el => el.checkVisibility()).flatMap(el => {
+      const box = el.getBoundingClientRect();
+      return box.top >= area.top - 1 && box.bottom <= area.bottom + 1 ? []
+        : [{ name: el.innerText || el.className, top: box.top - area.top, bottom: box.bottom - area.bottom }];
+    });
+  });
+  assert.deepEqual(clipped, [], 'Scroll to the newest message only when there are messages');
+}
+
 /** Complete the fake CLI's pending scan in this run's temporary host only. */
 export function confirmFixtureScan() {
   const dir = realpathSync(process.env.DAILYBOT_E2E_DATA_DIR);
@@ -55,11 +73,13 @@ export async function capture(page, name) {
   assert.deepEqual(overflow, [], `${name}: horizontal overflow`);
 }
 
-export async function runBrowser(cases) {
+export async function runBrowser(cases, { touch = false } = {}) {
   const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
   try {
     for (const [name, width, height, colorScheme, run] of cases) {
-      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme });
+      const context = await browser.newContext({
+        viewport: { width, height }, reducedMotion: 'reduce', colorScheme, hasTouch: touch, isMobile: touch,
+      });
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
