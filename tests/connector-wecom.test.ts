@@ -11,6 +11,7 @@ import {
   CONNECTOR_BODY_CHARACTERS,
   CONNECTOR_LIST_LIMIT,
   ConnectorError,
+  GRANT_CHECK_PAGES,
 } from '../src/connectors/framework/contract.js';
 import { createConnectorProcess } from '../src/connectors/framework/process.js';
 import { wecomCliPlugin } from '../src/connectors/plugins/wecom/cli.js';
@@ -184,6 +185,29 @@ describe('WeCom CLI connector', () => {
     const listed = await wecomCliPlugin.listResources(program(), 2);
     expect(listed.items.map(item => item.id)).toEqual(['page:sheet_1']);
     expect((await calls()).map(c => c.body)).toEqual([{ limit: 100 }, { limit: 100, cursor: 'second' }]);
+  });
+
+  it.each([true, false])('warns at the grant boundary only if more files exist (has_more=%s)', async more => {
+    const limit = GRANT_CHECK_PAGES;
+    const run = vi.fn(async (args: readonly string[]) => {
+      const cursor = JSON.parse(args.at(-1)!).cursor;
+      const page = cursor ? Number(cursor.slice('opaque-'.length)) : 1;
+      const data = {
+        files: [{ type: 'sheet', file_name: '排期表', docid: 'sheet_' + page }],
+        has_more: page < limit || more, next_cursor: 'opaque-' + (page + 1),
+      };
+      return { exitCode: 0, stdout: JSON.stringify(data), stderr: '' };
+    });
+    const client = { ...program(), run };
+    const last = await wecomCliPlugin.listResources(client, limit);
+    expect(last.items.map(row => row.id)).toEqual(['page:sheet_' + limit]);
+    expect(last.hasMore).toBe(false);
+    const warnings = [expect.stringMatching(/企业微信.*打开.*粘贴链接/u)];
+    expect(last.warnings).toEqual(more ? warnings : undefined);
+    expect(JSON.stringify(last)).not.toContain('opaque-');
+    const beyond = await wecomCliPlugin.listResources(client, limit + 1);
+    expect(beyond).toEqual({ items: [], hasMore: false, warnings });
+    expect(run).toHaveBeenCalledTimes(limit);
   });
 
   it('keeps only supported files with usable identities, titles and matching links, once per page', async () => {

@@ -91,6 +91,47 @@ describe('WeCom connector end to end', () => {
     await server.close();
   });
 
+  it('walks the disk cursors once per save and never tries to grant an unlisted document via the first page again', async () => {
+    const { application, server, main, stateDir } = await open(fake());
+    const state = stateDir('wecom');
+    const url = `/api/bots/${main.botId}/connectors/wecom`;
+    const save = (resources: string[]) => server.inject({ method: 'PUT', url, payload: { resources } });
+    const trail = async () => (await readFile(join(state, 'calls.jsonl'), 'utf8')).trim().split('\n')
+      .map(line => JSON.parse(line)).filter(row => row.command === 'disk files list').map(row => row.body.cursor ?? '');
+    const page = (docid: string, cursor?: string) => ({
+      files: [{ type: 'word', file_name: docid, docid }], has_more: Boolean(cursor), next_cursor: cursor,
+    });
+    const byCursor = {
+      '': page('first', 'opaque-b'), 'opaque-b': page('middle', 'opaque-c'),
+      'opaque-c': page('target', 'opaque-d'), 'opaque-d': page('last'),
+    };
+    try {
+      expect((await installWecom(server)).statusCode).toBe(200);
+      await writeFile(join(state, 'scenario.json'), JSON.stringify({ responses: { 'disk files list': { byCursor } } }));
+      const granted = ['account:calendar', 'page:middle', 'page:target'];
+      const result = await save(granted);
+      expect(result.statusCode, result.body).toBe(200);
+      expect(result.json().titles['page:target']).toBe('文档 · target');
+      expect(result.body).not.toContain('opaque-');
+      const cursors = ['', 'opaque-b', 'opaque-c'];
+      expect(await trail()).toEqual(cursors);
+
+      const refused = await save([...granted, 'page:old', 'page:missing']);
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json().error).toContain('重新选择');
+      expect(refused.body).not.toMatch(/opaque-|page:missing/u);
+      expect(application.connectors.grant(main.botId, 'wecom')).toEqual(granted);
+      expect(await trail()).toEqual([...cursors, ...cursors, 'opaque-d']);
+
+      const before = await sendCalls(state);
+      expect((await save(['account:calendar'])).statusCode).toBe(200);
+      expect((await save([])).statusCode).toBe(200);
+      expect(await sendCalls(state)).toEqual(before);
+    } finally {
+      await server.close();
+    }
+  });
+
   it('checks recent links using metadata, rechecks on save, reads only the chosen file, then revokes offline', async () => {
     const handle = fake();
     handle.appendResponses([

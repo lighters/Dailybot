@@ -14,12 +14,14 @@ import {
   clip,
   ConnectorError,
   ConnectorRefusal,
+  GRANT_CHECK_PAGES,
   RESOURCE_INPUT_CHARACTERS,
   resourceKinds,
   resourceWritable,
   type AppCredentialsAuth,
   type ConnectorAccount,
   type ConnectorErrorKind,
+  type ConnectorGrantScan,
   type ConnectorHttp,
   type ConnectorImap,
   type ConnectorManifest,
@@ -58,8 +60,6 @@ const CONNECTOR_GENERATION = 'connector-generation';
 const CONNECTOR_CHANGE = 'connector-change';
 // The fields are optional on ConnectorInstall; every generation record carries both.
 const generationKey = (id: string, generation?: string, revision?: number) => `${id}:${generation}:${revision}`;
-/** How many resource pages a grant check reads before giving up on finding a repository. */
-const GRANT_CHECK_PAGES = 10;
 export { MAX_GRANTED_RESOURCES };
 /** A granted resource's title, kept for display only; longer names are cut. */
 export const GRANT_TITLE_CHARACTERS = 100;
@@ -216,7 +216,7 @@ interface Credentials {
 /** One transport's client, bound to a plugin; IMAP opens its session per call. */
 export interface ConnectorConnection {
   verify(): Promise<ConnectorAccount>;
-  listResources(page: number): Promise<ConnectorResourcePage>;
+  listResources(page: number, scan?: ConnectorGrantScan): Promise<ConnectorResourcePage>;
   /** undefined when the plugin has no checkResource, or the input is not a resource it can open. */
   checkResource(input: string): Promise<ConnectorResource | undefined>;
   read(tool: string, args: unknown, repo: string): Promise<ConnectorToolResult>;
@@ -1017,7 +1017,7 @@ export class ConnectorService {
     };
     return {
       verify: () => plugin.verify(read),
-      listResources: page => plugin.listResources(read, page),
+      listResources: (page, scan) => plugin.listResources(read, page, scan),
       checkResource: async input => plugin.checkResource?.(read, input),
       read: (tool, args, repo) => named(plugin.readTools, tool).execute(args, { http: read, repo }),
       send: async (tool, args, repo, marker) => {
@@ -1058,7 +1058,7 @@ export class ConnectorService {
         ...(await withImapSession(target, imap => plugin.verify(imap))),
         login: `${target.user} · ${target.host}`,
       }),
-      listResources: page => withImapSession(target, imap => plugin.listResources(imap, page)),
+      listResources: (page, scan) => withImapSession(target, imap => plugin.listResources(imap, page, scan)),
       checkResource: input => withImapSession(target, async imap => plugin.checkResource?.(imap, input)),
       read: (tool, args, repo) => withImapSession(target, imap => named(plugin.readTools, tool).execute(args, { imap, repo })),
       send: noWrite,
@@ -1104,7 +1104,7 @@ export class ConnectorService {
     const write = { ...runs, runOnce: client.runOnce, callMcpToolOnce: client.callMcpToolOnce };
     return {
       verify: () => plugin.verify(read),
-      listResources: page => plugin.listResources(read, page),
+      listResources: (page, scan) => plugin.listResources(read, page, scan),
       checkResource: async input => plugin.checkResource?.(read, input),
       read: (tool, args, repo) => named(plugin.readTools, tool).execute(args, { process: read, repo }),
       send: (tool, args, repo, marker) => named(plugin.writeTools, tool).send(args, { process: write, repo, marker }),
@@ -1348,23 +1348,24 @@ export class ConnectorService {
     const missing = new Set(wanted);
     const found: ConnectorResource[] = [];
     // One exact lookup also works for a repository that is missing from the user's first ten pages.
-    // For a bulk selection keep the cheaper list-first path. Every unlisted item is still checked below.
+    // For a bulk selection start with the list. Look up misses separately only when that can find more items.
     const direct = wanted.length === 1 && plugin.checkResource && plugin.manifest.resource.exactLookup;
+    const scan: ConnectorGrantScan = {};
     for (let page = 1; !direct && page <= GRANT_CHECK_PAGES && missing.size; page++) {
-      const result = await connection.listResources(page).catch(error => this.fail(id, error));
+      const result = await connection.listResources(page, scan).catch(error => this.fail(id, error));
       // Every listed item is kept, not only the missing ones, so kept grants get their current names too.
       found.push(...result.items);
       for (const item of result.items) missing.delete(item.id);
       if (!result.hasMore) break;
     }
     let refused = [...missing];
-    if (plugin.checkResource) {
+    if (plugin.checkResource && !scan.listOnlyReason) {
       const granted = new Set(this.grant(botId, id));
       const checked = await this.unopened(plugin, connection, refused.filter(resource => !granted.has(resource)));
       refused = checked.refused;
       found.push(...checked.opened);
     }
-    if (refused.length) throw new AppError(`令牌访问不到：${refused.join('、')}`);
+    if (refused.length) throw new AppError(scan.listOnlyReason ?? `令牌访问不到：${refused.join('、')}`);
     return found;
   }
 

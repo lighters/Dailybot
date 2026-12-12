@@ -3,6 +3,8 @@ import {
   asRecord,
   asString,
   ConnectorError,
+  GRANT_CHECK_PAGES,
+  type ConnectorGrantScan,
   type ConnectorProcess,
   type ConnectorResource,
   type ConnectorResourcePage,
@@ -12,6 +14,8 @@ import { field, readCli, recentSessions, wecomIdentity, wecomPageLink } from './
 
 // The documented maximum for both disk files list and doc search.
 const FILE_PAGE_SIZE = 100;
+const PAGE_LIMIT_HINT = `仅列出微盘最近 ${GRANT_CHECK_PAGES} 页的文档和表格。更早的文件请用当前企业微信账号打开后粘贴链接。`;
+const MISSING_HINT = '部分所选内容已不在企业微信的可用列表中。请重新选择，文档和表格可先在企业微信中打开。';
 const RECENT_WINDOW_MS = 7 * 86_400_000;
 // The CLI takes YYYY-MM-DD HH:mm:ss in server time even when the host has another locale and time zone.
 const SERVER_TIME = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'medium' });
@@ -52,22 +56,25 @@ function pages(rows: unknown, source: 'disk' | 'search'): ConnectorResource[] {
   return [...items.values()];
 }
 
-/** WeCom pages by cursor. Only an explicit request for a later page walks earlier cursors. */
-async function diskPages(program: ConnectorProcess, page: number): Promise<ConnectorResourcePage> {
-  let cursor = '';
+/** Browsing starts fresh. A save walks the same list in order and can resume at the previous page's cursor. */
+async function diskPages(program: ConnectorProcess, page: number, scan?: ConnectorGrantScan): Promise<ConnectorResourcePage> {
+  let cursor = scan?.cursor ?? '';
   let data: Record<string, unknown> = {};
-  for (let current = 1; current <= page; current++) {
+  for (let current = cursor ? page : 1; current <= page; current++) {
     data = await readCli(program, ['disk', 'files', 'list'], { limit: FILE_PAGE_SIZE, ...(cursor ? { cursor } : {}) });
-    cursor = asString(data.next_cursor);
-    if (current < page && (data.has_more !== true || !cursor)) return { items: [], hasMore: false };
+    cursor = data.has_more === true ? asString(data.next_cursor) : '';
+    if (current < page && !cursor) return { items: [], hasMore: false };
   }
-  return { items: pages(data.files, 'disk'), hasMore: data.has_more === true && Boolean(cursor) };
+  const items = pages(data.files, 'disk');
+  if (cursor && page === GRANT_CHECK_PAGES) return { items, hasMore: false, warnings: [PAGE_LIMIT_HINT] };
+  if (scan) scan.cursor = cursor;
+  return { items, hasMore: Boolean(cursor) };
 }
 
 /** wecomcli-doc-manage documents visitor_userids + opened_after for recently opened pages, separate from disk access. */
-async function recentPages(program: ConnectorProcess, page: number): Promise<ConnectorResourcePage> {
+async function recentPages(program: ConnectorProcess, page: number, scan?: ConnectorGrantScan): Promise<ConnectorResourcePage> {
   try {
-    return await diskPages(program, page);
+    return await diskPages(program, page, scan);
   } catch (error) {
     if (!(error instanceof ConnectorError) || error.kind !== 'forbidden' || page !== 1) throw error;
   }
@@ -88,8 +95,12 @@ async function recentPages(program: ConnectorProcess, page: number): Promise<Con
   return { items: pages(data.docs, 'search'), hasMore: false, warnings: [warning] };
 }
 
-export async function listWecomResources(program: ConnectorProcess, page: number): Promise<ConnectorResourcePage> {
-  const files = await recentPages(program, page).catch(error => {
+export async function listWecomResources(
+  program: ConnectorProcess, page: number, scan?: ConnectorGrantScan,
+): Promise<ConnectorResourcePage> {
+  if (page > GRANT_CHECK_PAGES) return { items: [], hasMore: false, warnings: [PAGE_LIMIT_HINT] };
+  if (scan) scan.listOnlyReason = MISSING_HINT;
+  const files = await recentPages(program, page, scan).catch(error => {
     if (!(error instanceof ConnectorError) || error.kind !== 'forbidden') throw error;
     return { items: [], hasMore: false, warnings: [`无法列出最近的文档和表格。${error.message}`] };
   });

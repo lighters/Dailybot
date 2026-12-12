@@ -164,6 +164,16 @@ export interface ConnectorResourcePage {
   warnings?: string[];
 }
 
+/** Maximum number of pages verified in one grant save. */
+export const GRANT_CHECK_PAGES = 10;
+
+/** Private to one sequential grant check. Never returned to the picker or persisted. */
+export interface ConnectorGrantScan {
+  cursor?: string;
+  /** When checkResource itself searches this list, explain a miss without repeating those same reads for each id. */
+  listOnlyReason?: string;
+}
+
 export type ConnectorErrorKind =
   | 'needs_reauth'
   | 'forbidden'
@@ -335,7 +345,7 @@ export interface ConnectorWriteTool<
 interface PluginShape<M, C> {
   manifest: M;
   verify(client: C): Promise<ConnectorAccount>;
-  listResources(client: C, page: number): Promise<ConnectorResourcePage>;
+  listResources(client: C, page: number, scan?: ConnectorGrantScan): Promise<ConnectorResourcePage>;
   /**
    * Optional: turns a pasted link or id into a resource the connection can open right now, for resources the list
    * cannot show (a Feishu document shared to the app). It must prove access with a read, and returns undefined for
