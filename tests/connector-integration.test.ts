@@ -121,9 +121,11 @@ describe('connectors end to end', () => {
       }]);
       expect(results[0]).toContain('没有授权给当前助手');
       expect(seen[0]).toContain('用户为本次任务限定了应用访问范围');
+      expect(seen[0]).not.toContain('先用 web_search');
       expect(results[1]).toContain('登录页白屏');
       expect(service.requests.filter(r => r.path.endsWith('/issues')).map(r => r.path)).toEqual(['/repos/acme/widgets/issues']);
-      const names = visibleToolNames(task, { live: true, searchAvailable: false }, ['demo_list_issues', 'demo_comment'],
+      const names = visibleToolNames(task, { live: true, searchAvailable: true },
+        ['demo_list_issues', 'demo_comment', 'web_fetch', 'web_search', 'run_command', 'weather_forecast', 'delegate_to_bot'],
         allToolSpecs([demoPlugin]));
       expect([...names]).toEqual(['demo_list_issues']);
       expect((await sendSource('acme/gears')).statusCode).toBe(409);

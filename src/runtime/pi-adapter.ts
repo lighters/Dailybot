@@ -820,7 +820,8 @@ export class PiAdapter implements RuntimePort {
           const specs = this.toolSpecs.filter(spec => spec.connector === grant.connectorId);
           if (!specs.length) return [];
           const canWrite = specs.some(spec => spec.effect === 'external_send' && visible.has(spec.name));
-          return [{ name: specs[0].connectorName ?? grant.connectorId, resources: grant.resources, canWrite }];
+          const name = task.appSourceReceipt?.service ?? specs[0].connectorName ?? grant.connectorId;
+          return [{ name, resources: grant.resources, canWrite }];
         }),
         toolNames: tools.map(t => t.name),
       });

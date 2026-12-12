@@ -176,6 +176,7 @@ export async function openApplication(options: AppOptions) {
       testWecomCliRelease: options.testWecomCliRelease,
     });
     await connectors.recover();
+    tasks.setConnectorService(connectors);
     workspace.enableMailTriggers(connectors);
     const externalActions = new ExternalActionService(store, connectors);
     const summaries = new SummaryService(store, tasks, bots);

@@ -1,4 +1,4 @@
-import type { AnyConnectorPlugin } from '../connectors/framework/contract.js';
+import { type AnyConnectorPlugin, resourceFits } from '../connectors/framework/contract.js';
 import { CONNECTOR_PLUGINS } from '../connectors/plugins/index.js';
 import type { TaskRecord } from '../contracts/domain.js';
 
@@ -30,6 +30,7 @@ export interface ToolSpec {
   /** A connector tool: visible only when the task's frozen grants include this connector. */
   connector?: string;
   connectorName?: string;
+  acceptsSource?: (resource: string) => boolean;
   /** Sends text the model chose to a host outside Dailybot and the user's granted connectors. */
   outbound?: true;
   /** Hidden when a confirmed hand-off card sent the task: its words are the main assistant's, not the user's. */
@@ -90,14 +91,15 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
 ];
 
 function connectorToolSpecs(plugins: readonly AnyConnectorPlugin[]): ToolSpec[] {
-  return plugins.flatMap(({ manifest, readTools, writeTools }) => [
-    ...readTools.map((tool): ToolSpec => ({
+  return plugins.flatMap(plugin => [
+    ...plugin.readTools.map((tool): ToolSpec => ({
       name: tool.name, label: tool.label, effect: 'read', origins: ANY_ORIGIN, runs: 'any',
-      connector: manifest.id, connectorName: manifest.name,
+      connector: plugin.manifest.id, connectorName: plugin.manifest.name,
+      acceptsSource: id => resourceFits(plugin, tool, id),
     })),
-    ...writeTools.map((tool): ToolSpec => ({
+    ...plugin.writeTools.map((tool): ToolSpec => ({
       name: tool.name, label: tool.label, effect: 'external_send', origins: USER_CHAT, runs: 'any',
-      connector: manifest.id, connectorName: manifest.name,
+      connector: plugin.manifest.id, connectorName: plugin.manifest.name,
     })),
   ]);
 }
@@ -125,6 +127,10 @@ function originOf(task: TaskRecord): ToolOrigin | undefined {
   return task.origin ?? 'chat';
 }
 
+// Keep the user's selected task materials, skill instructions, questions and local result pages.
+// Other sources, hand-offs and changes to the assistant are outside a one-source request.
+const LOCAL_SOURCE_TOOLS = new Set(['simulate_work', 'library_search', 'library_read', 'use_skill', 'ask_user', 'publish_page']);
+
 /** The tools this task may see, out of the ones the host has. */
 export function visibleToolNames(
   task: TaskRecord,
@@ -145,7 +151,12 @@ export function visibleToolNames(
     if (task.mailSnapshot && (spec.effect !== 'read' || spec.outbound)) return false;
     // Connecting after a simulated reply authorizes a real answer, without replaying its saved actions or cards.
     if (task.simulationRetryOf && spec.effect !== 'read') return false;
-    if (task.appSource && spec.connector && spec.effect !== 'read') return false;
+    if (task.appSource) {
+      if (spec.connector) {
+        if (spec.effect !== 'read' || spec.connector !== task.appSource.connectorId) return false;
+        if (!spec.acceptsSource?.(task.appSource.resource)) return false;
+      } else if (!LOCAL_SOURCE_TOOLS.has(name)) return false;
+    }
     if (spec.runs === 'live' && !context.live) return false;
     if (spec.runs === 'offline' && context.live) return false;
     if (spec.connector && !task.connectorGrants?.some(g => g.connectorId === spec.connector && g.resources.length)) {

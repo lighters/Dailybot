@@ -7,6 +7,7 @@ import type { Skill, SkillRevision } from '../../src/contracts/skills';
 import { SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX, SKILLS_MAX } from '../../src/contracts/skills';
 import { api } from './api';
 import { newRequestId } from './request-id';
+import { marketChanged } from './market-changes';
 import { parseSkillFile, SKILL_FILE_MAX_BYTES, type SkillDraft } from './skill-import';
 import { shanghaiTime } from './shanghai-time';
 
@@ -167,6 +168,7 @@ export function SkillsSettings() {
     setError(undefined);
     try {
       await run();
+      marketChanged('skills');
       done();
       restoreFocus.current = owner === 'new' && imported ? 'import' : owner;
       await load().catch(e => setError({ message: `操作已保存，重新读取技能库失败：${(e as Error).message}` }));

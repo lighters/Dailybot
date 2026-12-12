@@ -37,6 +37,35 @@ async function setup() {
   };
 }
 
+test('a pending disconnect, revoked source or account change blocks new requests and re-answers before spending', async () => {
+  const f = await setup();
+  const connectorId = 'gitee';
+  const botId = f.bot.botId;
+  const appSource = { connectorId, resource: 'team/widgets', revision: 1 };
+  const install = { connectorId, connectionRevision: 1, status: 'connected', principalKey: 'gitee:test' };
+  const grant = (resources: string[]) =>
+    f.store.put('connector-grant', `${botId}:gitee`, { botId, connectorId, resources });
+  f.store.put('connector-install', connectorId, install);
+  grant([appSource.resource]);
+  const source = f.tasks.send(botId, '整理本周工作', 'with-app', { appSource });
+  f.tasks.finish(source.taskId, 'succeeded', '（模拟回复）示例');
+  f.connect();
+  f.store.put('connector-change', connectorId, { kind: 'uninstall', connectionRevision: 1 });
+  expect(() => f.tasks.send(botId, '整理本周工作', 'waiting', { appSource })).toThrow('断开');
+  f.store.remove('connector-change', connectorId);
+  grant(['team/docs']);
+  expect(() => f.tasks.retrySimulation(source.taskId, 'revoked')).toThrow('重新选择');
+  grant([appSource.resource]);
+  f.store.put('connector-install', connectorId, { ...install, connectionRevision: 2 });
+  expect(() => f.tasks.retrySimulation(source.taskId, 'different')).toThrow('重新选择');
+  expect(f.tasks.get(source.taskId).simulationRetryTaskId).toBeUndefined();
+  f.store.put('connector-install', connectorId, install);
+  const retry = f.tasks.retrySimulation(source.taskId, 'restored');
+  expect(retry.appSource).toEqual(appSource);
+  grant([]);
+  expect(f.tasks.retrySimulation(source.taskId, 'receipt').taskId).toBe(retry.taskId);
+});
+
 test('simulation re-answer freezes original material and admits one live read-only task across repeated intents', async () => {
   const f = await setup();
   f.connect();

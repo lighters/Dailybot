@@ -4,7 +4,9 @@ import { chmod, mkdir, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import type { Credential } from '@earendil-works/pi-ai';
 import type { BotRoutine } from '../../bots/workspace.js';
-import { APP_RESOURCE_LIMIT, type AppSource, MAX_GRANTED_RESOURCES, sendOnly } from '../../contracts/app-source.js';
+import {
+  APP_RESOURCE_LIMIT, type AppSource, type AppSourceReceipt, grantTitle, MAX_GRANTED_RESOURCES, sendOnly, wecomPageKind,
+} from '../../contracts/app-source.js';
 import { AppError, DISCONNECT_PENDING, WECOM_CLI_SETUP_REQUIRED, type ActionProposal } from '../../contracts/domain.js';
 import type { FileCredentials } from '../../models/credentials.js';
 import type { ProductStore } from '../../storage/product-store.js';
@@ -252,6 +254,9 @@ export function frozenConnectorGrants(
   if (source && sendOnly(source.connectorId, source.resource)) {
     throw new AppError('企业微信会话只用于确认后发送消息，不能读取历史消息。请选择文档、表格或会议。');
   }
+  if (source && store.get<PendingChange>(CONNECTOR_CHANGE, source.connectorId)?.kind === 'uninstall') {
+    throw new AppError(DISCONNECT_PENDING, 409);
+  }
   const grants = store.listWhere<ConnectorGrant>(CONNECTOR_GRANT, { botId }).flatMap(grant => {
     if (!grant.resources.length || (source && grant.connectorId !== source.connectorId)) return [];
     const install = store.get<ConnectorInstall>(CONNECTOR_INSTALL, grant.connectorId);
@@ -262,7 +267,7 @@ export function frozenConnectorGrants(
       ...(install.principalKey ? { principalKey: install.principalKey, connectionRevision: install.connectionRevision } : {}),
     }];
   });
-  if (source && !grants.length) throw new AppError('所选应用的账号或授权已变化，请重新选择资料。草稿已保留。', 409);
+  if (source && !grants.length) throw new AppError('所选应用的账号或授权已变化，请重新选择资料后发送。', 409);
   return grants;
 }
 
@@ -1193,7 +1198,22 @@ export class ConnectorService {
     const grant = this.store.get<ConnectorGrant>(CONNECTOR_GRANT, grantId(botId, id));
     const resources = grant?.resources ?? [];
     const writable = resources.filter(resource => resourceWritable(plugin, resource));
-    return { resources, titles: { ...grant?.titles }, writable };
+    const titles = { ...grant?.titles };
+    // For repositories the complete owner/repo is both the name and the stable identity.
+    if (id === 'gitee' || id === 'github') {
+      for (const resource of resources) {
+        if (resource.length > GRANT_TITLE_CHARACTERS) titles[resource] = resource;
+      }
+    }
+    return { resources, titles, writable };
+  }
+
+  /** Freeze the name shown at send time so a later rename or reconnect cannot relabel old chat messages. */
+  sourceReceipt(botId: string, source: AppSource): AppSourceReceipt {
+    const { connectorId, resource } = source;
+    const { titles } = this.grantView(botId, connectorId);
+    const title = grantTitle(titles, resource);
+    return { service: this.serviceName(connectorId), title, wecomPage: wecomPageKind(connectorId, resource, title) };
   }
 
   /** Settings → 权限: what this Bot is granted right now, with names to show; empty and uninstalled grants are left out. */
@@ -1202,11 +1222,11 @@ export class ConnectorService {
       const plugin = this.plugins.get(grant.connectorId);
       const install = this.installed(grant.connectorId);
       if (!plugin || !install || !grant.resources.length) return [];
-      const { name, resource } = plugin.manifest;
+      const { resource } = plugin.manifest;
       return [{
         ...this.grantView(botId, grant.connectorId),
         connectorId: grant.connectorId,
-        name,
+        name: this.serviceName(grant.connectorId),
         resourceLabel: resource.label,
         status: install.status,
       }];

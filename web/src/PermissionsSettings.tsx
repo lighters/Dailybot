@@ -4,6 +4,7 @@ import type { ConnectorGrantView } from '../../src/connectors/framework/service'
 import { api, ApiError } from './api';
 import { grantTitle, grantVerb } from './BotConnectors';
 import { sendOnly } from './connector-catalog';
+import { marketChanged } from './market-changes';
 import { MODE_LABELS } from './ComputerSettings';
 import { ConfirmDialog } from './ConfirmDialog';
 import { SettingsButton } from './SettingsButton';
@@ -238,6 +239,8 @@ export function PermissionsSettings() {
     setConfirmError('');
     try {
       await send(item);
+      if (item.kind === 'connector') marketChanged('connectors');
+      if (item.kind === 'skill') marketChanged('skills');
       setStatus(`${item.kind === 'computer' ? '已关闭' : '已撤销'}：${describe(item)}`);
       setConfirming(undefined);
       focusNext.current = { group, index: Math.max(0, rows.findIndex(row => row.dataset.revoke === key)) };

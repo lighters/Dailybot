@@ -192,6 +192,7 @@ describe('WeCom connector end to end', () => {
         payload: { requestId: 'sheet-only', content: '核对所选表格的排期', appSource },
       });
       expect(posted.statusCode, posted.body).toBe(202);
+      expect(posted.json().appSourceReceipt).toMatchObject({ title: '表格 · 排期表', wecomPage: 'sheet' });
       await application.waitForTask(posted.json().taskId, WAIT_MS);
       expect(results[0]).toContain('没有授权给当前助手');
       expect(results[1]).toContain('本月排期');

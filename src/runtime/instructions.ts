@@ -498,8 +498,9 @@ export function buildConversationInstructions(options: {
   parts.push(...connectorLines(options.connectors ?? []));
   if (task.appSource) {
     parts.push('用户为本次任务限定了应用访问范围。仅通过所选应用的读取工具核对指定资料，读不到就说明原因，不要换来源或尝试写入。');
-  }
-  if (task.capabilities?.web) {
+    if (task.appSourceReceipt?.wecomPage === 'sheet') parts.push('所选资料是表格，先用 wecom_read_sheet 读取工作表清单。');
+    if (task.appSourceReceipt?.wecomPage === 'doc') parts.push('所选资料是文档，使用 wecom_read_doc 读取。');
+  } else if (task.capabilities?.web) {
     parts.push(WEB_FETCH_INSTRUCTION, hasSearchProvider ? RESEARCH_INSTRUCTION : NO_SEARCH_INSTRUCTION);
   } else {
     parts.push(WEB_OFF_INSTRUCTION);

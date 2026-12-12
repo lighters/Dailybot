@@ -50,7 +50,7 @@ import { listTaskSteps } from './steps.js';
 import { contentHash } from '../evidence/service.js';
 import { frozenSkills } from '../skills/service.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
-import { frozenConnectorGrants } from '../connectors/framework/service.js';
+import { type ConnectorService, frozenConnectorGrants } from '../connectors/framework/service.js';
 import type { SummaryService } from '../bots/summary.js';
 import type { DeliverableService } from './deliverables.js';
 import type { ProposalService } from './proposals.js';
@@ -192,6 +192,8 @@ function digestItem(item: DigestItem): DigestItem {
 }
 
 export class TaskService {
+  private connectorService?: ConnectorService;
+  setConnectorService(service: ConnectorService) { this.connectorService = service; }
   private pageService?: PageService;
   setPageService(pages: PageService): void { this.pageService = pages; }
   private summaryService?: SummaryService;
@@ -505,7 +507,7 @@ export class TaskService {
         librarySnapshot,
         capabilities,
         ...(connectorGrants.length ? { connectorGrants } : {}),
-        ...(appSource ? { appSource } : {}),
+        ...(appSource ? { appSource, appSourceReceipt: this.connectorService?.sourceReceipt(botId, appSource) } : {}),
         routineContext,
         delegationContext,
         origin,
@@ -618,6 +620,7 @@ export class TaskService {
       if (bot.status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
       // One admission survives lost responses, repeated connection callbacks and host restarts.
       if (source.simulationRetryTaskId) return this.get(source.simulationRetryTaskId);
+      if (source.appSource) frozenConnectorGrants(this.store, source.botId, source.appSource);
       const taskId = randomUUID();
       const now = new Date().toISOString();
       const task: TaskRecord = {
@@ -630,7 +633,7 @@ export class TaskService {
         librarySnapshot: structuredClone(source.librarySnapshot ?? []),
         capabilities: structuredClone(source.capabilities ?? { web: false }),
         connectorGrants: structuredClone(source.connectorGrants ?? []),
-        ...(source.appSource ? { appSource: { ...source.appSource } } : {}),
+        ...(source.appSource ? { appSource: { ...source.appSource }, appSourceReceipt: source.appSourceReceipt } : {}),
         skillSnapshot: structuredClone(source.skillSnapshot ?? []),
         memoryContext: structuredClone(source.memoryContext ?? []),
         ...(source.pageReference ? { pageReference: this.reusePageReference(source.pageReference) } : {}),

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { RESOURCE_INPUT_CHARACTERS, type ConnectorResource, type ConnectorResourcePage } from '../../src/connectors/framework/contract';
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
-import { MAX_GRANTED_RESOURCES } from '../../src/contracts/app-source';
+import { distinctTitles, MAX_GRANTED_RESOURCES } from '../../src/contracts/app-source';
 import { api } from './api';
 import { grantTitle, sendOnly } from './connector-catalog';
 import { Icon } from './icons';
@@ -30,7 +30,9 @@ export function pickerRows(
     return true;
   });
   const extra = granted.filter(id => !listed.has(id)).map(id => ({ id, name: grantTitle(titles, id), private: false, url: '' }));
-  return [...extra, ...unique];
+  const all = [...extra, ...unique];
+  const labels = distinctTitles(all);
+  return all.map(item => ({ ...item, name: labels.get(item.id) ?? item.name }));
 }
 
 export function matchesResource(item: ConnectorResource, search: string): boolean {

@@ -1,4 +1,5 @@
 import { taskSimulation } from '../../src/contracts/page-facts';
+import { sameAppSource } from '../../src/contracts/app-source';
 import { withDigest } from '../../src/contracts/digest';
 import { Fragment, useState } from 'react';
 import {
@@ -284,7 +285,8 @@ type FailedTaskNoticeProps = { task: PresentedTask; supersededBy?: TaskRecord }
 // 重新发送 creates a new chat task with the same text, and a plan's next run repeats its words; once a later one
 // exists the old card stops offering to send it again, so a screen holds one set of recovery buttons.
 function supersededBy(chat: Chat, failed: TaskRecord): TaskRecord | undefined {
-  return chat.tasks.find(t => t.taskId !== failed.taskId && t.prompt === failed.prompt && t.createdAt > failed.createdAt);
+  return chat.tasks.find(t => t.taskId !== failed.taskId && t.prompt === failed.prompt && t.createdAt > failed.createdAt
+    && sameAppSource(t.appSource, failed.appSource) && (!t.appSource || !t.resendOf || t.resendOf === failed.taskId));
 }
 
 // A hand-off's prompt is only its objective; the memo it carried is in the message its assistant was handed (#66),
@@ -530,6 +532,12 @@ function MessageItem(props: ChatMessagesProps & { message: ChatMessage }) {
         {isSimulatedReply && !isSimulatedResent && <span className="message-simulated-badge">模拟回复</span>}
         <time dateTime={message.createdAt}>{messageTime}</time>
       </div>
+      {isUserTask && record.appSource && (
+        <p className="message-app-source">
+          <Icon name="link"/>仅限读取 · <bdi>{record.appSourceReceipt
+            ? `${record.appSourceReceipt.service} · ${record.appSourceReceipt.title}` : record.appSource.resource}</bdi>
+        </p>
+      )}
       {isUserTask && scheduledLabel && (
         <div className="scheduled-chat-context">
           <RoutineExecution task={record} showLabel={false} />

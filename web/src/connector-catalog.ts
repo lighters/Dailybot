@@ -26,9 +26,4 @@ export function appName(entry: ConnectorCatalogEntry): string {
   return entry.name;
 }
 
-export { sendOnly } from '../../src/contracts/app-source';
-
-/** A user-supplied name such as "constructor" must never resolve to an inherited property. */
-export function grantTitle(titles: Readonly<Record<string, string>>, id: string): string {
-  return Object.hasOwn(titles, id) ? titles[id] : id;
-}
+export { grantTitle, sendOnly } from '../../src/contracts/app-source';

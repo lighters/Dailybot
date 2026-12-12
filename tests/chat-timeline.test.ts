@@ -196,6 +196,23 @@ describe('failed task recovery in chat', () => {
 });
 
 describe('failed task after a resend', () => {
+  it('keeps the failed task actionable when a template is used for a different resource or a new account', () => {
+    const prompt = '整理本周工作';
+    const asked = { ...message('a', '2026-10-17T09:00:00+08:00'), taskId: 'failed', content: prompt };
+    const appSource = { connectorId: 'gitee', resource: 'acme/widgets', revision: 1 };
+    const failed = task({ taskId: 'failed', status: 'failed', prompt, appSource, createdAt: '2026-10-17T01:00:00Z' });
+    const later = task({ taskId: 'again', status: 'succeeded', prompt, createdAt: '2026-10-17T01:05:00Z' });
+    for (const source of [undefined, { ...appSource, resource: 'acme/docs' }, { ...appSource, revision: 2 }]) {
+      const html = render([asked], [failed, { ...later, appSource: source }]);
+      expect(html).toContain('编辑后重发');
+      expect(html).not.toContain('已重新发送');
+      expect(html).toContain('acme/widgets');
+      expect(html).toContain('仅限读取');
+    }
+    expect(render([asked], [failed, { ...later, appSource, resendOf: failed.taskId }])).toContain('已重新发送');
+    expect(render([asked], [failed, { ...later, appSource, resendOf: 'unrelated' }])).toContain('编辑后重发');
+  });
+
   it('replaces the resend buttons once the same request was sent again', () => {
     const asked = { ...message('a', '2026-10-17T09:00:00+08:00'), taskId: 'failed', content: '整理会议纪要' };
     const failed = task({ taskId: 'failed', status: 'failed', prompt: '整理会议纪要', createdAt: '2026-10-17T01:00:00Z' });

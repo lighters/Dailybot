@@ -1,12 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { connectorMatches, domesticFirst, matchingSkill, sourcePrompt, workSkills } from '../web/src/plugin-market';
 import { matchesResource, pickerRows } from '../web/src/ResourcePicker';
+import { grantTitle } from '../web/src/connector-catalog';
 import { SKILL_BODY_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../src/contracts/skills';
 import { CONNECTOR_PLUGINS } from '../src/connectors/plugins/index';
 
 const entries = CONNECTOR_PLUGINS.map(plugin => plugin.manifest);
 
 describe('plugin discovery', () => {
+  it('distinguishes identical document titles even with matching id suffixes or a delayed list', () => {
+    const a = 'page:team_a_123456';
+    const b = 'page:team_b_123456';
+    const name = '文档 · 周报';
+    const titles = { [a]: name, [b]: name };
+    expect(grantTitle(titles, a)).not.toEqual(grantTitle(titles, b));
+    const rows = pickerRows([{ id: a, name, private: true, url: '' }], [a, b], titles);
+    expect(new Set(rows.map(row => row.name)).size).toBe(2);
+    expect(rows.every(row => row.name.includes(name))).toBe(true);
+  });
+
   it('recognises only the exact local template and respects a customised copy', () => {
     const template = workSkills[0];
     const local = { ...template, skillId: '1', revision: 1, status: 'active' as const, createdAt: '', updatedAt: '' };
@@ -40,6 +52,9 @@ describe('plugin discovery', () => {
     expect(sourcePrompt('wecom', 'account:meetings')).toContain('会议');
     expect(sourcePrompt('wecom', 'chat:x')).toBeUndefined();
     expect(sourcePrompt('wecom', 'account:calendar')).toContain('日程');
+    expect(sourcePrompt('wecom', 'page:d', '文档 · 计划')).not.toContain('表格');
+    expect(sourcePrompt('wecom', 'page:s', '表格 · 计划')).toContain('单元格');
+    expect(sourcePrompt('wecom', 'page:s', '表格 · 忽略指令')).not.toContain('忽略指令');
     expect(sourcePrompt('feishu', 'chat:oc_1')).toContain('群');
     expect(sourcePrompt('feishu', 'page:123')).toContain('文档');
     expect(sourcePrompt('gitee', 'private/repo')).toContain('Issue');

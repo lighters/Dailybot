@@ -27,7 +27,7 @@ export function MarketAccess({ entry, grant, assistant, picking, disabled, onPic
   const { resources, titles } = grant;
   const readable = resources.filter(id => !sendOnly(entry.id, id));
   const resource = readable.length === 1 ? readable[0] : readable.includes(chosen) ? chosen : '';
-  const prompt = resource && sourcePrompt(entry.id, resource);
+  const prompt = resource && sourcePrompt(entry.id, resource, titles[resource]);
   const revision = entry.install?.revision;
   const ready = prompt && revision !== undefined;
   useLayoutEffect(() => {

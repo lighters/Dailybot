@@ -1,5 +1,5 @@
 import type { ConnectorCatalogEntry } from '../../src/connectors/framework/service';
-import { sendOnly } from '../../src/contracts/app-source';
+import { sendOnly, wecomPageKind } from '../../src/contracts/app-source';
 import type { Skill } from '../../src/contracts/skills';
 import type { IconName } from './icons';
 import type { SkillDraft } from './skill-import';
@@ -66,7 +66,7 @@ export function domesticFirst<T extends { id: string }>(entries: readonly T[]): 
 }
 
 /** Draft text never embeds provider-controlled names, links or private IDs. The host binds the selected resource. */
-export function sourcePrompt(id: string, resource: string): string | undefined {
+export function sourcePrompt(id: string, resource: string, title?: string): string | undefined {
   if (sendOnly(id, resource)) return undefined;
   const cite = '请标明来源和时间。没有依据的地方标为待核。';
   if (id === 'gitee' || id === 'github') {
@@ -87,7 +87,10 @@ export function sourcePrompt(id: string, resource: string): string | undefined {
   if (id === 'wecom-dayuan' || (id === 'feishu' && resource.startsWith('chat:'))) {
     return '请归纳这个群近 24 小时的决定、待办和分歧，保留负责人及截止日期。' + cite;
   }
-  return '请从所选文档或表格提取关键事实、结论和待办，区分已确认信息与推测。' + cite;
+  const kind = wecomPageKind(id, resource, title);
+  if (kind === 'sheet') return '请概括所选表格的关键数据，指出异常值和待跟进项，标注工作表及单元格范围。' + cite;
+  const material = kind === 'doc' || id === 'feishu' ? '文档' : '文档或表格';
+  return `请从所选${material}提取关键事实、结论和待办，区分已确认信息与推测。` + cite;
 }
 
 export type WorkSkill = SkillDraft & { icon: IconName; prompt: string; keywords: string };

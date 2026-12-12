@@ -1,3 +1,15 @@
+.message-app-source {
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  gap:5px;
+  margin:0 0 5px;
+  color:var(--muted);
+  font-size:var(--font-footnote);
+  white-space:nowrap;
+}
+.message-app-source > svg { width:15px; height:15px; flex:none; }
+.message-app-source > bdi { min-width:0; overflow-wrap:anywhere; white-space:normal; text-align:right; }
 .app-source-chip {
   display:flex;
   align-items:center;
