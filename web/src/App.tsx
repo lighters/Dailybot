@@ -104,13 +104,15 @@ const COMPOSER_MAX_HEIGHT = 120;
 /** Matches the CSS breakpoint where the details panel becomes an overlay. */
 const MOBILE_MAX_WIDTH = 800;
 const DOWNLOAD_URL_LIFETIME_MS = 60_000;
+// Leave room for the rest of the URL and request headers, including a paired device's cookie.
+const STEP_QUERY_LIMIT = 7000;
 /** A group is selected in the rail like an assistant, under this prefix (the messages table keys it the same way). */
 const GROUP_PREFIX = 'group:';
 const groupIdOf = (selected: string) => selected.startsWith(GROUP_PREFIX) ? selected.slice(GROUP_PREFIX.length) : undefined;
 
 const NOT_IN_CHAT = '在聊天里没有找到这条回复，它可能已经撤回。';
 const OLDER_THAN_CHAT = `这条回复早于聊天能显示的最近 ${CHAT_PAGE_MAX} 条消息。成果可以在“成果”的预览与版本里看全文。`;
-const CONTEXT_READ_FAILED = '资料刷新失败，当前列表可能未更新。请切换助手后重新读取。';
+const CONTEXT_READ_FAILED = '资料刷新失败，当前列表可能未更新。稍后会自动重试。';
 const RESULTS_CONNECTION_FAILED = '连接不到 Dailybot，请确认它在这台电脑上运行后刷新成果。';
 
 type ResultsRead = {
@@ -133,6 +135,7 @@ function resultConditionKey(query: string, filters: ResultFilters): string {
 
 type QuoteDraft = ChatMessage & { digestItemIndex?: number };
 type ChatRead = { sequence: number; botId: string; limit: number };
+type StepRead = { taskId: string; active: boolean };
 type OpenTargetRef = {
   botId: string;
   visit: number;
@@ -433,6 +436,7 @@ export function App() {
   const contextVisit = useRef({ sequence: 0, active: false });
   const contextAsked = useRef(0);
   const contextSettled = useRef(0);
+  const retryContext = useRef(false);
   function currentContextVisit(id: string, visit: number) {
     return contextVisit.current.active && contextVisit.current.sequence === visit && selectedRef.current === id;
   }
@@ -440,6 +444,7 @@ export function App() {
     contextSettled.current = ++contextAsked.current;
   }
   function leaveContextVisit() {
+    retryContext.current = false;
     contextVisit.current.active = false;
     contextVisit.current.sequence += 1;
     invalidateContextReads();
@@ -512,7 +517,7 @@ export function App() {
   const [error, setError] = useState('');
   const [taskSteps, setTaskSteps] = useState<Record<string, TaskStep[]>>({});
   const [deltas, setDeltas] = useState<Record<string, string>>({});
-  const loadedStepsRef = useRef<Set<string>>(new Set());
+  const stepReads = useRef(new Map<string, StepRead>());
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const messageRequest = useRef({ fingerprint: '', id: newRequestId() });
   const messagesBox = useRef<HTMLDivElement>(null);
@@ -544,13 +549,18 @@ export function App() {
   const [groupTick, setGroupTick] = useState(0);
   const [groupRuns, setGroupRuns] = useState<TaskRecord[]>([]);
 
-  const loadTaskSteps = useCallback(async (taskId: string) => {
-    try {
-      const res = await api<{ steps: TaskStep[] }>(`/api/tasks/${taskId}/steps`);
-      setTaskSteps(prev => ({ ...prev, [taskId]: res.steps }));
-    } catch {
-      // Ignore step loading errors
+  const loadTaskSteps = useCallback(async (botId: string, batch: StepRead[], query: string) => {
+    const result = await api<{ steps: TaskStep[] }>(`/api/bots/${botId}/steps?${query}`).catch(() => undefined);
+    const received = new Map<string, TaskStep[]>();
+    for (const read of batch) {
+      // A new step or a new visit invalidates only its own pending read. Never cache an error or an unfinished run.
+      if (stepReads.current.get(read.taskId) !== read) continue;
+      if (!result || read.active) stepReads.current.delete(read.taskId);
+      if (result) received.set(read.taskId, []);
     }
+    if (!result || !received.size) return;
+    for (const step of result.steps) received.get(step.taskId)?.push(step);
+    setTaskSteps(previous => ({ ...previous, ...Object.fromEntries(received) }));
   }, []);
   const loadBotContext = useCallback(async (id: string) => {
     const visit = contextVisit.current.sequence;
@@ -565,6 +575,7 @@ export function App() {
       if (!currentContextVisit(id, visit) || request <= contextSettled.current) return;
       const deliverables = Object.fromEntries((details.deliverables ?? []).map(d => [d.taskId, d]));
       contextSettled.current = request;
+      retryContext.current = false;
       setLibrary(details.library);
       setAttachments(pending.attachments);
       setBotDeliverables(deliverables);
@@ -575,9 +586,25 @@ export function App() {
       if (!currentContextVisit(id, visit) || request < contextSettled.current) return;
       contextSettled.current = request;
       setContextLoading(false);
+      retryContext.current = true;
       setError(CONTEXT_READ_FAILED);
     }
   }, []);
+  // A sidebar refresh may win the first race while the model status is still loading.
+  function showLists(next: BotList, groups: GroupListing[], pending: PendingItem[], goals: Goal[]) {
+    setBots(next.bots);
+    setActivity(next.activity ?? {});
+    setUnseen(next.unseen ?? {});
+    setGroups(groups);
+    setPending(pending);
+    setGoals(goals);
+    const id = selectedRef.current;
+    const groupId = groupIdOf(id);
+    if (groupId && groups.some(item => item.group.groupId === groupId)) return;
+    if (next.bots.some(bot => bot.botId === id)) return;
+    const fallback = next.bots.find(bot => bot.isMain)?.botId ?? next.bots[0]?.botId;
+    if (fallback) switchBot(fallback);
+  }
   const refreshActivity = useCallback(async () => {
     const request = ++globalAsked.current;
     try {
@@ -586,12 +613,7 @@ export function App() {
         api<{ goals: Goal[] }>('/api/goals'),
       ]);
       if (!acceptGlobalRead(request)) return;
-      setBots(next.bots);
-      setActivity(next.activity ?? {});
-      setUnseen(next.unseen ?? {});
-      setGroups(listed.groups);
-      setPending(waiting.items);
-      setGoals(kept.goals);
+      showLists(next, listed.groups, waiting.items, kept.goals);
     } catch (e) {
       if (!currentGlobalRead(request)) return;
       globalSettled.current = request;
@@ -615,22 +637,11 @@ export function App() {
         api<{ items: PendingItem[] }>('/api/pending'),
         api<{ goals: Goal[] }>('/api/goals'),
       ]);
+      // Sidebar reads have no model status. Only an invalidation or a fresher status can supersede this one.
+      if (request > globalStaleBefore.current) acceptModelStatus(status, statusRequest);
       if (acceptGlobalRead(request)) {
-        setBots(next.bots);
-        setActivity(next.activity ?? {});
-        setUnseen(next.unseen ?? {});
-        setGroups(listed.groups);
-        setPending(waiting.items);
-        setGoals(kept.goals);
-        acceptModelStatus(status, statusRequest);
+        showLists(next, listed.groups, waiting.items, kept.goals);
         setError(previous => isConnectionError(previous) ? '' : previous);
-        const id = selectedRef.current;
-        const groupId = groupIdOf(id);
-        const groupExists = groupId && listed.groups.some(item => item.group.groupId === groupId);
-        if (!groupExists && !next.bots.some(bot => bot.botId === id)) {
-          const fallback = next.bots.find(bot => bot.isMain)?.botId ?? next.bots[0]?.botId;
-          if (fallback) switchBot(fallback);
-        }
       }
     } catch (e) {
       if (currentGlobalRead(request)) {
@@ -650,7 +661,7 @@ export function App() {
     if (initial && !localStorage.getItem('dailybot.navigation')) return;
     const read = beginChatRead(id);
     try {
-      if (withContext) void loadBotContext(id);
+      if (withContext || (retryContext.current && contextAsked.current === contextSettled.current)) void loadBotContext(id);
       const value = await api<Chat>(chatPath(id));
       if (!acceptChatRead(read)) return;
       const navigation = localStorage.getItem('dailybot.navigation');
@@ -684,7 +695,7 @@ export function App() {
     const resetTimer = (connected: boolean) => {
       if (timer) window.clearInterval(timer);
       const intervalMs = connected ? 30000 : 800;
-      // While the event stream is connected, context changes arrive as events; the safety poll re-reads only the chat.
+      // With a live stream, only a failed context read needs another attempt on the safety poll.
       timer = window.setInterval(() => {
         if (!document.hidden) void refresh(!connected);
       }, intervalMs);
@@ -702,15 +713,6 @@ export function App() {
       return refresh(withContext);
     });
     const reloadActivity = coalesced(() => refreshActivity());
-    const stepLoaders = new Map<string, () => void>();
-    const reloadSteps = (taskId: string) => {
-      let load = stepLoaders.get(taskId);
-      if (!load) {
-        load = coalesced(() => loadTaskSteps(taskId));
-        stepLoaders.set(taskId, load);
-      }
-      load();
-    };
     const unsubscribe = subscribeProductEvents({
       onDelta(delta) {
         if (!active) return;
@@ -722,7 +724,7 @@ export function App() {
         let shouldRefreshActivity = false;
         for (const e of events) {
           if (e.taskId && (e.type === 'step.updated' || e.type === 'task.updated')) {
-            reloadSteps(e.taskId);
+            stepReads.current.delete(e.taskId);
           }
           if (e.type === 'message.recalled' && typeof e.data.messageId === 'string') dropQuoteOf(e.data.messageId);
           const settled = e.type === 'task.updated' && ['succeeded', 'failed', 'cancelled'].includes(String(e.data?.status));
@@ -767,6 +769,8 @@ export function App() {
       },
       onReset() {
         if (!active) return;
+        stepReads.current.clear();
+        setTaskSteps({});
         setDeltas({});
         void refresh();
       },
@@ -782,17 +786,31 @@ export function App() {
       if (timer) window.clearInterval(timer);
       unsubscribe();
     };
-  }, [loadTaskSteps, refresh, refreshActivity]);
+  }, [refresh, refreshActivity]);
 
   useEffect(() => {
-    if (!chat?.tasks) return;
-    for (const t of chat.tasks.slice(-10)) {
-      if (!loadedStepsRef.current.has(t.taskId) || ['queued', 'running'].includes(t.status)) {
-        loadedStepsRef.current.add(t.taskId);
-        void loadTaskSteps(t.taskId);
+    if (!chat || chat.bot.botId !== selected) return;
+    // Only replies on this page and active runs show timelines. Loading them never delays rendering the messages.
+    const replies = new Set(chat.messages.filter(message => message.role === 'assistant').map(message => message.taskId));
+    let batch: StepRead[] = [];
+    let query = '';
+    for (const { taskId, status } of chat.tasks) {
+      const active = status === 'queued' || status === 'running';
+      if (!active && !replies.has(taskId)) continue;
+      if (stepReads.current.get(taskId)?.active === active) continue;
+      const parameter = `taskId=${encodeURIComponent(taskId)}`;
+      if (batch.length === CHAT_PAGE || query.length + parameter.length + 1 > STEP_QUERY_LIMIT) {
+        void loadTaskSteps(selected, batch, query);
+        query = '';
+        batch = [];
       }
+      const read = { taskId, active };
+      stepReads.current.set(taskId, read);
+      batch.push(read);
+      query += (query ? '&' : '') + parameter;
     }
-  }, [chat?.tasks, loadTaskSteps]);
+    if (batch.length) void loadTaskSteps(selected, batch, query);
+  }, [chat, selected, loadTaskSteps]);
   useEffect(() => {
     leaveContextVisit();
     contextVisit.current.active = true;
@@ -811,6 +829,8 @@ export function App() {
     ));
     openingChat.current = true;
     setChat(undefined);
+    stepReads.current.clear();
+    setTaskSteps({});
     pageRevisionTurn.current = undefined;
     admittedPageTask.current = undefined;
     activePageRef.current = undefined;

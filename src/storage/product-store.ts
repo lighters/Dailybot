@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import type { BotActivity, ChatMessage, LiveOutcome, TaskRecord } from '../contracts/domain.js';
 import { AppError } from '../contracts/domain.js';
 import { deliverableId } from '../contracts/deliverable.js';
-import type { ProductEvent, ProductEventType } from '../contracts/events.js';
+import type { ProductEvent, ProductEventType, TaskStep } from '../contracts/events.js';
 import { QUESTION_KIND } from '../contracts/questions.js';
 import { GROUP_KIND, GROUP_REVISION_KIND, type GroupChat, type GroupChatRevision } from '../contracts/group-chat.js';
 import { migrateProductStore, type MigrationStep } from './migrations.js';
@@ -520,6 +520,18 @@ export class ProductStore {
       .prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq DESC LIMIT ?')
       .all(botId, limit) as MessageRow[];
     return rows.reverse().map(chatMessage);
+  }
+
+  /** Read one chat's requested timelines in visit order. Seek each task and its steps by the (kind, id) primary key. */
+  chatSteps(botId: string, taskIds: readonly string[]): TaskStep[] {
+    const rows = this.db.prepare(`SELECT step.data FROM json_each(?) requested
+      CROSS JOIN records task CROSS JOIN records step
+      WHERE task.kind='task' AND task.id=requested.value AND task.bot_id=? AND task.group_id IS NULL
+        AND step.kind='task-step' AND step.id >= task.id || ':' AND step.id < task.id || ':\uffff'
+        AND json_extract(step.data, '$.taskId')=task.id
+      ORDER BY requested.key, json_extract(step.data, '$.startedAt'), step.id`)
+      .all(JSON.stringify([...new Set(taskIds)]), botId) as { data: string }[];
+    return rows.map(row => JSON.parse(row.data) as TaskStep);
   }
 
   /** The addresses (asked and landed on) of the pages this task read with web_fetch; only a successful read is recorded. */

@@ -97,6 +97,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-global-status.mjs': { outOnly: true, noSeed: true, host: 'connect-model-host.mts' },
   'e2e-botdetails-read.mjs': { noSeed: true, seeds: ['seed-botdetails-read.mts'] },
   'e2e-botdetails-read-ui.mjs': { noSeed: true, seeds: ['seed-botdetails-read.mts'] },
+  'e2e-chat-steps.mjs': { outOnly: true, noSeed: true, selfHosted: true },
   'e2e-bot-context.mjs': { outOnly: true, noSeed: true },
   'e2e-bot-context-strict.mjs': { outOnly: true, noSeed: true, selfHosted: true },
   'e2e-bot-context-lookup-404.mjs': { outOnly: true, noSeed: true },

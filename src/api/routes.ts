@@ -481,6 +481,16 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       templateId: { type: 'string' },
     },
   } } }, async (request, reply) => reply.code(201).send(app.bots.create(request.body, request.body.requestId)));
+  server.get<{ Params: { id: string }; Querystring: { taskId: string | string[] } }>('/api/bots/:id/steps', {
+    schema: { querystring: {
+      type: 'object', required: ['taskId'], additionalProperties: false,
+      properties: { taskId: { anyOf: [requestId, { type: 'array', minItems: 1, maxItems: CHAT_PAGE, items: requestId }] } },
+    } },
+  }, async request => {
+    const { taskId } = request.query;
+    app.bots.get(request.params.id);
+    return { steps: app.store.chatSteps(request.params.id, Array.isArray(taskId) ? taskId : [taskId]) };
+  });
   server.get<{
     Params: { id: string };
     Querystring: { limit?: string };
@@ -1230,9 +1240,10 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     }
 
     const minSeq = app.store.minEventSeq();
-    if (minSeq > 0 && cursor < minSeq - 1) {
-      const latest = app.store.latestEventSeq();
-      reply.raw.write(`event: reset\ndata: ${JSON.stringify({ latest })}\n\n`);
+    // A restored backup can also move the stream behind the browser. Persist the reset id across native reconnects.
+    const latest = app.store.latestEventSeq();
+    if (cursor > latest || cursor < minSeq - 1) {
+      reply.raw.write(`id: ${latest}\nevent: reset\ndata: ${JSON.stringify({ latest })}\n\n`);
       cursor = latest;
     }
 

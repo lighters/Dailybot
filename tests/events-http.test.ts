@@ -157,6 +157,21 @@ test('stale cursor receives reset', async () => {
 
   const data = JSON.parse(frames[0].data!) as { latest: number };
   expect(data.latest).toBe(app.store.latestEventSeq());
+  expect(frames[0].id).toBe(String(data.latest));
+});
+
+test('after restoring an older workspace, a future Last-Event-ID resets and subsequent writes are delivered', async () => {
+  await server.listen({ host: '127.0.0.1', port: 0 });
+  const port = (server.server.address() as AddressInfo).port;
+  const latest = app.store.latestEventSeq();
+  const res = await fetch(`http://127.0.0.1:${port}/api/events?after=${latest}`, {
+    headers: { 'Last-Event-ID': String(latest + 99) },
+  });
+  const seq = app.store.appendEvent({ type: 'settings.updated', data: {} });
+  const [reset, next] = await readSseFrames(res, 2);
+  expect(reset).toMatchObject({ event: 'reset', id: String(latest), data: JSON.stringify({ latest }) });
+  expect(next).toMatchObject({ event: 'events', id: String(seq) });
+  expect(JSON.parse(next.data!).map((event: ProductEvent) => event.seq)).toEqual([seq]);
 });
 
 test('unpaired LAN request is rejected', async () => {
