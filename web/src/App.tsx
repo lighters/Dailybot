@@ -90,10 +90,11 @@ import {
   type PendingConnectReturn,
 } from './onboarding';
 import type { Goal, GoalProgress } from '../../src/contracts/goals';
-import { GoalsPanel, type GoalPlan } from './GoalsPanel';
+import type { GoalPlan } from './GoalsPanel';
 import type { GoalBookmark } from './GoalDeliveryLinks';
 
 const { Panel: BotDetails } = panelEntry(() => import('./BotDetails').then(module => module.BotDetails));
+const { Panel: GoalsPanel, preload: prepareGoals } = panelEntry(() => import('./GoalsPanel').then(module => module.GoalsPanel));
 const { Panel: ResultHistory, preload: prepareHistory } = panelEntry(() => import('./ResultHistory').then(module => module.ResultHistory));
 
 // A failed request leaves the results unread, which is what the sidebar keeps showing; the next look retries.
@@ -2190,6 +2191,7 @@ export function App() {
       pendingItems={pending}
       onOpenPending={() => { setMobileNav(false); togglePanel('pending'); }}
       goalsOpen={panel === 'goals'}
+      onPrepareGoals={prepareGoals}
       onOpenGoals={() => { setMobileNav(false); togglePanel('goals'); void refreshActivity(); }}
       onBotAction={botAction}
       expanded={railExpanded}

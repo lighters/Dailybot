@@ -49,6 +49,7 @@ type SidebarProps = {
   pendingItems?: readonly { botId: string; groupId?: string }[];
   onOpenPending: () => void;
   goalsOpen: boolean;
+  onPrepareGoals?: () => void;
   onOpenGoals: () => void;
   /** Pin, hide, archive (asked first) or restore; shared with 编辑助手, which reports its own failure. */
   onBotAction: (bot: BotDefinition, action: Exclude<RailAction, 'copy-link'>) => void;
@@ -414,6 +415,8 @@ export function Sidebar(props: SidebarProps) {
         title="你交代要持续推进的事"
         aria-label="目标"
         aria-pressed={props.goalsOpen}
+        onPointerEnter={props.onPrepareGoals}
+        onFocus={props.onPrepareGoals}
         onClick={props.onOpenGoals}
       >
         <Icon name="target"/>{labelled && <span className="rail-label">目标</span>}

@@ -16,13 +16,29 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
   const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  const moduleURL = /\/assets\/GoalsPanel-[^/]+\.js$/u;
+  const chunks = [];
+  page.on('request', request => {
+    if (moduleURL.test(request.url())) chunks.push(request.url());
+  });
   await page.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
   await page.goto(base);
   await page.waitForSelector('#chat-composer');
   if (await page.locator('.mobile-menu').isVisible()) await page.click('.mobile-menu');
-  await page.locator('.rail-goals').click();
+  if (chunks.length) failures.push(`${name}-eager-goals`);
+  const opener = page.locator('.rail-goals');
+  if (width === 375) await opener.click();
+  else {
+    const warm = page.waitForResponse(moduleURL, { timeout: 5000 }).catch(() => undefined);
+    if (width === 1280) await opener.hover();
+    else await opener.focus();
+    if (!(await warm)?.ok() || await page.locator('.side-panel').count()) failures.push(`${name}-prepare`);
+    if (width === 1280) await opener.click();
+    else await page.keyboard.press('Enter');
+  }
   await page.locator('.side-panel .panel-title:has-text("目标")').waitFor();
-  await page.waitForTimeout(300);
+  await page.locator('.side-panel .pending-group h3').nth(2).waitFor();
+  if (chunks.length !== 1) failures.push(`${name}-goal-chunk`);
   const groups = await page.locator('.side-panel .pending-group h3').allInnerTexts();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   await page.screenshot({ path: `${out}/goals-panel-${name}.png` });
@@ -33,7 +49,7 @@ for (const [name, width, height] of [['1280', 1280, 720], ['1920', 1920, 1080], 
   // The step on the card is the first one; it is never shown as the current 下一步.
   const labels = await page.locator('.side-panel .goal-page > .panel-card > .panel-row:not(.goal-plan) small').allInnerTexts();
   await page.screenshot({ path: `${out}/goals-page-${name}.png` });
-  results[name] = { groups, overflow, actions, labels, errors };
+  results[name] = { groups, overflow, actions, labels, errors, chunks: chunks.length };
   if (labels.join('|') !== '状态|完成条件|每次交付|第一步|负责') failures.push(`${name}-labels`);
   // Grouped only by state (Owner 2026-10-27): no 等你决定 group, those cards are in 待处理.
   if (groups.join('|') !== '进行中|已暂停|已完成或结束' || overflow > 0 || actions.join('|') !== '暂停|标为完成|结束目标' || errors.length) {
