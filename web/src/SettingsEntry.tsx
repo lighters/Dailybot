@@ -1,33 +1,16 @@
-import { useEffect, useState, type ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { modalOpener, useModal } from './modal';
+import { createEntry } from './panel-entry';
 import { SettingsButton } from './SettingsButton';
 import { SettingsNotice } from './SettingsGroup';
 
 type Dialog = typeof import('./SettingsDialog').SettingsDialog;
-let ready: Dialog | undefined;
-const SLOW_LOAD_MS = 120;
+const { useEntry: useSettings } = createEntry(() => import('./SettingsDialog').then(module => module.SettingsDialog));
 
 /** Keep settings out of the chat bundle and show them as soon as the module resolves, independent of chat updates. */
 export function SettingsEntry(props: ComponentProps<Dialog>) {
   const [opener] = useState(modalOpener);
-  const [Component, setComponent] = useState(() => ready);
-  const [slow, setSlow] = useState(false);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (Component) return;
-    let active = true;
-    const timer = setTimeout(() => setSlow(true), SLOW_LOAD_MS);
-    void import('./SettingsDialog').then(module => {
-      ready = module.SettingsDialog;
-      if (active) setComponent(() => module.SettingsDialog);
-    }, () => {
-      if (active) setFailed(true);
-    });
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [Component]);
+  const { Component, slow, failed } = useSettings();
   if (Component) return <Component {...props} returnTo={opener}/>;
   return slow || failed ? <LoadingSettings onClose={props.onClose} failed={failed} returnTo={opener}/> : null;
 }

@@ -1,6 +1,6 @@
 import { digestMarkdown } from '../../src/contracts/digest';
 import { newRequestId } from './request-id';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CHAT_PAGE, CHAT_PAGE_MAX, MESSAGE_MAX, PLAN_NAME_MAX, PLAN_PROMPT_MAX,
   type BotActivity, type BotAttachment, type BotCapabilities, type BotDefinition, type ChatMessage, type LiveOutcome,
@@ -37,9 +37,10 @@ import type { RoutineDraft } from './BotDetails';
 import { Header } from './Header';
 import { SidePanel } from './SidePanel';
 import type { PanelSection } from './panel';
+import { panelEntry } from './panel-entry';
 import type { Deliverable, DeliverableListing } from '../../src/contracts/deliverable';
 import { ResultsPanel, type ResultFilters } from './ResultsPanel';
-import { ResultHistory, type HistoryBookmark } from './ResultHistory';
+import type { HistoryBookmark } from './ResultHistory';
 import { PageStage } from './PageStage';
 import { rememberPageRevision, selectPageRevision, type PageRevisionTurn } from './page-live-version';
 import { pageIntent, type PageDetail } from '../../src/contracts/pages';
@@ -91,8 +92,8 @@ import type { Goal, GoalProgress } from '../../src/contracts/goals';
 import { GoalsPanel, type GoalPlan } from './GoalsPanel';
 import type { GoalBookmark } from './GoalDeliveryLinks';
 
-// Opened on demand, so they and the sections and panels they bring are not in the first download.
-const BotDetails = lazy(() => import('./BotDetails').then(module => ({ default: module.BotDetails })));
+const { Panel: BotDetails } = panelEntry(() => import('./BotDetails').then(module => module.BotDetails));
+const { Panel: ResultHistory, preload: prepareHistory } = panelEntry(() => import('./ResultHistory').then(module => module.ResultHistory));
 
 // A failed request leaves the results unread, which is what the sidebar keeps showing; the next look retries.
 function markBotSeen(botId: string) {
@@ -1340,7 +1341,9 @@ export function App() {
         return api<{ deliverables: DeliverableListing[] }>(`/api/deliverables?${selected}`);
       }));
       if (request === resultsRequest.current) {
-        setResults({ key, status: 'ready', deliverables: pages.flatMap(page => page.deliverables) });
+        const deliverables = pages.flatMap(page => page.deliverables);
+        setResults({ key, status: 'ready', deliverables });
+        if (deliverables.length && resultControls.current.panel === 'results') prepareHistory();
       }
     } catch (e) {
       if (request !== resultsRequest.current) return;
@@ -2589,25 +2592,23 @@ export function App() {
             }}
           />
           </>) : detailsBot ? (
-          <Suspense fallback={null}>
-            <BotDetails
-              key={`${detailsBot.botId}:${routineDraft?.fromComposer ? 'app-draft' :
-                routineDraft?.source?.taskId ?? routineDraft?.goal?.goalId ?? ''}`}
-              bot={detailsBot}
-              goals={goals}
-              onRefreshGoals={() => void refreshActivity()}
-              tasks={chat?.bot.botId === detailsBot.botId ? chat.tasks : []}
-              routineDraft={routineDraft}
-              draftNavigation={separateDraft ? {
-                back: returnFromPlan,
-                showPlans: () => { switchBot(detailsBot.botId); openPanel('assistant'); },
-              } : undefined}
-              onOpenTask={openTask}
-              onCancelTask={id => void cancelTask(id)}
-              onRetryTask={id => void retryReply(id)}
-              retryingTaskId={retryingTaskId}
-            />
-          </Suspense>
+          <BotDetails
+            key={`${detailsBot.botId}:${routineDraft?.fromComposer ? 'app-draft' :
+              routineDraft?.source?.taskId ?? routineDraft?.goal?.goalId ?? ''}`}
+            bot={detailsBot}
+            goals={goals}
+            onRefreshGoals={() => void refreshActivity()}
+            tasks={chat?.bot.botId === detailsBot.botId ? chat.tasks : []}
+            routineDraft={routineDraft}
+            draftNavigation={separateDraft ? {
+              back: returnFromPlan,
+              showPlans: () => { switchBot(detailsBot.botId); openPanel('assistant'); },
+            } : undefined}
+            onOpenTask={openTask}
+            onCancelTask={id => void cancelTask(id)}
+            onRetryTask={id => void retryReply(id)}
+            retryingTaskId={retryingTaskId}
+          />
         ) : routineDraft ? <p role="alert">负责助手已不可用，请先恢复助手。</p> : null}
       </SidePanel>
     )}

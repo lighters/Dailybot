@@ -1,4 +1,14 @@
-import { LIBRARY_DOCUMENT_BYTES } from '../../src/contracts/library-context';
+import { LIBRARY_DOCUMENT_BYTES, LIBRARY_DOCUMENT_CHARACTERS } from '../../src/contracts/library-context';
+import type { LibraryDocument } from '../../src/contracts/domain';
+
+export const DOCUMENT_KINDS: Record<LibraryDocument['kind'], string> = { pdf: 'PDF', docx: 'Word' };
+export function documentSummary(document: LibraryDocument): string {
+  const parts = [DOCUMENT_KINDS[document.kind]];
+  if (document.pages !== undefined) parts.push(`${document.pages} 页`);
+  parts.push(`${document.characters.toLocaleString('en-US')} 字`);
+  if (document.truncated) parts.push(`只保留前 ${LIBRARY_DOCUMENT_CHARACTERS.toLocaleString('en-US')} 字`);
+  return parts.join(' · ');
+}
 
 const LIBRARY_FILE_BYTES = 64 * 1024;
 const LIBRARY_FILE_CHARACTERS = 12000;

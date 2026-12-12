@@ -1,5 +1,5 @@
 import type { BotAttachment } from '../../src/contracts/domain';
-import { documentSummary } from './LibraryPanel';
+import { documentSummary } from './library-import';
 
 type AttachmentChipsProps = {
   attachments: BotAttachment[];

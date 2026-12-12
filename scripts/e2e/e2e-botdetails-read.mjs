@@ -28,6 +28,42 @@ async function api(path, body, method = 'GET') {
   assert(response.ok, `${path}: HTTP${response.status}`);
   return response.json();
 }
+// Hold the code download, separately from the data reads below. A late arrival must not reopen a panel.
+async function checkPanelEntry(page, fail) {
+  const bundle = /\/assets\/BotDetails-[^/]+\.js$/u;
+  const release = Promise.withResolvers();
+  await page.route(bundle, async route => {
+    if (fail) return route.abort();
+    await release.promise;
+    await route.continue();
+  }, { times: 1 });
+  const opener = page.locator('.bot-heading');
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  try {
+    const panel = page.locator('.side-panel');
+    if (fail) await panel.getByRole('alert').filter({ hasText: '无法载入面板' }).waitFor();
+    else await panel.getByRole('status').filter({ hasText: '正在载入面板' }).waitFor();
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'detached' });
+    assert(await opener.evaluate(node => node === document.activeElement), 'Closing a pending panel restores focus');
+    if (fail) {
+      await page.reload();
+      return;
+    }
+    await page.locator('.rail-goals').click();
+    const goals = panel.locator('[aria-label="目标列表"]');
+    await goals.waitFor();
+    const download = page.waitForResponse(bundle);
+    release.resolve();
+    await (await download).finished();
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert(await goals.isVisible(), 'Late assistant details must not replace goals');
+  } finally {
+    release.resolve();
+  }
+}
+
 const cases = [1280, 1920, 375].flatMap(width =>
   ['first-pending', 'first-failure', 'stale'].map(mode => ({ width, mode })));
 cases.push(...[
@@ -112,6 +148,7 @@ try {
     if (mode === 'first-pending') faults.mode = 'hold';
     if (['first-failure', 'library-first-failure', 'adjacent-unknown'].includes(mode)) faults.mode = 'fail';
     await page.goto(base);
+    if (width === 1280 && mode.startsWith('first-')) await checkPanelEntry(page, mode === 'first-failure');
     await openDetails();
     const evidence = { ...item, stages: [] };
     if (mode === 'first-pending') {
