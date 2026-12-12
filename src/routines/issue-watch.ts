@@ -50,17 +50,21 @@ export function recordIssueCheck(store: ProductStore, id: string, check: IssueCh
   store.put(CHECK, id, taskId ? { ...check, pendingTaskId: taskId } : check);
 }
 
+/** An unfinished answer cannot settle the change or serve as the comparison on a retry. */
+export function completeIssueReply(task: TaskRecord): boolean {
+  const response = task.response?.trim();
+  return task.status === 'succeeded' && !!response && response !== NO_CLOSING_MARK && !task.responseTruncated
+    && !task.questionId && !task.proposalIds?.length;
+}
+
 /** Inside the reply transaction. Manual runs never consume a change. A replaced watch drops the old pending id. */
 export function settleIssueCheck(store: ProductStore, task: TaskRecord) {
   const run = task.routineExecution;
   if (!run?.issueChange || run.manual) return;
   const check = store.get<IssueCheck>(CHECK, run.routineId);
   if (check?.pendingTaskId !== task.taskId) return;
-  const response = task.response?.trim();
-  const handled = task.status === 'succeeded' && response && response !== NO_CLOSING_MARK && !task.responseTruncated
-    && !task.questionId && !task.proposalIds?.length;
   recordIssueCheck(store, run.routineId, {
-    ...check, pendingTaskId: undefined, baseline: handled ? run.issueChange.to : check.baseline,
+    ...check, pendingTaskId: undefined, baseline: completeIssueReply(task) ? run.issueChange.to : check.baseline,
   });
 }
 

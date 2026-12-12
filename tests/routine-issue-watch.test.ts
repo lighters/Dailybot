@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createHttpServer } from '../src/api/routes.js';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import type { BotRoutine } from '../src/bots/workspace.js';
+import { NO_CLOSING_MARK } from '../src/contracts/group-chat.js';
 import { buildConversationInstructions, buildModelInput } from '../src/runtime/instructions.js';
 
 const source = { connectorId: 'gitee', resource: 'team/widgets', revision: 1 };
@@ -220,8 +221,9 @@ test('a manual run is independent of the check, and the baseline survives a host
   expect(app.tasks.list()).toHaveLength(2);
 });
 
-test.each(['failed', 'cancelled', 'empty', 'truncated'])('a %s run leaves the change for the next check', async failure => {
-  app.workspace.createRoutine(botId, plan);
+const incompleteRuns = ['failed', 'cancelled', 'empty', 'truncated', 'question', 'proposal', 'no closing'];
+test.each(incompleteRuns)('an incomplete run (%s) leaves the change pending and is never the comparison', async failure => {
+  app.workspace.createRoutine(botId, { ...plan, notifyOnlyOnChange: true });
   await tick();
   respond = () => Response.json({ ...issue, state: 'closed' });
   await tick();
@@ -233,14 +235,42 @@ test.each(['failed', 'cancelled', 'empty', 'truncated'])('a %s run leaves the ch
     app.tasks.finish(id, 'failed', undefined, '模拟失败');
   } else {
     if (failure === 'truncated') app.tasks.patch(id, { responseTruncated: true });
-    app.tasks.finish(id, 'succeeded', failure === 'empty' ? ' ' : '未完成');
+    if (failure === 'question') app.tasks.patch(id, { questionId: 'pending' });
+    if (failure === 'proposal') app.tasks.patch(id, { proposalIds: ['pending'] });
+    app.tasks.finish(id, 'succeeded', failure === 'empty' ? ' ' : failure === 'no closing' ? NO_CLOSING_MARK : '未完成');
   }
   expect(current().issueWatchStatus).toMatchObject({ baseline: 'open', state: 'closed' });
   await tick();
   expect(current().lastTaskId).not.toBe(id);
-  expect(app.tasks.get(current().lastTaskId!).routineExecution?.issueChange?.from).toBe('open');
+  const retry = app.tasks.get(current().lastTaskId!);
+  expect(retry.routineExecution?.issueChange?.from).toBe('open');
+  expect(retry.previousRun).toBeUndefined();
   app.tasks.finish(current().lastTaskId!, 'succeeded', '已完成');
   expect(current().issueWatchStatus?.baseline).toBe('closed');
+});
+
+test('a pending Issue change compares with the last complete result across automatic and manual attempts', async () => {
+  const { id } = app.workspace.createRoutine(botId, { ...plan, notifyOnlyOnChange: true });
+  await tick();
+  const prior = app.workspace.runRoutineNow(botId, id, 'first');
+  app.tasks.finish(prior.taskId, 'succeeded', '仍未关闭');
+  respond = () => Response.json({ ...issue, state: 'closed' });
+  await tick();
+  const first = current().lastTaskId!;
+  app.tasks.patch(first, { responseTruncated: true });
+  app.tasks.finish(first, 'succeeded', '已关闭，下一步…');
+  const manual = app.workspace.runRoutineNow(botId, id, 'manual');
+  expect(manual.previousRun).toEqual({ taskId: prior.taskId, response: '仍未关闭' });
+  app.tasks.patch(manual.taskId, { responseTruncated: true });
+  app.tasks.finish(manual.taskId, 'succeeded', '关闭原因是…');
+  expect(current().issueWatchStatus?.baseline).toBe('open');
+  await tick();
+  const retry = app.tasks.get(current().lastTaskId!);
+  expect(retry.previousRun).toEqual(manual.previousRun);
+  expect(retry.routineExecution?.issueChange).toMatchObject({ from: 'open', to: 'closed' });
+  app.tasks.finish(retry.taskId, 'succeeded', '已关闭，进入验收');
+  expect(current().issueWatchStatus?.baseline).toBe('closed');
+  expect(app.workspace.runRoutineNow(botId, id, 'after').previousRun?.taskId).toBe(retry.taskId);
 });
 
 test('a blocked change waits without re-polling every tick and rechecks when budget is restored', async () => {

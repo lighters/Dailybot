@@ -45,7 +45,7 @@ import { readBudgetSettings } from '../models/budget-settings.js';
 import { describePlan, isShanghaiDay, resolveRoutineSource, type BotRoutine } from '../bots/workspace.js';
 import { untilEnds } from '../routines/schedule.js';
 import { APP_SOURCE_OR_MAIL, inheritAppSource } from '../routines/app-source.js';
-import { settleIssueCheck, watchedIssueNumber } from '../routines/issue-watch.js';
+import { completeIssueReply, settleIssueCheck, watchedIssueNumber } from '../routines/issue-watch.js';
 import { recordRoutineResult } from '../notifications/service.js';
 import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';
@@ -858,8 +858,9 @@ export class TaskService {
       // Older runs may have only the plan's last-task link. A recorded plan id takes precedence over that link.
       const linked = task.routineExecution ? task.routineExecution.routineId === routineId
         : task.taskId === routine.lastTaskId && (!task.origin || task.origin === 'routine');
-      return linked && task.botId === routine.botId && task.status === 'succeeded' && Boolean(task.response)
-        && sameAppSource(task.appSource, appSource) && watchedIssueNumber(task) === routine.issueWatch?.number;
+      return linked && task.botId === routine.botId && sameAppSource(task.appSource, appSource)
+        && watchedIssueNumber(task) === routine.issueWatch?.number
+        && (routine.issueWatch ? completeIssueReply(task) : task.status === 'succeeded' && Boolean(task.response));
     };
     const succeeded = last && eligible(last)
       ? last
