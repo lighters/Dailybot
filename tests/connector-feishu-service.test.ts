@@ -10,6 +10,7 @@ import { asRecord } from '../src/connectors/framework/contract.js';
 import { APP_ID, APP_SECRET, DOC_ID, FakeFeishu } from './fixtures/fake-feishu.js';
 import { ConnectorService } from '../src/connectors/framework/service.js';
 import { feishuPlugin } from '../src/connectors/plugins/feishu/index.js';
+import { workLink } from '../src/contracts/work-link.js';
 import { FileCredentials } from '../src/models/credentials.js';
 import { ProductStore } from '../src/storage/product-store.js';
 
@@ -93,6 +94,12 @@ describe('feishu connector through the connector service', () => {
       const reply = await confirm();
       const url = `https://applink.${domain}/client/chat/open?openChatId=oc_1`;
       expect(reply.json()).toMatchObject({ status: 'confirmed', result: { url } });
+      const receipt = workLink(reply.json().result.url);
+      expect(receipt).toEqual({ connectorId: 'feishu', kind: 'chat', domain, resource: CHAT, url });
+      const checked = await server.inject({
+        method: 'POST', url: '/api/connectors/feishu/resources/check', payload: { input: receipt?.url },
+      });
+      expect(checked.json()).toMatchObject({ resource: { id: CHAT, name: '群 · 周会群', url } });
       expect((await confirm()).statusCode).toBe(200);
       expect(remote.sent).toEqual([expect.objectContaining({ content: '{"text":"收到，谢谢"}' })]);
       expect([...remote.hosts]).toEqual([`open.${domain}`]);
@@ -123,7 +130,14 @@ describe('feishu connector through the connector service', () => {
     const otherDomain = domain === 'feishu.cn' ? 'larksuite.com' : 'feishu.cn';
     remote.requests.length = 0;
     await expect(connectors.checkResource('feishu', url.replace(domain, otherDomain))).rejects.toThrow(domain);
+    const chatLink = `https://applink.${domain}/client/chat/open?openChatId=oc_1`;
+    await expect(connectors.checkResource('feishu', chatLink.replace(domain, otherDomain))).rejects.toThrow(domain);
     expect(remote.requests).toEqual([]);
+    expect(await connectors.checkResource('feishu', chatLink)).toMatchObject({ id: CHAT, url: chatLink });
+    expect(remote.requests).toEqual(['/im/v1/chats/oc_1']);
+    expect(connectors.grant('bot', 'feishu')).toEqual([]);
+    expect(remote.sent).toEqual([]);
+    remote.requests.length = 0;
     await connectors.setGrant('bot', 'feishu', [CHAT]);
     await connectors.setGrant('bot', 'feishu', [CHAT, PAGE]);
     expect(remote.requests).toEqual(['/im/v1/chats/oc_1', `/docx/v1/documents/${DOC_ID}`]);

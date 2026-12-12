@@ -13,6 +13,7 @@ import { feishuPlugin } from '../src/connectors/plugins/feishu/index.js';
 
 const TOKEN = 't-test';
 const CHAT = 'chat:oc_a0553eda9014c201e6969b478895c230';
+const CHAT_LINK = 'https://applink.feishu.cn/client/chat/open?openChatId=oc_1';
 const DOC_ID = 'doxcnAJ9VRRJqVMYZ1MyKnavXWe';
 const PAGE = `page:${DOC_ID}`;
 
@@ -421,13 +422,30 @@ describe('feishu check a pasted link or id', () => {
     expect((await check(http, 'chat:oc_1'))?.id).toBe('chat:oc_1');
   });
 
+  it('checks an exact chat AppLink with the same lookup as the bare id', async () => {
+    const { http, seen } = feishu({ 'GET /im/v1/chats/oc_1': () => ok({ name: '周会群' }) });
+    expect(await check(http, CHAT_LINK)).toEqual({ id: 'chat:oc_1', name: '群 · 周会群', private: true, url: CHAT_LINK });
+    expect(seen.map(request => request.url.href)).toEqual(['https://open.feishu.cn/open-apis/im/v1/chats/oc_1']);
+  });
+
+  it('skips ambiguous or unsupported AppLinks before any lookup', async () => {
+    const { http, seen } = feishu({});
+    for (const input of [
+      CHAT_LINK + '&openChatId=oc_1', CHAT_LINK + '&openId=ou_1', CHAT_LINK + '#other', CHAT_LINK + '&x=1',
+      CHAT_LINK.replace('oc_1', 'oc%5F1'), CHAT_LINK.replace('openChatId', 'encryptedChatId'),
+      CHAT_LINK.replace('applink.', 'applink.evil.'), CHAT_LINK.replace('/client/', '/other/../client/'),
+      CHAT_LINK.replace('/chat/open', '/chat/invite'), CHAT_LINK.replace('oc_1', 'ou_1'),
+    ]) expect(await check(http, input)).toBeUndefined();
+    expect(seen).toEqual([]);
+  });
+
   it('does not authorize a different or empty resource from an exact lookup', async () => {
     const { http } = feishu({
       'GET /im/v1/chats/oc_1': () => ok({ chat_id: 'oc_other' }),
       'GET /im/v1/chats/oc_2': () => ok({}),
       [`GET /docx/v1/documents/${DOC_ID}`]: () => ok({ document: { document_id: 'other' } }),
     });
-    for (const id of ['chat:oc_1', 'chat:oc_2', PAGE]) expect(await check(http, id)).toBeUndefined();
+    for (const id of ['chat:oc_1', 'chat:oc_2', PAGE, CHAT_LINK]) expect(await check(http, id)).toBeUndefined();
   });
 
   it('answers undefined without a request for other links and malformed ids', async () => {
@@ -468,6 +486,7 @@ describe('feishu check a pasted link or id', () => {
     expect(error.message).toContain('添加文档应用');
     const outside = feishu({ 'GET /im/v1/chats/oc_1': () => json({ code: 232011, msg: 'not in chat' }, 400) });
     expect((await failure(check(outside.http, 'oc_1'))).message).toContain('拉进群');
+    expect((await failure(check(outside.http, CHAT_LINK))).message).toContain('拉进群');
   });
 });
 
@@ -475,7 +494,6 @@ const SEND_ARGS = { chat: 'chat:oc_1', text: '周会改到周三' };
 const MARKER = 'dailybot:3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b';
 const SINCE = '2026-10-22T12:00:00.000Z';
 const AFTER = Date.parse(SINCE) + 1000;
-const CHAT_LINK = 'https://applink.feishu.cn/client/chat/open?openChatId=oc_1';
 
 function writeTool(): ConnectorWriteTool {
   const tool = feishuPlugin.writeTools.find(candidate => candidate.name === 'feishu_send_message');

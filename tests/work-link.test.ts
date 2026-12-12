@@ -11,6 +11,7 @@ const sheet = 'https://doc.weixin.qq.com/sheet/S2_5-e';
 const token = 'abcXYZ123'.repeat(3);
 const feishu = `https://team.feishu.cn/docx/${token}`;
 const lark = `https://team.larksuite.com/docx/${token}`;
+const chat = 'https://applink.feishu.cn/client/chat/open?openChatId=oc_1';
 
 describe('work links in a draft', () => {
   it.each([
@@ -36,6 +37,29 @@ describe('work links in a draft', () => {
     expect(workLink(parsed!.url)).toEqual(parsed);
   });
 
+  it.each(['feishu.cn', 'larksuite.com'])('keeps only a single canonical %s chat receipt', domain => {
+    const url = chat.replace('feishu.cn', domain);
+    const expected = { connectorId: 'feishu', kind: 'chat', resource: 'chat:oc_1', domain, url };
+    expect(workLink(`帮我看[群消息](${url})。`)).toEqual(expected);
+    expect(workLink(url)).toEqual(expected);
+    expect(workLink(url + 'z'.repeat(APP_RESOURCE_LIMIT - expected.resource.length))?.resource).toHaveLength(APP_RESOURCE_LIMIT);
+    expect(workLink(url + 'z'.repeat(APP_RESOURCE_LIMIT - expected.resource.length + 1))).toBeUndefined();
+  });
+
+  it('does not infer a chat from user links, invitation codes, encoded or conflicting AppLink fields', () => {
+    for (const value of [
+      chat + '&openChatId=oc_1', chat + '&openChatId=oc_2', chat + '&openId=ou_1', chat + '&source=share',
+      chat + '#openChatId=oc_2', chat + '?openChatId=oc_2', chat + '&', chat + '/foo',
+      chat.replace('openChatId=', 'openId=ou_1&openChatId='), chat.replace('openChatId=', 'chatId='),
+      chat.replace('oc_1', 'oc%5F1'), chat.replace('oc_1', 'oc_1%26openId=ou_2'), chat.replace('oc_1', 'oc_'),
+      chat.replace('oc_1', 'oc_x_y'), chat.replace('oc_1', 'ou_1'), chat.replace('oc_1', 'oc_1+'),
+      chat.replace('/chat/open', '/chat/invite'), chat.replace('/chat/open', '/other/../chat/open'),
+      chat.replace('/chat/open', '/other/%2e%2e/chat/open'), chat.replace('applink.', 'team.'),
+      'https://applink.larksuite.com/client/chat/chatter/add_by_link?link_token=private',
+      'https://applink.feishu.cn/client/chat/open?encryptedChatId=private',
+    ]) expect(workLink(value), value).toBeUndefined();
+  });
+
   it.each([
     `请读${issue}，再总结`, `进展：${issue}？`, `看这里:${issue}。`,
     `“${issue}”`, `查「${issue}」`, `【${issue}】`, `请看"${issue}"`, `'${issue}'`,
@@ -48,7 +72,7 @@ describe('work links in a draft', () => {
   it('never visits a link or infers a grant from a bare identifier', () => {
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(() => { throw new Error('unexpected network'); });
     try {
-      for (const url of [repo, doc, sheet, feishu, lark]) expect(workLink(url)).toBeDefined();
+      for (const url of [repo, doc, sheet, feishu, lark, chat]) expect(workLink(url)).toBeDefined();
       for (const value of ['', 'acme/project', 'page:doc_1', 'oc_1', token, 'gitee.com/acme/project']) {
         expect(workLink(value)).toBeUndefined();
       }
@@ -78,12 +102,11 @@ describe('work links in a draft', () => {
       'https://drive.weixin.qq.com/s?k=private', 'https://doc.weixin.qq.com/doc/../sheet/a',
       feishu.replace('/docx/', '/wiki/'), feishu.replace('/docx/', '/other/../docx/'),
       feishu.replace('/docx/', '/other/%2E./docx/'), feishu + '/x', feishu + 'x', lark.slice(0, -1),
-      'https://applink.feishu.cn/client/chat/open?openChatId=oc_1',
     ]) expect(workLink(value), value).toBeUndefined();
   });
 
   it('matches literal service hosts before URL parsing can rewrite them', () => {
-    for (const url of [repo, doc, feishu, lark]) {
+    for (const url of [repo, doc, feishu, lark, chat]) {
       const { hostname } = new URL(url);
       for (const replacement of [
         hostname + '.example', hostname + '@example.com', 'user:pass@' + hostname, '@' + hostname,

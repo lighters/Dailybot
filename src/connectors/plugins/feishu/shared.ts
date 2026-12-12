@@ -1,4 +1,5 @@
 import { Type } from '@earendil-works/pi-ai';
+import { FEISHU_CHAT_ID as CHAT_ID } from '../../../contracts/work-link.js';
 import { asNumber, asRecord, ConnectorError, type ConnectorErrorKind } from '../../framework/contract.js';
 import { connectorFailure } from '../../framework/http.js';
 
@@ -65,7 +66,6 @@ export function feishuData(body: unknown): Record<string, unknown> {
   return asRecord(feishuBody(body).data);
 }
 
-const CHAT_ID = /^oc_[A-Za-z0-9]+$/u;
 const DOCUMENT_ID = /^[A-Za-z0-9]{27}$/u;
 
 export const CHAT_PREFIX = 'chat:';

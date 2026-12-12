@@ -1,3 +1,4 @@
+import { feishuChatLink } from '../../../contracts/work-link.js';
 import {
   asArray,
   asNumber,
@@ -66,8 +67,14 @@ interface Pasted {
   url: string;
 }
 
-/** A docx link, a `page:` / `chat:` id, a bare docx token or a bare `oc_` chat id. */
+/** A docx or group receipt link, a `page:` / `chat:` id, a bare docx token or a bare `oc_` chat id. */
 function pasted(http: ConnectorHttp, input: string): Pasted | undefined {
+  const chat = feishuChatLink(input);
+  if (chat) {
+    const domain = deployment(http);
+    if (chat.domain !== domain.value) throw new ConnectorError('invalid', `当前连接的是${domain.label}，请粘贴该服务域的群链接`);
+    return { id: chat.resource, url: chat.url };
+  }
   const link = documentLink(input);
   if (link) {
     const domain = deployment(http);
@@ -87,7 +94,7 @@ async function openPasted(http: ConnectorHttp, { id, url }: Pasted): Promise<Con
     const chat = feishuData(await http.getJson(`/im/v1/chats/${encodeURIComponent(token)}`));
     // The group detail API normally omits chat_id. Never grant an empty or conflicting reply.
     if (!Object.keys(chat).length || (chat.chat_id !== undefined && chat.chat_id !== token)) return undefined;
-    return chatResource({ ...chat, chat_id: token });
+    return { ...chatResource({ ...chat, chat_id: token }), url };
   }
   const token = documentId(id);
   const data = feishuData(await http.getJson(`/docx/v1/documents/${encodeURIComponent(token)}`));
