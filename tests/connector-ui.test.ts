@@ -31,6 +31,40 @@ const wecom: ConnectorCatalogEntry = {
 };
 
 describe('connector settings', () => {
+  function editing(entry: ConnectorCatalogEntry, login = IDLE) {
+    return renderToStaticMarkup(createElement(ConnectorSettingsView, {
+      connectors: [entry], editing: entry.id, busy: false, error: '', login,
+      onEdit: noop, onInstall: noop, onUninstall: noop, onLogin: noop, onCancelLogin: noop,
+    }));
+  }
+
+  it('warns about pending operations and scoped work only when replacing an existing connection', () => {
+    expect(editing(github)).not.toContain('settings-warning');
+    expect(editing(wecom)).not.toContain('settings-warning');
+    const form = editing(connected);
+    expect(form).toContain('待确认操作将失效');
+    expect(form).toContain('所有助手');
+    expect(form).toContain('相关计划可能暂停');
+    expect(form).toContain('重新选择草稿和计划');
+    expect(form.indexOf('settings-warning')).toBeLessThan(form.indexOf('验证并连接'));
+    expect(editing({ ...connected, writable: false })).not.toContain('待确认操作将失效');
+  });
+
+  it('keeps the impact visible before and during a QR account change, including recovery after an expired scan', () => {
+    const entry = { ...wecom, install: { ...connected.install!, status: 'needs_reauth' as const } };
+    const ready = editing(entry, { state: 'done', qr: false, qrVersion: 1 });
+    expect(ready).toContain('授权已失效');
+    expect(ready).not.toContain('>已连接<');
+    expect(ready).toContain('原账号扫码');
+    expect(ready).toContain('扫码登录');
+    const waiting = editing(entry, { state: 'waiting_for_scan', qr: true, qrVersion: 2 });
+    expect(waiting).toContain('所有助手');
+    expect(waiting).toContain('待确认操作将失效');
+    expect(waiting).toContain('connector-login-qr');
+    expect(waiting.indexOf('settings-warning')).toBeLessThan(waiting.indexOf('connector-login-qr'));
+    expect(editing({ ...github, install: entry.install })).toContain('原账号的凭据');
+  });
+
   it('shows a rejected credential beside its own form, before the next connector', () => {
     const html = renderToStaticMarkup(createElement(ConnectorSettingsView, {
       connectors: [github, wecom], editing: 'github', busy: false, errorConnectorId: 'github',

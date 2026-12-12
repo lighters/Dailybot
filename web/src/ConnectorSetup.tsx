@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { LoginView } from '../../src/connectors/framework/login';
 import type { ConnectorCatalogEntry } from '../../src/connectors/framework/service';
 import { setupGuide } from './ConnectorSetupHelp';
@@ -31,12 +31,12 @@ function loginStatus(name: string, login: LoginView): string {
     }
     case 'verifying':
       return '已扫码，正在确认登录…';
-    case 'done':
-      return '已连接';
     case 'cancelled':
       return '已取消扫码登录';
     case 'failed':
       return login.message ?? '登录没有完成，请重新扫码';
+    // The last scan can be done even after its authorization expired. The catalog owns connection status.
+    case 'done':
     case 'idle':
       return '';
   }
@@ -44,6 +44,7 @@ function loginStatus(name: string, login: LoginView): string {
 
 function LoginProgress({ entry, login }: { entry: ConnectorCatalogEntry; login: LoginView }) {
   const status = loginStatus(entry.name, login);
+  if (!status) return null;
   return (
     <>
       {login.qr && login.state === 'waiting_for_scan' && (
@@ -85,6 +86,7 @@ export function TokenForm({ entry, busy, loginError, login, loginRequest, onCanc
   const tokenUrl = selected?.tokenUrl ?? entry.tokenUrl;
   const guide = setupGuide(entry, selected?.value);
   const changingService = entry.install && selected && selected.value !== domain?.defaultValue;
+  const warningId = useId();
   const form = useRef<HTMLFormElement>(null);
   const actions = useRef<HTMLDivElement>(null);
   // The buttons swap when a login starts or ends; focus moves to the one that took the removed one's place.
@@ -142,6 +144,7 @@ export function TokenForm({ entry, busy, loginError, login, loginRequest, onCanc
       ref={form}
       className="connector-form"
       aria-label={`${entry.name}连接设置`}
+      aria-describedby={entry.install ? warningId : undefined}
       onSubmit={event => {
         event.preventDefault();
         if (ready && !running && !busy) onSubmit(values);
@@ -176,9 +179,6 @@ export function TokenForm({ entry, busy, loginError, login, loginRequest, onCanc
       ) : (
         <>
           <div className="market-fields">{credentialFields}</div>
-          {changingService && (
-            <p className="settings-warning">切换服务后需重新填写凭据。验证成功后，原服务的授权和待确认操作将失效。</p>
-          )}
           <div className="market-help">
             <a href={tokenUrl} target="_blank" rel="noreferrer">去获取密钥</a>
             {guide.help ?? (
@@ -190,8 +190,17 @@ export function TokenForm({ entry, busy, loginError, login, loginRequest, onCanc
           </div>
         </>
       )}
+      {entry.install && (
+        <p className="settings-warning" id={warningId}>
+          {!changingService && entry.install.status === 'needs_reauth' && (paths ? '恢复连接请用原账号扫码。' : '恢复连接请使用原账号的凭据。')}
+          {changingService ? '切换服务后需重新填写凭据。验证成功后，原服务的授权和待确认操作将失效。'
+            : entry.writable && '重连成功后，此应用的待确认操作将失效。'}
+          {!changingService && '更换账号后，'}所有助手需重新授权，相关计划可能暂停。
+          重连后请重新选择草稿和计划中限定的应用资料。
+        </p>
+      )}
       {loginRequest && <SettingsNotice>{loginRequest === 'installing' ? LOGIN_INSTALLING : LOGIN_STARTING}</SettingsNotice>}
-      {paths && !loginRequest && login.state !== 'idle' && <LoginProgress entry={entry} login={login} />}
+      {paths && !loginRequest && <LoginProgress entry={entry} login={login} />}
       {paths && loginError && <SettingsNotice error>{loginError}</SettingsNotice>}
       <div className="connector-form-actions" ref={actions}>
         {installing ? (
