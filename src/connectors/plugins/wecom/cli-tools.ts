@@ -57,7 +57,7 @@ async function bodyText(
   program: ConnectorProcess,
   output: ProcessOutput,
   record: Record<string, unknown>
-): Promise<[string, boolean]> {
+): Promise<[content: string, cut: boolean, unavailable?: true]> {
   const content = asString(record.content);
   if (content) return clip(content);
   const file = asString(record.file_path);
@@ -67,7 +67,7 @@ async function bodyText(
     return [saved.text, saved.truncated];
   } catch (error) {
     if (!(error instanceof ConnectorError)) throw error;
-    return [`（${LONG_BODY}，但没有读到：${error.message}；请在企业微信里打开原文查看）`, true];
+    return [`（${LONG_BODY}，但没有读到：${error.message}；请在企业微信里打开原文查看）`, true, true];
   }
 }
 
@@ -87,10 +87,11 @@ const readDoc: ConnectorReadTool<typeof readDocParameters, { process: ConnectorP
     const body = { docid: resourceId(repo), content_type: args.format ?? 'text' };
     const output = await program.run(cliArgs(['doc', 'contents', 'get'], body));
     const data = cliResult(output);
-    const [content, truncated] = await bodyText(program, output, data);
+    const [content, truncated, missing] = await bodyText(program, output, data);
     const link = wecomPageLink(data.url);
     const url = link?.kind === 'doc' && link.docid === body.docid ? link.url : '';
-    return { items: [{ name: field(data.name), url, content }], urls: url ? [url] : [], truncated };
+    const items = [{ name: field(data.name), url, content }];
+    return { items, urls: url ? [url] : [], truncated, ...(missing ? { coverage: { unavailable: 1 } } : {}) };
   },
 };
 
@@ -193,16 +194,22 @@ const readMail: ConnectorReadTool<typeof readMailParameters, { process: Connecto
     const data = cliResult(output);
     const mails = asArray(data.mail_list);
     let truncated = mails.length > WECOM_MAIL_READ_LIMIT;
+    let unavailable = 0;
     const items = await Promise.all(mails.slice(0, WECOM_MAIL_READ_LIMIT).map(async value => {
       const mail = asRecord(value);
       const errcode = asNumber(mail.errcode);
-      if (errcode) return { error: `这封邮件读取失败（代码 ${errcode}）` };
-      const [content, clipped] = await bodyText(program, output, mail);
+      if (errcode) {
+        unavailable++;
+        return { error: `这封邮件读取失败（代码 ${errcode}）` };
+      }
+      const [content, clipped, missing] = await bodyText(program, output, mail);
+      if (missing) unavailable++;
       truncated ||= clipped;
       const to = asArray(mail.to).slice(0, CONNECTOR_LIST_LIMIT).map(person).filter(Boolean);
       return { subject: field(mail.subject), sender: person(mail.sender), ...(to.length ? { to } : {}), content };
     }));
-    return { items, urls: [], truncated };
+    const partial = items.length < args.mail_ids.length;
+    return { items, urls: [], truncated, ...(unavailable || partial ? { coverage: { unavailable, partial } } : {}) };
   },
 };
 

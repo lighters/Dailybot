@@ -76,6 +76,13 @@ async function sendCalls(stateDir: string): Promise<string[]> {
   return text.trim().split('\n').filter(Boolean).map(line => JSON.parse(line).command);
 }
 
+async function readProofs(application: Application, botId: string, resource: string) {
+  const appSource = { connectorId: 'wecom', resource, revision: 1 };
+  const task = application.tasks.send(botId, '核对所选内容', `read-${seq++}`, { appSource });
+  await application.waitForTask(task.taskId, WAIT_MS);
+  return application.tasks.steps(task.taskId).map(step => step.appRead);
+}
+
 describe('WeCom connector end to end', () => {
   it('an unauthorized wecom-cli install is refused with the scan-in instructions and saves nothing', async () => {
     const { server, stateDir } = await open(fake());
@@ -238,6 +245,14 @@ describe('WeCom connector end to end', () => {
       expect(results[0]).toContain('没有授权给当前助手');
       expect(results[1]).toContain('本月排期');
       expect(results[2]).toContain('接入,张三');
+      const steps = application.tasks.steps(posted.json().taskId);
+      const url = 'https://doc.weixin.qq.com/sheet/sheet_1';
+      expect(steps.map(step => step.appRead)).toEqual([
+        undefined, // The attempted document read was outside this message's scope.
+        { status: 'read', target: '工作表目录', count: 1, url },
+        { status: 'read', target: '单元格数据', url },
+      ]);
+      for (const value of ['本月排期', '张三', 'private-share']) expect(JSON.stringify(steps)).not.toContain(value);
       expect((await sendCalls(stateDir('wecom'))).slice(before.length)).toEqual(['sheet workbook get', 'sheet cells get']);
       expect(application.connectors.grant(main.botId, 'wecom')).toEqual(resources);
     } finally {
@@ -301,6 +316,74 @@ describe('WeCom connector end to end', () => {
     expect(results[0]).not.toContain(stateDir('wecom'));
     await expect(readFile(join(stateDir('wecom'), 'tmp', 'doc_1.md'))).rejects.toThrow();
     await server.close();
+  });
+
+  it('distinguishes an unreadable saved body, an empty body and partial mail without parsing the CLI notice', async () => {
+    const handle = fake();
+    const page = 'page:doc_1';
+    const mailbox = 'mailbox:me';
+    handle.appendResponses([
+      call('wecom_read_doc', { page }), say('已读完'),
+      call('wecom_read_doc', { page }), say('已读完'),
+      call('wecom_read_doc', { page }), say('已读完'),
+      call('wecom_search_mail', { mailbox, keywords: ['内部关键词'] }),
+      call('wecom_read_mail', { mailbox, mail_ids: ['mail-a', 'mail-b', 'mail-c'] }), say('已读完'),
+    ]);
+    const { application, server, main, stateDir } = await open(handle);
+    try {
+      expect((await installWecom(server)).statusCode).toBe(200);
+      await application.connectors.setGrant(main.botId, 'wecom', [page, mailbox]);
+      const read = async (resource: string, responses: object) => {
+        await writeFile(join(stateDir('wecom'), 'scenario.json'), JSON.stringify({ responses }));
+        return readProofs(application, main.botId, resource);
+      };
+      const file_path = join(stateDir('wecom'), 'tmp', 'missing.md');
+      const failed = await read(page, { 'doc contents get': { file_path } });
+      expect(failed).toEqual([{ status: 'failed', target: '文档正文' }]);
+      expect(results[0]).toContain('没有读到');
+      expect(await read(page, { 'doc contents get': { content: '  ' } })).toEqual([{ status: 'empty', target: '文档正文' }]);
+      const content = JSON.parse(results[0]).items[0].content; // Identical text from a real body is just text.
+      const doc = await read(page, { 'doc contents get': { content, url: 'https://other.test/?scode=secret' } });
+      expect(doc).toEqual([{ status: 'read', target: '文档正文', url: 'https://doc.weixin.qq.com/doc/doc_1' }]);
+      const mail = await read(mailbox, { 'mail get': { mail_list: [{ content: '内部正文' }, { errcode: 42 }, { file_path }] } });
+      expect(mail).toEqual([
+        { status: 'read', target: '邮件列表', count: 1 },
+        { status: 'read', target: '邮件详情', count: 1, truncated: true },
+      ]);
+      for (const result of results) expect(JSON.parse(result)).not.toHaveProperty('coverage');
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('records only counts for each selected account area, never names, search terms, notes or record URLs', async () => {
+    const handle = fake();
+    const meetings = 'account:meetings';
+    const calendar = 'account:calendar';
+    const contacts = 'account:contacts';
+    const times = { begin_time: '2026-10-22 00:00:00', end_time: '2026-10-24 00:00:00' };
+    handle.appendResponses([
+      call('wecom_list_meetings', { account: meetings, ...times }),
+      call('wecom_get_meetings', { account: meetings, meeting_ids: ['mt1'] }), say('会议信息'),
+      call('wecom_list_schedules', { account: calendar, ...times }),
+      call('wecom_get_schedules', { account: calendar, schedule_ids: ['s1'] }), say('日程信息'),
+      call('wecom_search_contacts', { account: contacts, keywords: ['张三'] }), say('联系人'),
+    ]);
+    const { application, server, main } = await open(handle);
+    try {
+      expect((await installWecom(server)).statusCode).toBe(200);
+      await application.connectors.setGrant(main.botId, 'wecom', [meetings, calendar, contacts]);
+      const read = (resource: string) => readProofs(application, main.botId, resource);
+      expect(await read(meetings)).toEqual([
+        { status: 'read', target: '会议列表', count: 2 }, { status: 'read', target: '会议详情', count: 1 },
+      ]);
+      expect(await read(calendar)).toEqual([
+        { status: 'read', target: '日程列表', count: 1 }, { status: 'read', target: '日程详情', count: 1 },
+      ]);
+      expect(await read(contacts)).toEqual([{ status: 'read', target: '通讯录', count: 1 }]);
+    } finally {
+      await server.close();
+    }
   });
 
   it('requires confirmation before one verified download and continues to the QR without another start', async () => {

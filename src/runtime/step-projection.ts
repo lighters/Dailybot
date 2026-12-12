@@ -30,7 +30,7 @@ export type DeltaSink = (delta: { taskId: string; text: string }) => void;
 export function projectSteps(
   taskId: string,
   stream: AgentEventStream,
-  sink: (step: TaskStep) => void,
+  sink: (step: TaskStep, entry?: EntryRecord) => void,
   onDelta?: DeltaSink
 ): void {
   const steps = new Map<string, TaskStep>();
@@ -125,7 +125,7 @@ export function projectSteps(
           finishedAt: new Date().toISOString(),
         };
         steps.set(event.toolCallId, updated);
-        sink(updated);
+        sink(updated, event.entry);
       }
     }
   });

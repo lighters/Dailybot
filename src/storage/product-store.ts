@@ -524,7 +524,11 @@ export class ProductStore {
 
   /** Read one chat's requested timelines in visit order. Seek each task and its steps by the (kind, id) primary key. */
   chatSteps(botId: string, taskIds: readonly string[]): TaskStep[] {
-    const rows = this.db.prepare(`SELECT step.data FROM json_each(?) requested
+    // Suppress the source link after recall, even if an in-flight read finished after that recall.
+    const rows = this.db.prepare(`SELECT CASE
+        WHEN json_type(step.data, '$.appRead') IS NOT NULL AND json_extract(task.data, '$.messageRecalledAt') IS NOT NULL
+        THEN json_remove(step.data, '$.appRead') ELSE step.data END AS data
+      FROM json_each(?) requested
       CROSS JOIN records task CROSS JOIN records step
       WHERE task.kind='task' AND task.id=requested.value AND task.bot_id=? AND task.group_id IS NULL
         AND step.kind='task-step' AND step.id >= task.id || ':' AND step.id < task.id || ':\uffff'

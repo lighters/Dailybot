@@ -3,6 +3,7 @@ import { WAITING_FOR_ANSWER } from '../../contracts/questions.js';
 import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
 import { INSTRUCTION_LIMITS, decideAction } from '../../bots/action-guard.js';
 import type { TaskRecord } from '../../contracts/domain.js';
+import type { AppReads } from '../../runtime/app-reads.js';
 import { runIdFor, type RunScopeApi } from '../../runtime/run-scope.js';
 import type { ProposalService } from '../../tasks/proposals.js';
 import type { TaskService } from '../../tasks/service.js';
@@ -16,6 +17,7 @@ import {
   resourceParameter,
   type AnyConnectorPlugin,
   type ConnectorResourceKind,
+  type ConnectorToolResult,
 } from './contract.js';
 import type { ConnectorService } from './service.js';
 
@@ -66,6 +68,7 @@ export function createConnectorTools(options: {
   connectors: ConnectorService;
   tasks: TaskService;
   proposals: ProposalService;
+  appReads: AppReads;
 }): ToolRegistration[] {
   const { plugins, connectors, tasks, proposals } = options;
   const registrations: ToolRegistration[] = [];
@@ -80,14 +83,16 @@ export function createConnectorTools(options: {
         execute: async (args, api, ctx) => {
           const task = tasks.get(await runIdFor(api as RunScopeApi, ctx));
           const repo = grantedRepo(task, connectors, plugin, tool, args);
-          if (!repo) return reply({ rejected: true, reason: notGranted(plugin.manifest.resource.label) }, true);
+          let result: ConnectorToolResult | undefined;
           try {
+            if (!repo) return reply({ rejected: true, reason: notGranted(plugin.manifest.resource.label) }, true);
             const frozen = task.connectorGrants?.find(grant => grant.connectorId === connectorId);
             const connector = connectors.serviceName(connectorId);
-            const result = await connectors.read(connectorId, tool.name, args, repo, ctx.abortSignal, {
+            result = await connectors.read(connectorId, tool.name, args, repo, ctx.abortSignal, {
               botId: task.botId, principalKey: frozen?.principalKey, connectionRevision: frozen?.connectionRevision,
             });
-            return reply({ connector, repo, ...result });
+            const { coverage: _coverage, ...content } = result;
+            return reply({ connector, repo, ...content });
           } catch (error) {
             if (error instanceof ConnectorError && error.kind === 'needs_reauth') {
               const frozen = task.connectorGrants?.find(grant => grant.connectorId === connectorId);
@@ -95,6 +100,8 @@ export function createConnectorTools(options: {
             }
             if (error instanceof ConnectorRefusal) return reply({ rejected: true, reason: error.message }, true);
             return reply({ error: error instanceof ConnectorError ? error.message : '连接器暂时不可用' }, true);
+          } finally {
+            options.appReads.record(task, api, plugin, tool, args, result);
           }
         },
       }));

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { APP_RESOURCE_LIMIT } from '../src/contracts/app-source';
 import { MESSAGE_MAX } from '../src/contracts/domain';
-import { RESOURCE_INPUT_CHARACTERS, workLink } from '../src/contracts/work-link';
+import { RESOURCE_INPUT_CHARACTERS, validAppReadUrl, workLink } from '../src/contracts/work-link';
 
 const repo = 'https://gitee.com/acme/project-1.2';
 const issue = repo + '/issues/I82XY';
@@ -12,6 +12,35 @@ const token = 'abcXYZ123'.repeat(3);
 const feishu = `https://team.feishu.cn/docx/${token}`;
 const lark = `https://team.larksuite.com/docx/${token}`;
 const chat = 'https://applink.feishu.cn/client/chat/open?openChatId=oc_1';
+
+describe('links on saved read steps', () => {
+  it.each([
+    [repo, 'Gitee', undefined], [issue, 'Gitee', undefined], [doc, '企业微信', 'doc'], [sheet, '企业微信', 'sheet'],
+    [chat, '飞书', undefined], [chat.replace('feishu.cn', 'larksuite.com'), 'Lark', undefined],
+  ] as const)('requires the canonical URL and the original resource for %s', (url, service, wecomPage) => {
+    const { connectorId, resource } = workLink(url)!;
+    const source = { connectorId, resource, revision: 1 };
+    const receipt = { service, title: '名称不能决定链接', wecomPage };
+    expect(validAppReadUrl(url, source, receipt)).toBe(true);
+    expect(validAppReadUrl(url, { ...source, resource: resource + '2' }, receipt)).toBe(false);
+    expect(validAppReadUrl(url, source, { ...receipt, service: '其他' })).toBe(false);
+    expect(validAppReadUrl(url, source)).toBe(false);
+    for (const other of [
+      undefined, 42, `查看${url}`, url + '/', url + '?scode=secret', url + '#private', url + '&x=1',
+      url.replace('https:', 'http:'), url.replace('https://', 'https://other.test/'), url.replace('https://', 'https://user@'),
+    ]) expect(validAppReadUrl(other, source, receipt)).toBe(false);
+  });
+
+  it('does not infer a document tenant, change a page type or switch a chat deployment', () => {
+    const receipt = { service: '飞书', title: '名称' };
+    const group = { connectorId: 'feishu', resource: 'chat:oc_1', revision: 1 };
+    expect(validAppReadUrl(chat, group, { ...receipt, service: 'Lark' })).toBe(false);
+    expect(validAppReadUrl(feishu, { ...group, resource: 'page:' + token }, receipt)).toBe(false);
+    const page = { connectorId: 'wecom', resource: 'page:doc_1', revision: 1 };
+    expect(validAppReadUrl(doc, page, { ...receipt, service: '企业微信', wecomPage: 'sheet' })).toBe(false);
+    expect(validAppReadUrl(doc, page, { ...receipt, service: '企业微信' })).toBe(false);
+  });
+});
 
 describe('work links in a draft', () => {
   it.each([

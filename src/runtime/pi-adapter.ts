@@ -27,6 +27,7 @@ import { APP_SOURCE_CHANGED } from '../contracts/app-source.js';
 import { RunIndex, RunResult } from './pi-docs.js';
 import { runIdFor } from './run-scope.js';
 import { projectSteps } from './step-projection.js';
+import { AppReads } from './app-reads.js';
 import { RequestBudget, ROUTED_FAILURE_MESSAGES, ROUTER_PROVIDER_ID, payload } from './budget.js';
 import type { RuntimePort } from './port.js';
 import { BotService } from '../bots/service.js';
@@ -188,7 +189,8 @@ export class PiAdapter implements RuntimePort {
     private toolSet: ToolRegistration[],
     private store: ProductStore,
     private searchAvailable: () => boolean,
-    private toolSpecs: readonly ToolSpec[]
+    private toolSpecs: readonly ToolSpec[],
+    private appReads: AppReads
   ) {}
   static async open(
     path: string,
@@ -721,6 +723,7 @@ export class PiAdapter implements RuntimePort {
     const computerTools = computer
       ? [createComputerTool({ computer, waiting: runId => tasks.get(runId).questionId !== undefined })]
       : [];
+    const appReads = new AppReads();
     const toolSet = [
       simulate,
       create,
@@ -740,7 +743,9 @@ export class PiAdapter implements RuntimePort {
       createPageTool({ pages, beforePagePublished: hooks.beforePagePublished, afterPagePublished: hooks.afterPagePublished }),
       createGoalTool({ proposals }),
       ...(questions ? [createQuestionTool({ questions })] : []),
-      ...(connectors ? createConnectorTools({ plugins: connectors.plugins, connectors: connectors.service, tasks, proposals }) : []),
+      ...(connectors ? createConnectorTools({
+        plugins: connectors.plugins, connectors: connectors.service, tasks, proposals, appReads,
+      }) : []),
     ];
     const toolSpecs = allToolSpecs(connectors?.plugins ?? []);
     assertRegistered(toolSet.map(tool => tool.name), toolSpecs);
@@ -777,7 +782,8 @@ export class PiAdapter implements RuntimePort {
       store,
       // Search can be connected while the host runs, so each run asks.
       () => Boolean(searchProvider) && searchProvider?.available?.() !== false,
-      toolSpecs
+      toolSpecs,
+      appReads
     );
   }
   private modelFor(task: TaskRecord) {
@@ -840,13 +846,15 @@ export class PiAdapter implements RuntimePort {
     if (saved.status !== 'pending') return { conversationId: String(id), ...saved, status: saved.status as 'succeeded' | 'failed' };
     this.tasks.patch(task.taskId, { conversationId: String(id) });
     const watcher = await watchEvents(this.harness, id, context);
+    this.appReads.open(task);
     projectSteps(
       task.taskId,
       watcher,
-      step => {
+      (step, entry) => {
         // Connector tools come from plugins, so the label is looked up in this host's own specs.
         const label = this.toolSpecs.find(spec => spec.name === step.toolName)?.label ?? step.label;
-        this.store.put('task-step', `${task.taskId}:${step.toolCallId}`, { ...step, label });
+        const appRead = this.appReads.finish(step, entry);
+        this.store.put('task-step', `${task.taskId}:${step.toolCallId}`, { ...step, label, ...(appRead ? { appRead } : {}) });
       },
       delta => {
         this.broadcastDelta(delta);
@@ -862,7 +870,7 @@ export class PiAdapter implements RuntimePort {
       settled = await submission.wait(context);
     } finally {
       this.inFlightDeltas.delete(task.taskId);
-      await watcher.stop();
+      await watcher.stop().finally(() => this.appReads.close(task.taskId));
     }
     let response = ''; let error = '';
     if (settled.status === 'done' && settled.type === 'input') {

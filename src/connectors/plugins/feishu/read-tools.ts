@@ -54,16 +54,15 @@ function postText(content: Record<string, unknown>): string {
   return [title, ...lines].filter(Boolean).join('\n');
 }
 
-function messageText(type: string, raw: string): string {
+function messageText(type: string, raw: string): string | undefined {
   let content: Record<string, unknown>;
   try {
     content = asRecord(JSON.parse(raw));
   } catch {
-    return `[${type}]`;
+    return;
   }
   if (type === 'text') return asString(content.text);
   if (type === 'post') return postText(content);
-  return `[${type}]`;
 }
 
 function startSeconds(since: string | undefined): number | undefined {
@@ -106,10 +105,13 @@ const readMessages: ConnectorReadTool<typeof READ_MESSAGES> = {
     );
     const all = asArray(data.items);
     let truncated = all.length > limit;
+    let partial = data.has_more === true;
     const items = all.slice(0, limit).reverse().map(value => {
       const message = asRecord(value);
       const type = asString(message.msg_type);
-      const [text, cut] = message.deleted === true ? [RECALLED, false] : clip(messageText(type, asString(asRecord(message.body).content)));
+      const body = message.deleted === true ? undefined : messageText(type, asString(asRecord(message.body).content));
+      partial ||= !body?.trim();
+      const [text, cut] = message.deleted === true ? [RECALLED, false] : clip(body ?? `[${type}]`);
       truncated ||= cut;
       const created = asNumber(Number(asString(message.create_time)));
       return {
@@ -120,7 +122,7 @@ const readMessages: ConnectorReadTool<typeof READ_MESSAGES> = {
         text,
       };
     });
-    return { items, urls: [], truncated };
+    return { items, urls: [], truncated, ...(partial ? { coverage: { partial } } : {}) };
   },
 };
 

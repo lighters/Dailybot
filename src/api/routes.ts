@@ -1151,8 +1151,9 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     app.library.discard(request.params.id, request.params.attachmentId));
   server.get<{ Params: { id: string } }>('/api/tasks/:id', async request => presentTask(app.tasks.get(request.params.id)));
   server.get<{ Params: { id: string } }>('/api/tasks/:id/steps', async request => {
-    app.tasks.get(request.params.id);
-    return { steps: app.tasks.steps(request.params.id) };
+    const task = app.tasks.get(request.params.id);
+    const steps = app.tasks.steps(task.taskId);
+    return { steps: task.messageRecalledAt ? steps.map(({ appRead: _hidden, ...step }) => step) : steps };
   });
   server.post<{ Params: { id: string }; Body: { saved: boolean } }>('/api/tasks/:id/deliverable', {
     schema: { body: {
