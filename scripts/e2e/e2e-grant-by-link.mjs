@@ -112,7 +112,7 @@ try {
       const choose = page.getByRole('button', { name: '选择群或文档' });
       await choose.click();
       const picker = page.locator('.connector-picker');
-      const input = picker.getByRole('textbox', { name: '粘贴新版文档链接、文档 ID 或群 ID', exact: true });
+      const input = picker.getByRole('textbox', { name: '粘贴新版文档、知识库链接、文档 ID 或群 ID', exact: true });
       await input.waitFor();
       const run = { name, viewport, errors, checks };
       if ((await picker.count()) !== 1) fail(name, 'one-picker', await picker.count());

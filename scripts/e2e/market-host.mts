@@ -7,7 +7,7 @@ import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@ear
 import { createHttpServer } from '../../src/api/routes.js';
 import { openApplication } from '../../src/app/bootstrap.js';
 import type { ConnectorFetch } from '../../src/connectors/framework/http.js';
-import { DOC_ID, FakeFeishu } from '../../tests/fixtures/fake-feishu.js';
+import { DOC_ID, FakeFeishu, WIKI_DOC_ID, WIKI_NODE_ID, WIKI_ALIAS_NODE_ID } from '../../tests/fixtures/fake-feishu.js';
 import { managedWecomFixture } from '../../tests/fixtures/wecom/managed-cli.js';
 
 const dir = await realpath(process.argv[2]);
@@ -74,7 +74,12 @@ const server = await createHttpServer(app);
 server.get('/__e2e/state', () => ({
   otherId: other.botId, downloads: fixture.requests.length, gitee, unexpected, models, docId: DOC_ID,
   domains: [...feishu.hosts], requests: feishu.requests, sent: feishu.sent.length,
+  wikiNode: WIKI_NODE_ID, wikiDoc: WIKI_DOC_ID, wikiAlias: WIKI_ALIAS_NODE_ID,
 }));
+server.post('/__e2e/wiki/move', () => {
+  feishu.wikiDocument = DOC_ID;
+  return { moved: true };
+});
 server.post<{ Params: { id: string } }>('/__e2e/next/:id', request => {
   switch (request.params.id) {
     case 'gitee':
@@ -85,6 +90,9 @@ server.post<{ Params: { id: string } }>('/__e2e/next/:id', request => {
       break;
     case 'feishu':
       query('feishu_read_doc', { page: `page:${DOC_ID}` }, '本周计划', '资料中列出了本周计划。');
+      break;
+    case 'wiki':
+      query('feishu_read_doc', { page: `page:${WIKI_DOC_ID}` }, '本周已完成验收', '知识库周报已完成验收。');
       break;
     case 'wecom':
       query('wecom_read_doc', { page: 'page:doc_1' }, '接入企业微信', '本周已经接入企业微信。');

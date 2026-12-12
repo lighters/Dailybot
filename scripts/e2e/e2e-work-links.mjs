@@ -212,6 +212,18 @@ async function lark(page) {
   await review(page, 'feishu', group, '周会群');
   await accept(page, 'feishu', 'chat:oc_1', group);
   await page.locator('.app-source-chip', { hasText: '周会群' }).waitFor();
+  await button(page, '恢复常规权限').click();
+  // A different wiki link can point to a document that was already granted.
+  let writes = 0;
+  page.on('request', r => { if (r.method() === 'PUT' && r.url().endsWith('/connectors/feishu')) writes++; });
+  const alias = 'https://team.larksuite.com/wiki/' + (await state()).wikiAlias;
+  await composer(page).fill(alias);
+  await button(hint(page), '选择资料').click();
+  await button(linkArea(page), '核对链接').click();
+  await button(area, '附到草稿').click();
+  await page.locator('.app-source-chip').waitFor();
+  assert.equal((await source(page)).resource, 'page:' + doc);
+  assert.equal(writes, 0);
   assert.deepEqual((await state()).domains, ['open.larksuite.com']);
 }
 
@@ -247,9 +259,41 @@ async function wecom(page) {
   assert.deepEqual(end.unexpected, []);
 }
 
+async function wiki(page) {
+  const before = await state();
+  const url = 'https://team.larksuite.com/wiki/' + before.wikiNode;
+  const text = '帮我整理 ' + url + '?from=share#top';
+  await composer(page).fill(text);
+  await button(hint(page), '选择资料').click();
+  await review(page, 'feishu', url, '知识库周报');
+  await capture(page, 'link-wiki');
+  // The node changes after review. Only the reviewed document may be granted or read.
+  await api('/__e2e/wiki/move', 'POST', {});
+  await accept(page, 'feishu', 'page:' + before.wikiDoc, text);
+  await api('/__e2e/next/wiki', 'POST', {});
+  await button(page, '发送消息').click();
+  await page.locator('.message-body', { hasText: '知识库周报已完成验收。' }).waitFor();
+  const after = await state();
+  const paths = after.requests.slice(before.requests.length);
+  assert.equal(paths.filter(path => path.endsWith('/get_node')).length, 1);
+  assert.deepEqual(paths.filter(path => path.endsWith('/raw_content')), [`/docx/v1/documents/${before.wikiDoc}/raw_content`]);
+  assert(after.models.at(-1).evidence);
+  assert.equal(after.sent, 0);
+  await capture(page, 'link-wiki-read');
+  // A new paste requires fresh review, even if the node still looks the same.
+  await composer(page).fill(text);
+  await button(hint(page), '选择资料').click();
+  await button(linkArea(page), '核对链接').click();
+  await button(row(page, 'feishu'), '附到草稿').click();
+  await page.locator('.app-source-chip').waitFor();
+  assert.equal((await source(page)).resource, 'page:' + before.docId);
+  assert.deepEqual((await state()).unexpected, []);
+}
+
 await runBrowser([
   ['gitee', 1280, 800, 'light', gitee],
   ['interrupted', 1280, 800, 'dark', interrupted],
   ['lark', 375, 667, 'dark', lark],
   ['wecom', 1440, 900, 'light', wecom],
+  ['wiki', 1280, 800, 'light', wiki],
 ]);

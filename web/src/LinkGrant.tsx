@@ -6,7 +6,7 @@ import type { WorkLink } from '../../src/contracts/work-link';
 import { checkResource, saveGrant } from './connector-catalog';
 import type { MarketAssistant } from './settings-context';
 import { SettingsButton } from './SettingsButton';
-import { linkScope, linkService, matchesService } from './work-link-draft';
+import { checkedLinkMatches, linkScope, linkService, matchesService } from './work-link-draft';
 
 type Props = {
   assistant: MarketAssistant;
@@ -16,7 +16,8 @@ type Props = {
   disabled: boolean;
   reviewing: boolean;
   onReview: (open: boolean) => void;
-  onSaved: (grant: GrantedResources) => void;
+  onSaved: (grant: GrantedResources, checked: ConnectorResource) => void;
+  onExisting: (checked: ConnectorResource) => void;
   onReload: () => void;
 };
 
@@ -24,11 +25,12 @@ const boundary = (link: WorkLink) => {
   if (link.connectorId === 'gitee') return '授权范围是整个仓库。新建 Issue 或评论都需要你确认。';
   if (link.kind === 'sheet') return '授权范围是整个工作簿。';
   if (link.kind === 'chat') return '允许读取机器人可见的群消息。发送消息仍需要你确认。';
+  if (link.kind === 'wiki') return '仅授权这篇原文档。知识库的其他文档不会加入授权。';
   return '允许助手读取这份文档。';
 };
 
 /** A direct link avoids listing unrelated files. Checking the target and adding the grant are separate actions. */
-export function LinkGrant({ assistant, entry, grant, link, disabled, reviewing, onReview, onSaved, onReload }: Props) {
+export function LinkGrant({ assistant, entry, grant, link, disabled, reviewing, onReview, onSaved, onExisting, onReload }: Props) {
   const [checked, setChecked] = useState<ConnectorResource>();
   const [pending, setPending] = useState<'check' | 'save'>();
   const [error, setError] = useState('');
@@ -46,7 +48,8 @@ export function LinkGrant({ assistant, entry, grant, link, disabled, reviewing, 
     <p role="status">草稿中是 {linkService(link)} 链接。当前账号的服务域不同，请先核对账号。</p>
   );
   if (resources.includes(link.resource)) return <p role="status">链接和已授权的资料类型不一致，请核对链接或调整授权。</p>;
-  if (resources.length >= MAX_GRANTED_RESOURCES) return <p>已达授权上限，请在「调整授权」中先移除不需要的资料。</p>;
+  const full = resources.length >= MAX_GRANTED_RESOURCES;
+  if (full && link.kind !== 'wiki') return <p>已达授权上限，请在「调整授权」中先移除不需要的资料。</p>;
   async function verify() {
     if (pending || disabled) return;
     const request = ++attempt.current;
@@ -56,7 +59,13 @@ export function LinkGrant({ assistant, entry, grant, link, disabled, reviewing, 
     try {
       const { resource } = await checkResource(entry, link.url);
       if (request !== attempt.current) return;
-      if (resource.id !== link.resource) throw new Error('返回的资料与原链接不符，请核对链接。');
+      if (!checkedLinkMatches(link, resource)) throw new Error('返回的资料与原链接不符，请核对链接。');
+      if (resources.includes(resource.id)) {
+        onExisting(resource);
+        onReview(false);
+        return;
+      }
+      if (full) throw new Error('这份文档尚未授权。已达授权上限，请取消后在「调整授权」中移除不需要的资料。');
       setChecked(resource);
     } catch (e) {
       if (request === attempt.current) setError((e as Error).message);
@@ -71,7 +80,7 @@ export function LinkGrant({ assistant, entry, grant, link, disabled, reviewing, 
     setError('');
     try {
       const next = await saveGrant(assistant.botId, entry, resources, [...resources, checked.id]);
-      if (request === attempt.current) onSaved(next);
+      if (request === attempt.current) onSaved(next, checked);
     } catch (e) {
       if (request === attempt.current) setError((e as Error).message);
     } finally {

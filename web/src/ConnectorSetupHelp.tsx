@@ -60,6 +60,12 @@ function FeishuHelp({ lark }: { lark: boolean }) {
       <dd><code>im:message:send_as_bot</code>。每次发送前都会请你确认。</dd>
       <dt>新版文档</dt>
       <dd><code>docx:document:readonly</code> 用于阅读。列出文档另需 <code>drive:drive:readonly</code>。</dd>
+      <dt>知识库链接</dt>
+      <dd>
+        {lark ? <>另需 <code>wiki:wiki:readonly</code>，应用须加入该知识空间并能查看这篇文档。</>
+          : <>另需 <code>wiki:node:read</code>，请给应用这篇文档的查看权限。</>}
+        也可直接粘贴已共享的新版文档链接。
+      </dd>
       <dt>找不到文档</dt>
       <dd>
         请所有者在「··· → {lark ? 'More → Add Application' : '更多 → 添加文档应用'}」授予阅读权限。

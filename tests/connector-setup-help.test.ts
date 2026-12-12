@@ -65,11 +65,15 @@ describe('first connection help', () => {
     expect(html).toContain('同一服务域');
     expect(html).toContain('新版文档');
     expect(html).toContain('阅读权限');
+    expect(html).toContain('知识库');
+    expect(html).toContain(domain === 'feishu.cn' ? 'wiki:node:read' : 'wiki:wiki:readonly');
+    expect(html).not.toContain(domain === 'feishu.cn' ? 'wiki:wiki:readonly' : 'wiki:node:read');
   });
 
   it.each(['gitee', 'feishu'])('keeps the %s scope list in sync with the plugin and folded by default', id => {
     const { auth } = CONNECTOR_PLUGINS.find(plugin => plugin.manifest.id === id)!.manifest;
-    const hint = form(id).match(/<details[^>]*><summary>需要哪些权限？<\/summary>[\s\S]*?<\/details>/u)?.[0] ?? '';
+    const hint = [form(id), ...(id === 'feishu' ? [form(id, 'larksuite.com')] : [])]
+      .map(html => html.match(/<details[^>]*><summary>需要哪些权限？<\/summary>[\s\S]*?<\/details>/u)?.[0]).join('');
     expect(hint).not.toContain(' open=');
     expect(hint).toContain('按需');
     expect(hint).toContain('确认');

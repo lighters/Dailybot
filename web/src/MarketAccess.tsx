@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
+import type { ConnectorResource } from '../../src/connectors/framework/contract';
 import { grantTitle, sendOnly } from './connector-catalog';
 import { Icon } from './icons';
 import { LinkGrant } from './LinkGrant';
@@ -24,13 +25,15 @@ export function MarketAccess({ entry, grant, assistant, picking, disabled, onPic
   const [chosen, setChosen] = useState('');
   const [saved, setSaved] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  // This component is keyed by assistant and connection revision. A lookup never becomes a wiki-wide grant.
+  const [resolved, setResolved] = useState<ConnectorResource>();
   const section = useRef<HTMLDivElement>(null);
   const first = useRef(true);
   const pick = useRef<HTMLButtonElement>(null);
   const { resources, titles } = grant;
   const readable = resources.filter(id => !sendOnly(entry.id, id));
   const link = assistant.link?.connectorId === entry.id ? assistant.link : undefined;
-  const direct = link && linkSource(link, entry, grant);
+  const direct = link && linkSource(link, entry, grant, resolved);
   // A draft link must never silently use the assistant's sole other resource.
   const resource = link ? direct?.resource ?? '' : readable.length === 1 ? readable[0] : readable.includes(chosen) ? chosen : '';
   const prompt = resource && sourcePrompt(entry.id, resource, titles[resource]);
@@ -90,7 +93,8 @@ export function MarketAccess({ entry, grant, assistant, picking, disabled, onPic
           disabled={disabled && !reviewing}
           reviewing={reviewing}
           onReview={open => { setReviewing(open); onPick(open); }}
-          onSaved={received}
+          onExisting={setResolved}
+          onSaved={(updated, checked) => { setResolved(checked); received(updated); }}
           onReload={onReload}
         />
       ) : readable.length ? (
@@ -114,7 +118,8 @@ export function MarketAccess({ entry, grant, assistant, picking, disabled, onPic
               }}
             >{assistant.hasDraft ? '附到草稿' : '起草任务'}</SettingsButton>
           </div>
-          <p>这条消息仅能读取所选的应用资料。{assistant.hasDraft ? '保留草稿正文，替换应用资料。' : '先生成草稿，由你发送。'}</p>
+          <p>{link?.kind === 'wiki' ? '本次只读已核对的原文档。' : '这条消息仅能读取所选的应用资料。'}
+            {assistant.hasDraft ? '保留草稿正文，替换应用资料。' : '先生成草稿，由你发送。'}</p>
         </>
       ) : resources.length ? (
         <p>已选会话仅支持确认后发送消息。要整理资料，请另选文档、日程或会议。</p>

@@ -15,7 +15,7 @@ const guides: Record<string, AppGuide> = {
   },
   feishu: {
     summary: '从群消息和云文档提取决定与待办',
-    aliases: '飞书 feishu lark 国际版 群聊摘要 docx 会议纪要',
+    aliases: '飞书 feishu lark 国际版 群聊摘要 docx 会议纪要 知识库 wiki',
     method: '自建应用',
   },
   gitee: {

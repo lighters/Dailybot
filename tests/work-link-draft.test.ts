@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { ConnectorCatalogEntry, GrantedResources } from '../src/connectors/framework/service';
 import { workLink } from '../src/contracts/work-link';
-import { linkService, linkSource, matchesService } from '../web/src/work-link-draft';
+import { checkedLinkMatches, linkScope, linkService, linkSource, matchesService } from '../web/src/work-link-draft';
 
 const entry: ConnectorCatalogEntry = {
   id: 'gitee', name: 'Gitee', resourceLabel: '仓库', description: '', pastable: true, writable: true,
@@ -22,6 +22,31 @@ it('suggests only the exact granted repo and current connection, never a title o
   expect(linkSource(link, { ...entry, install: { ...entry.install!, status: 'needs_reauth' } }, grant)).toBeUndefined();
   expect(linkSource(link, { ...entry, install: { ...entry.install!, revision: undefined } }, grant)).toBeUndefined();
   expect(linkSource(link, { ...entry, install: { ...entry.install!, disconnectPending: true } }, grant)).toBeUndefined();
+});
+
+it('resolves a wiki node to its exact checked page and never grants a wiki alias', () => {
+  const token = 'W'.repeat(27);
+  const id = 'page:' + 'D'.repeat(27);
+  const url = `https://team.feishu.cn/wiki/${token}`;
+  const link = workLink(url + '?from=share')!;
+  const current = { ...entry, id: 'feishu', name: '飞书' };
+  const allowed = { ...grant, resources: [id, 'page:' + token] };
+  expect(linkScope(link)).toBe('知识库文档');
+  expect(linkSource(link, current, allowed)).toBeUndefined();
+  expect(linkSource(link, current, { ...allowed, resources: ['wiki:' + token] })).toBeUndefined();
+  expect(linkSource(link, current, allowed, { id, url })).toEqual({ connectorId: 'feishu', resource: id, revision: 4 });
+  expect(linkSource(link, current, { ...allowed, resources: [] }, { id, url })).toBeUndefined();
+  for (const wrong of [
+    { id, url: url + '?query' }, { id, url: url.replace('team', 'another') }, { id: 'chat:oc_X', url },
+    { id: 'wiki:' + token, url }, { id: 'page:short', url }, { id, url: '' },
+  ]) {
+    expect(checkedLinkMatches(link, wrong)).toBe(false);
+    expect(linkSource(link, current, allowed, wrong)).toBeUndefined();
+  }
+  const other = workLink(url.replace('feishu.cn', 'larksuite.com'))!;
+  expect(linkSource(other, current, allowed, { id, url: other.url })).toBeUndefined();
+  const docLink = workLink(url.replace('/wiki/', '/docx/'))!;
+  expect(checkedLinkMatches(docLink, { id, url: docLink.url })).toBe(false);
 });
 
 it('does not present the same document identifier from another service as authorized', () => {
