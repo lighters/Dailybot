@@ -26,8 +26,11 @@ import {
   INSTALL_HEALTH_TIMEOUT_MS,
   INSTALL_POLL_MS,
   QUIT_TIMEOUT_MS,
+  assertLocalUpgrade,
+  assertUpdateChannel,
   installedBuildMatches,
   localInstallProblems,
+  nextLocalVersion,
   parseServiceStatus,
   updatesRoot,
   type InstallTarget,
@@ -48,7 +51,9 @@ const BUILDER_PROJECT_DIR = 'desktop';
 const DIST_DIR = 'desktop/electron/dist';
 const APP_PARENT_DIR = `${DIST_DIR}/mac-arm64`;
 const APP_BUNDLE = 'Dailybot.app';
-const PACKAGED_HOST = join(APP_PARENT_DIR, APP_BUNDLE, 'Contents', 'Resources', 'host');
+const PACKAGED_APP = join(APP_PARENT_DIR, APP_BUNDLE);
+const PACKAGED_RESOURCES = join(PACKAGED_APP, 'Contents', 'Resources');
+const PACKAGED_HOST = join(PACKAGED_RESOURCES, 'host');
 const archivePath = join(DIST_DIR, BRIDGE_ARCHIVE);
 const signaturePath = join(DIST_DIR, BRIDGE_SIGNATURE);
 
@@ -168,18 +173,17 @@ function buildHost(version: string): void {
 function packageApp(version: string, identity: string, notesFile: string, options: ReleaseOptions): void {
   // A stale artifact from an earlier build would otherwise pass the artifact check.
   rmSync(DIST_DIR, { recursive: true, force: true });
-  console.log(`使用代码签名证书“${SIGNING_IDENTITY_NAME}”（${identity}）`);
+  console.log(`使用代码签名证书“${SIGNING_IDENTITY_NAME}”`);
   runVisible('pnpm', ['desktop:build']);
-  // A local install only needs the signed bundle; --dir skips the zip, DMG and block maps.
-  const unpackedOnly = options.local ? ['--dir'] : [];
+  // On macOS only ZIP and DMG targets write app-update.yml before signing. The local ZIP stays on this Mac.
   runVisible('pnpm', [
     'exec',
     'electron-builder',
     '--projectDir',
     BUILDER_PROJECT_DIR,
     '--mac',
+    ...(options.local ? ['zip'] : []),
     '--arm64',
-    ...unpackedOnly,
     '--publish',
     'never',
     `-c.extraMetadata.version=${version}`,
@@ -369,6 +373,34 @@ function serviceStatus(): InstallTarget {
   return parseServiceStatus(serviceCli('status', '--json'));
 }
 
+function bundleVersion(bundle: string): string {
+  const plist = join(bundle, 'Contents', 'Info.plist');
+  return capture('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', '-o', '-', plist]);
+}
+
+function previousApp(): string {
+  return join(updatesRoot(homedir()), 'previous-app', APP_BUNDLE);
+}
+
+function localVersions(): string[] {
+  const versions = [bundleVersion(INSTALLED_APP)];
+  const saved = previousApp();
+  if (existsSync(saved)) versions.push(bundleVersion(saved));
+  return versions;
+}
+
+function verifyLocalApp(version: string, identity: string): void {
+  const requirement = `=identifier "${APP_ID}" and certificate leaf = H"${identity}"`;
+  if (!succeeds('/usr/bin/codesign', ['--verify', '--deep', '--strict', PACKAGED_APP])
+    || !succeeds('/usr/bin/codesign', ['--verify', '-R', requirement, INSTALLED_APP, PACKAGED_APP])) {
+    throw new Error('本机应用与新应用的签名校验未通过，已停止安装');
+  }
+  if (bundleVersion(PACKAGED_APP) !== version) throw new Error('应用与宿主的版本不一致，已停止安装');
+  assertUpdateChannel(readFileSync(join(PACKAGED_RESOURCES, 'app-update.yml'), 'utf8'));
+  // An in-app update may have completed while the local package was building.
+  assertLocalUpgrade(version, localVersions());
+}
+
 function clientRunning(): boolean {
   return capture('osascript', ['-e', `application id "${APP_ID}" is running`]) === 'true';
 }
@@ -401,17 +433,17 @@ async function installLocally(input: PublishInput): Promise<boolean> {
     }
   }
   serviceCli('stop');
-  const saved = join(updatesRoot(homedir()), 'previous-app', APP_BUNDLE);
+  const saved = previousApp();
   savePreviousApp(INSTALLED_APP, updatesRoot(homedir()));
   console.log(`已备份当前应用到 ${saved}`);
   // ditto keeps the signature, extended attributes and symlinks the way Finder would; the swap is a rename.
   const staging = join(dirname(INSTALLED_APP), `.${APP_BUNDLE}.local-${timestamp(input.now)}`);
   rmSync(staging, { recursive: true, force: true });
-  runVisible('ditto', [join(APP_PARENT_DIR, APP_BUNDLE), staging]);
+  runVisible('ditto', [PACKAGED_APP, staging]);
   rmSync(INSTALLED_APP, { recursive: true, force: true });
   renameSync(staging, INSTALLED_APP);
   serviceCli('start');
-  runVisible('open', ['-a', INSTALLED_APP]);
+  runVisible('open', ['-g', '-a', INSTALLED_APP]);
   const healthy = await waitUntil(() => {
     const status = serviceStatus();
     return status.healthy && installedBuildMatches(status.version, input.version, input.headSha);
@@ -445,7 +477,10 @@ async function release(input: PublishInput, identity: string): Promise<boolean> 
     console.error(`构建产物缺失，未做任何远端操作：\n${missing.join('\n')}`);
     return false;
   }
-  if (input.options.local) return installLocally(input);
+  if (input.options.local) {
+    verifyLocalApp(input.version, identity);
+    return installLocally(input);
+  }
   // latest-mac.yml must name only what this release uploads; see withoutUnpublishedFiles.
   const latestMacPath = join(DIST_DIR, LATEST_MAC);
   const uploaded = builtAssets(input.version, input.options).map(path => basename(path));
@@ -490,7 +525,9 @@ async function main(): Promise<void> {
   const publicTags = options.local ? [] : capture('gh', [
     'api', `repos/${RELEASE_REPOSITORY}/git/matching-refs/tags/v0.`, '--paginate', '--jq', '.[].ref',
   ]).split('\n').map(tagName);
-  const version = nextVersion(now, [...sourceTags, ...publicTags]);
+  const version = options.local
+    ? nextLocalVersion(now, sourceTags, localVersions())
+    : nextVersion(now, [...sourceTags, ...publicTags]);
   const tag = `v${version}`;
   console.log(options.local ? `本地安装 ${version}（不打 tag、不上传）` : `发布 ${tag}`);
   // Notes are needed before packaging, because electron-builder writes them into latest-mac.yml.

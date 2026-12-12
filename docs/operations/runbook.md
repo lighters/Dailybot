@@ -554,15 +554,15 @@ pnpm exec electron-builder --projectDir desktop --mac --arm64 --publish never \
 
 ### 本地安装（`--local`）
 
-已知待办（2026-11-13）：独立目录构建不会生成 `app-update.yml`，后续下载更新会缺少缓存配置；
-`--local` 的目录包需专项补齐验证。要保留当前公开更新能力，可安装完整发布生成的 DMG；
-本次 `v0.20261113.0` 已从公开 DMG 安装，包含该配置，见[首发验收](2026-11-13-public-release-acceptance.md)。
+使用干净且已推送的 `main`，需要已装的客户端和匹配的签名证书，无需 `gh`。本地安装**不打 tag、不上传、不创建 Release**。
+版本号同时考虑源码仓库的 tag、已装应用和回退副本。通过 `/api/health` 或 `pnpm service status` 核实版本和提交。
+同日公开发布的版本必须高于本机版本，才能触发这台电脑的自动更新。
 
-前置条件与完整发布相同，只是不需要 `gh`（仍要求在 `main`、工作区干净、HEAD 已推送，这样装上的版本能追溯到提交）。版本号按同样规则从远端 tag 算出，但**不打 tag**；宿主的 `/api/health` 和 `pnpm service status` 用版本号加提交标识这次构建。同一天之后再做完整发布会用到同一个版本号，已装的本地版本不会被它更新（本机已经是更新的代码），第二天恢复正常。
-
-
-1. `pnpm check`、`pnpm build`、`pnpm payload`、`pnpm desktop:build`，`electron-builder --mac --arm64 --dir` 只生成签名后的 `mac-arm64/Dailybot.app`（不打 zip 和 DMG，省约一分钟）。
-2. 读 `pnpm service status --json`：服务必须已安装、由客户端托管，且宿主没有排队或运行中的任务（有则停止，等任务完成再跑）；由仓库托管的服务用 `pnpm service restart` 即可，不走这条路。
+1. 运行 `pnpm check`、`pnpm build`、`pnpm payload`、`pnpm desktop:build`。
+   `electron-builder --mac zip --arm64 --publish never` 在签名前写入 `app-update.yml`。只装签名应用，ZIP 留在本机。
+   核对应用标识、证书、更新源与缓存目录、宿主版本与提交。若本机版本在打包期间已有更新，重新检查版本递增。
+2. 读取 `pnpm service status --json`。服务须由客户端托管。宿主有任务排队、运行或无法核实任务数时停止安装。
+   由仓库托管的服务请用 `pnpm service restart`。
 3. 退出 Dailybot 客户端（AppleScript，最多等 30 秒），`pnpm service stop`。
 4. 把当前 `/Applications/Dailybot.app` 复制到更新器的回退位置 `~/Library/Application Support/Dailybot Updates/previous-app/Dailybot.app`（与应用内更新用的是同一份副本，回退步骤相同）。
 5. 用 `ditto` 把新应用复制到 `/Applications/.Dailybot.app.local-<时间>`，删掉旧应用后改名换入。

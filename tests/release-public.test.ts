@@ -41,6 +41,9 @@ const VERSION = `0.${DAY}.8`;
 const TAG = `v${VERSION}`;
 const ZIP = `Dailybot-${VERSION}-arm64-mac.zip`;
 const DMG = 'Dailybot-mac-arm64.dmg';
+const INSTALLED = '/Applications/Dailybot.app';
+const CANDIDATE = 'desktop/electron/dist/mac-arm64/Dailybot.app';
+const CHANNEL = `${CANDIDATE}/Contents/Resources/app-update.yml`;
 const zipBytes = Buffer.from('synthetic zip');
 let visibility: string;
 let remoteSha: string;
@@ -56,6 +59,8 @@ let privateAfterUpload: boolean;
 let missingDmg: boolean;
 let failUpload: boolean;
 let driftDuringBuild: 'head' | 'remote' | null;
+let localVersion: string;
+let localFailure: 'signature' | 'identity' | 'newer client' | 'bundle version' | 'config' | null;
 let virtualFiles: Map<string, string>;
 let originalArgv: string[];
 
@@ -84,13 +89,20 @@ beforeEach(() => {
   missingDmg = false;
   failUpload = false;
   driftDuringBuild = null;
+  localVersion = `0.${DAY}.7`;
+  localFailure = null;
   virtualFiles = new Map();
+  virtualFiles.set(CHANNEL, [
+    'provider: github', 'owner: lighters', 'repo: Dailybot-Releases', 'private: false',
+    'updaterCacheDirName: dailybot-desktop-updater',
+  ].join('\n'));
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(process, 'exit').mockImplementation(() => { throw new Error('release stopped'); });
   vi.mocked(existsSync).mockImplementation(path => !(missingDmg && String(path).endsWith(DMG)));
   vi.mocked(readFileSync).mockImplementation((path, options) => {
     const file = String(path);
+    if (file === CHANNEL) return localFailure === 'config' ? '' : virtualFiles.get(file)!;
     if (file.endsWith('build-info.json')) {
       return JSON.stringify({ version: VERSION, commit: buildSha, dirty: false, builtAt: new Date().toISOString() });
     }
@@ -134,7 +146,18 @@ beforeEach(() => {
     if (call === 'pnpm build') {
       if (driftDuringBuild === 'head') headSha = OTHER_SHA;
       if (driftDuringBuild === 'remote') remoteSha = OTHER_SHA;
+      if (localFailure === 'newer client') localVersion = VERSION;
       return '';
+    }
+    if (call.startsWith('/usr/bin/plutil -extract CFBundleShortVersionString ')) {
+      if (call.endsWith(`${CANDIDATE}/Contents/Info.plist`)) return localFailure === 'bundle version' ? localVersion : VERSION;
+      if (call.includes('/previous-app/')) return `0.${DAY}.6`;
+      if (call.endsWith(`${INSTALLED}/Contents/Info.plist`)) return localVersion;
+    }
+    if (call.endsWith('scripts/service.ts status --json')) {
+      // Exercise the real local checks but stop before any client or service mutation.
+      const status = { installed: true, source: 'app', health: { ok: true, activeTasks: 1 } };
+      return JSON.stringify({ ok: true, status });
     }
     if (call.startsWith('pnpm ') || call.startsWith('git tag ') || call.startsWith('git push ') || call.startsWith('gh release ')) {
       return '';
@@ -143,6 +166,10 @@ beforeEach(() => {
   });
   vi.mocked(spawnSync).mockImplementation((command, args) => {
     const call = [String(command), ...(args as string[])].join(' ');
+    if (command === '/usr/bin/codesign') {
+      const check = call.includes(' -R ') ? 'identity' : 'signature';
+      return { status: localFailure === check ? 1 : 0 } as ReturnType<typeof spawnSync>;
+    }
     if (privateAfterUpload && call.startsWith('gh release upload')) visibility = 'private';
     return { status: failUpload && call.startsWith('gh release upload') ? 1 : 0 } as ReturnType<typeof spawnSync>;
   });
@@ -188,6 +215,8 @@ test('publishes installers and updater files publicly while source tags remain o
   );
   expect(uploaded.every(call => call.includes(PUBLIC_REPO))).toBe(true);
   const packaging = calls.find(call => call.includes('electron-builder'))!;
+  expect(packaging[packaging.indexOf('--mac') + 1]).toBe('--arm64');
+  expect(calls.some(call => call[0] === '/usr/bin/plutil' || call[0] === '/usr/bin/codesign')).toBe(false);
   expect(packaging).toContain(`-c.dmg.artifactName=${DMG}`);
   expect(packaging).toContain('-c.publish.repo=Dailybot-Releases');
   expect(packaging).toContain('-c.publish.private=false');
@@ -202,13 +231,32 @@ test('refuses a private distribution repository before building or tagging', asy
   expect(commandCalls().some(call => call[0] === 'pnpm' || call.includes('create') || call[1] === 'push')).toBe(false);
 });
 
-test('local mode does not query the public repository even if it does not exist', async () => {
+test('local builds use the ZIP target for signed update metadata without uploading, then enforce the idle check', async () => {
   process.argv.push('--local');
-  buildSha = OTHER_SHA; // Stop before installation, after proving local preflight/version/build use no public API.
-  await expect(import('../scripts/release.js')).rejects.toThrow();
-  expect(commandCalls().some(call => call[0] === 'gh')).toBe(false);
-  expect(commandCalls().some(call => call.includes('--dir'))).toBe(true);
-  expect(commandCalls().some(call => call[1] === 'push')).toBe(false);
+  await expect(import('../scripts/release.js')).rejects.toThrow('release stopped');
+  const calls = commandCalls();
+  const packaging = calls.find(call => call.includes('electron-builder'))!;
+  expect(packaging.slice(packaging.indexOf('--mac'), packaging.indexOf('--publish') + 2))
+    .toEqual(['--mac', 'zip', '--arm64', '--publish', 'never']);
+  expect(packaging).toContain(`-c.extraMetadata.version=${VERSION}`);
+  expect(calls).toContainEqual(['/usr/bin/codesign', '--verify', '--deep', '--strict', CANDIDATE]);
+  expect(calls).toContainEqual([
+    '/usr/bin/codesign', '--verify', '-R', '=identifier "com.dailybot.desktop" and certificate leaf = H"synthetic-signing-identity"',
+    INSTALLED, CANDIDATE,
+  ]);
+  expect(console.error).toHaveBeenCalledWith(expect.stringContaining('1 项任务'));
+  expect(calls.some(call => call[0] === 'gh' || call[1] === 'push' || (call[1] === 'tag' && !call.includes('--list')))).toBe(false);
+  expect(calls.some(call => call.includes('stop') || call[0] === 'ditto' || call[0] === 'osascript')).toBe(false);
+});
+
+test.each([
+  ['config', 'app-update.yml'], ['signature', '签名'], ['identity', '签名'],
+  ['newer client', '版本未递增'], ['bundle version', '版本不一致'],
+] as const)('local mode aborts for %s before touching the service', async (problem, reason) => {
+  process.argv.push('--local');
+  localFailure = problem;
+  await expect(import('../scripts/release.js')).rejects.toThrow(reason);
+  expect(commandCalls().some(call => call.includes('scripts/service.ts') || call[0] === 'osascript' || call[0] === 'ditto')).toBe(false);
 });
 
 test.each(['head', 'build', 'remote'] as const)('refuses a changed %s SHA before creating source tags', async kind => {

@@ -1,6 +1,10 @@
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { BuildInfo } from '../../src/app/build-info.js';
+import { RELEASE_NAME, RELEASE_OWNER } from '../../src/contracts/release.js';
 import { UPDATES_DIR } from '../../desktop/electron/src/updates/state.js';
+import { nextVersion } from './version.js';
 
 /** Where the desktop client is installed; `pnpm release --local` replaces this bundle in place. */
 export const INSTALLED_APP = '/Applications/Dailybot.app';
@@ -19,7 +23,7 @@ export const busyHost = (active: number): string =>
 export interface InstallTarget {
   installed: boolean;
   source: 'app' | 'repo';
-  activeTasks: number;
+  activeTasks: number | null;
   healthy: boolean;
   version: BuildInfo | null;
 }
@@ -29,9 +33,43 @@ export function updatesRoot(home: string): string {
   return join(home, UPDATES_DIR);
 }
 
+// Use exactly the YAML parser and version ordering used by the pinned updater, without starting Electron.
+function updaterRequire() {
+  return createRequire(createRequire(import.meta.url).resolve('electron-updater'));
+}
+
+export function assertUpdateChannel(yaml: string): void {
+  const parser: { load(text: string): unknown } = updaterRequire()('js-yaml');
+  const feed = {
+    provider: 'github', owner: RELEASE_OWNER, repo: RELEASE_NAME, private: false,
+    updaterCacheDirName: 'dailybot-desktop-updater',
+  };
+  try {
+    if (isDeepStrictEqual(parser.load(yaml), feed)) return;
+  } catch {
+    // Never echo a parser diagnostic containing the packaged configuration.
+  }
+  throw new Error('应用内的 app-update.yml 缺失或与正式更新源不符，已停止安装');
+}
+
+export function assertLocalUpgrade(candidate: string, installed: string[]): void {
+  const semver: { valid(version: string): string | null; gt(a: string, b: string): boolean } = updaterRequire()('semver');
+  if (semver.valid(candidate) !== candidate || installed.some(value => semver.valid(value) !== value || !semver.gt(candidate, value))) {
+    throw new Error('本机版本无法识别或待安装版本未递增，已停止安装');
+  }
+}
+
+/** Local installs leave no tag. Include both on-disk versions in the Shanghai day's sequence. */
+export function nextLocalVersion(now: Date, tags: string[], installed: string[]): string {
+  const version = nextVersion(now, [...tags, ...installed.map(value => `v${value}`)]);
+  assertLocalUpgrade(version, installed);
+  return version;
+}
+
 export function localInstallProblems(target: InstallTarget): string[] {
   if (!target.installed) return [PROBLEM_NOT_INSTALLED];
   if (target.source === 'repo') return [PROBLEM_REPO_HOSTED];
+  if (target.activeTasks === null) return ['暂时无法核实宿主上的任务数，等服务恢复后再试'];
   return target.activeTasks > 0 ? [busyHost(target.activeTasks)] : [];
 }
 
@@ -70,7 +108,8 @@ export function parseServiceStatus(json: string): InstallTarget {
   return {
     installed: status.installed,
     source: status.source,
-    activeTasks: typeof activeTasks === 'number' ? activeTasks : 0,
+    activeTasks: typeof activeTasks === 'number' && Number.isSafeInteger(activeTasks) && activeTasks >= 0
+      ? activeTasks : status.running === false && status.health === null ? 0 : null,
     healthy: health?.ok === true,
     version: buildInfo(status.version),
   };
