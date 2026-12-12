@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { Icon } from './icons';
 import { SettingsButton } from './SettingsButton';
-import './app-mark.css';
-import './welcome-work.css';
 
 const examples = [
   {

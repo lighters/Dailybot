@@ -95,7 +95,8 @@ describe('roster responsibility', () => {
     expect(html).toContain('主助手，Daily的职责，2 项任务，2 件待处理，3 条未查看的计划结果');
     expect(html).not.toContain('上次任务失败');
     expect(html).not.toContain('bot-status failed');
-    expect(html.match(/<button/g)).toHaveLength(7);
+    expect(html.match(/aria-label="插件市场"/g)).toHaveLength(1);
+    expect(html.match(/<button/g)).toHaveLength(8);
   });
 
   it('keeps an idle failure and unread results visible together, without inventing a blocked state', () => {

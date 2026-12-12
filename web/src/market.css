@@ -1,5 +1,3 @@
-@import './app-mark.css';
-
 .settings-pane[data-section="connections"] .settings-page { gap:var(--space-5); }
 @media (min-width:801px) {
   .settings-pane[data-section="connections"] { padding-top:36px; }

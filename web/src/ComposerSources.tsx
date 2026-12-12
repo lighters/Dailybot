@@ -5,7 +5,6 @@ import { appChoices, appMention, clearMention, filterChoices, type AppChoice, ty
 import { loadCatalog } from './connector-catalog';
 import { Icon } from './icons';
 import { escapeField } from './modal';
-import './composer-sources.css';
 
 type Selection = { botId: string; draft: string; mention?: AppMention; query: string; index: number };
 type Props = {

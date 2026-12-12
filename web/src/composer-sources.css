@@ -1,5 +1,3 @@
-@import './app-mark.css';
-
 .composer-shell:has(> .composer-sources) { position:relative; }
 .composer-sources {
   position:absolute;

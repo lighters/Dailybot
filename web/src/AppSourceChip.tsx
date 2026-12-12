@@ -3,7 +3,6 @@ import type { AppSource } from '../../src/contracts/app-source';
 import { appName, connectorUsable, grantTitle, loadCatalog } from './connector-catalog';
 import { Icon } from './icons';
 import { useMarketRevision } from './market-changes';
-import './app-source.css';
 
 type Props = {
   botId: string;

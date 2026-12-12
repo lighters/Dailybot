@@ -14,23 +14,24 @@
   content:"";
   width:65%;
   height:65%;
-  background:currentColor;
-  mask:var(--glyph) center / contain no-repeat;
+  background-position:center;
+  background-size:contain;
+  background-repeat:no-repeat;
+  mask-position:center;
+  mask-size:contain;
+  mask-repeat:no-repeat;
 }
-.app-mark[data-app="wecom"] { --glyph:url(/apps/wecom.svg); color:light-dark(#2475e0,#69abff); }
-.app-mark[data-app="feishu"]::before { mask:none; background:url(/apps/feishu.svg) center / contain no-repeat; }
-.app-mark[data-app="gitee"] { --glyph:url(/apps/gitee.svg); color:light-dark(#cf1322,#ff656c); }
-.app-mark[data-app="github"] { --glyph:url(/apps/github.svg); }
-.app-mark[data-app="notion"] { --glyph:url(/apps/notion.svg); }
-.app-mark[data-app="imap"] { --glyph:url(/apps/mail.svg); }
-.app-mark[data-app="wecom-dayuan"] { --glyph:url(/apps/group.svg); }
-.app-mark:is([data-app="imap"],[data-app="wecom-dayuan"])::before {
-  mask:none;
-  background:var(--glyph) center / contain no-repeat;
-  filter:invert(var(--invert,0));
-  opacity:.72;
+.app-mark:is([data-app="wecom"],[data-app="gitee"],[data-app="notion"],[data-app="github"])::before {
+  background-color:currentColor;
 }
-:root[data-theme="dark"] .app-mark { --invert:1; }
+.app-mark[data-app="wecom"]::before { mask-image:url(/apps/wecom.svg); color:light-dark(#2475e0,#69abff); }
+.app-mark[data-app="feishu"]::before { background-image:url(/apps/feishu.svg); }
+.app-mark[data-app="gitee"]::before { mask-image:url(/apps/gitee.svg); color:light-dark(#cf1322,#ff656c); }
+.app-mark[data-app="github"]::before { mask-image:url(/apps/github.svg); }
+.app-mark[data-app="notion"]::before { mask-image:url(/apps/notion.svg); }
+.app-mark[data-app="imap"]::before { background-image:url(/apps/mail.svg); opacity:.72; }
+.app-mark[data-app="wecom-dayuan"]::before { background-image:url(/apps/group.svg); opacity:.72; }
+:root[data-theme="dark"] .app-mark:is([data-app="imap"],[data-app="wecom-dayuan"])::before { filter:invert(1); }
 @media (prefers-color-scheme:dark) {
-  :root:not([data-theme="light"]) .app-mark { --invert:1; }
+  :root:not([data-theme="light"]) .app-mark:is([data-app="imap"],[data-app="wecom-dayuan"])::before { filter:invert(1); }
 }
