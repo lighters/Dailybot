@@ -298,6 +298,7 @@ export function App() {
   }
   async function openPage(page: Deliverable) {
     setReturnToGoal(undefined);
+    const request = ++pageRequest.current;
     if (!page.page && page.excluded !== false) {
       openResult(page);
       return;
@@ -309,12 +310,13 @@ export function App() {
       let conversation = page.groupId ? `${GROUP_PREFIX}${page.groupId}` : page.botId;
       if (!page.groupId) {
         const task = await api<TaskRecord>(`/api/tasks/${encodeURIComponent(page.taskId)}`);
+        if (request !== pageRequest.current) return;
         if (task.parentTaskId && task.origin === 'delegation') {
           const parent = await api<TaskRecord>(`/api/tasks/${encodeURIComponent(task.parentTaskId)}`);
           conversation = parent.botId;
         }
       }
-      if (selectedRef.current !== origin) return;
+      if (request !== pageRequest.current || selectedRef.current !== origin) return;
       if (conversation !== selectedRef.current) {
         pendingPage.current = { page, conversation };
         switchBot(conversation);
@@ -322,7 +324,7 @@ export function App() {
         void hydratePage(page, conversation);
       }
     } catch (e) {
-      setError((e as Error).message);
+      if (request === pageRequest.current) setError((e as Error).message);
     }
   }
   const updateOpenPage = useCallback((page: Deliverable) => {
@@ -1041,7 +1043,7 @@ export function App() {
       name, prompt: task.prompt, taskId: task.taskId,
       source: {
         taskId: task.taskId, title: name, createdAt: result.createdAt, version: result.version,
-        snapshotNotes: task.libraryContext?.length ?? 0,
+        snapshotNotes: task.librarySnapshot?.length ?? task.libraryContext?.length ?? 0,
       },
     });
   }
@@ -1238,6 +1240,7 @@ export function App() {
     else openPanel(section);
   }
   function closePanel() {
+    pageRequest.current += 1;
     cancelPendingOpen();
     setPanel(undefined);
     setRoutineDraft(undefined);

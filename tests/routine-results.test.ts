@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
 import type { BotRoutine } from '../src/bots/workspace.js';
@@ -21,6 +21,7 @@ beforeEach(async () => {
   botId = app.bots.create({ name: '项目秘书', purpose: '整理每周决定' }, 'secretary').bot.botId;
 });
 afterEach(async () => {
+  vi.useRealTimers();
   await app.close();
   await rm(dir, { recursive: true, force: true });
 });
@@ -61,6 +62,37 @@ test('a plan only saves with explicit consent and each new period has its own or
   expect(saved(after)).toBeUndefined();
   const ids = app.goals.progress(goal.goalId).runs.flatMap(item => item.deliverable?.id ?? []).sort();
   expect(ids).toEqual([deliverableId(manual.taskId), deliverableId(due.taskId)].sort());
+});
+
+test('a full edit that changes only delivery options preserves the actual due time, even when overdue', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-01T03:00:00Z'));
+  const original = plan();
+  const patch = { prompt: input.prompt, name: input.name, schedule: original.schedule, saveResults: false };
+  vi.setSystemTime(new Date('2026-12-01T03:59:59Z'));
+  const off = app.workspace.updateRoutine(botId, original.id, patch, original.revision);
+  expect(off.nextRunAt).toBe('2026-12-01T04:00:00.000Z');
+  vi.setSystemTime(new Date('2026-12-01T04:45:00Z'));
+  const on = app.workspace.updateRoutine(botId, off.id, { ...patch, saveResults: true }, off.revision);
+  expect(on.nextRunAt).toBe(original.nextRunAt);
+  const shifted = app.workspace.updateRoutine(botId, on.id, {
+    schedule: { kind: 'interval', intervalMinutes: 30 },
+  }, on.revision);
+  expect(shifted.nextRunAt).toBe('2026-12-01T05:15:00.000Z');
+});
+
+test('an equivalent calendar edit never skips an admission waiting for the host', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
+  const schedule = { kind: 'calendar' as const, timeZone: 'Asia/Shanghai' as const, weekdays: [1, 2, 3], times: ['09:00', '12:00'] };
+  const original = app.workspace.createRoutine(botId, { ...input, intervalMinutes: undefined, schedule });
+  vi.setSystemTime(new Date('2026-12-01T02:00:00Z'));
+  const edited = app.workspace.updateRoutine(botId, original.id, {
+    schedule: { ...schedule, times: ['12:00', '09:00'], weekdays: [3, 2, 1, 1] }, saveResults: true,
+  }, original.revision);
+  expect(edited.nextRunAt).toBe('2026-12-01T01:00:00.000Z');
+  app.workspace.tick(Date.now());
+  expect(app.tasks.list(botId).filter(task => task.routineExecution?.saveResults)).toHaveLength(1);
 });
 
 test('replay and startup never undo a manual removal, manual re-save is credited to the user', async () => {

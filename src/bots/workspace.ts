@@ -335,9 +335,12 @@ export class WorkspaceService {
     if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !editable.includes(key))) throw new AppError('计划修改内容无效');
     const trigger = 'trigger' in patch ? (patch.trigger ? validateMailTrigger(patch.trigger) : undefined) : record.trigger;
     if (record.trigger && !trigger && !patch.schedule) throw new AppError(MAIL_NEEDS_SCHEDULE);
+    // The editor sends the entire form. Recomputing an unchanged schedule can postpone a due or budget-blocked run.
+    const requested = !trigger && 'schedule' in patch ? validateSchedule(patch.schedule) : undefined;
+    const retime = requested && (Boolean(record.trigger) || JSON.stringify(requested) !== JSON.stringify(validateSchedule(record.schedule)));
     const schedule = trigger
       ? (record.trigger ? record.schedule! : mailPlaceholder(new Date().toISOString()))
-      : 'schedule' in patch ? this.preparedSchedule(patch.schedule) : record.schedule!;
+      : retime ? this.preparedSchedule(requested) : record.schedule!;
     const source = 'source' in patch ? validatedSource(this.store, botId, patch.source ?? undefined) : record.source;
     // An unchanged end date is kept as it is: renaming a plan that already ended must not fail on its old date.
     const until = !('until' in patch) || patch.until === record.until ? record.until : validatedUntil(patch.until);
@@ -364,7 +367,7 @@ export class WorkspaceService {
       ...(until ? { until } : {}), ...(onlyChanges ? { notifyOnlyOnChange: true } : {}), ...(skillId ? { skillId } : {}),
       intervalMinutes: schedule.kind === 'interval' ? schedule.intervalMinutes : undefined,
       ...(trigger ? { trigger } : {}),
-      ...(patch.schedule && !trigger ? { nextRunAt: nextOccurrence(schedule, Date.now()) } : {}),
+      ...(retime ? { nextRunAt: nextOccurrence(schedule, Date.now()) } : {}),
       revision: record.revision + 1, updatedAt };
     this.store.put('bot-routine', id, next); return next;
   }

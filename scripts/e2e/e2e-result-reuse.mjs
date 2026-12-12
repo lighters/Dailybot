@@ -23,6 +23,25 @@ async function rail(page, selector) {
   await page.locator('.sidebar.open').waitFor({ state: 'detached' });
 }
 
+async function delayOpen(page, history) {
+  const url = `${base}/api/tasks/${seed.amended.taskId}`;
+  await button(history, '按此方式定时做').waitFor();
+  const { promise, resolve } = Promise.withResolvers();
+  await page.route(url, async route => {
+    await promise;
+    await route.continue();
+  }, { times: 1 });
+  const request = page.waitForRequest(url);
+  await button(history, '打开第 2 版').click();
+  await request;
+  return async () => {
+    const response = page.waitForResponse(url);
+    resolve();
+    await (await response).finished();
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  };
+}
+
 try {
   const source = await request(`/api/tasks/${seed.first.taskId}`);
   const amended = await request(`/api/tasks/${seed.amended.taskId}`);
@@ -59,11 +78,24 @@ try {
     assert.equal(await form.locator('input[maxlength="60"]').inputValue(), seed.first.title);
     assert.equal(await form.locator('textarea').inputValue(), source.prompt);
     assert.equal(await form.getByRole('radio', { name: /固定当时/u }).isChecked(), true);
+    assert.equal(source.libraryContext.length, 6);
+    assert.equal(source.librarySnapshot.length, 8);
+    assert.match(await form.locator('.routine-source-choice').innerText(), /固定当时的 8 篇资料快照/u);
     assert.match(await form.locator('legend').innerText(), /第 1 版/u);
     assert.equal((await plans(seed.owner)).length, before.length);
     await page.screenshot({ path: join(out, `reuse-${width}-${colorScheme}.png`) });
     if (width === 1280) {
+      await page.route(`**/api/bots/${seed.owner}/connectors/imap`, route => route.fulfill({
+        json: { resources: ['INBOX'], titles: { INBOX: '项目秘书收件箱' } },
+      }));
+      const schedule = form.getByLabel('执行计划', { exact: false });
+      await schedule.selectOption('mail');
+      const folders = form.getByLabel('邮箱文件夹', { exact: false });
+      await folders.selectOption({ label: '项目秘书收件箱' });
+      assert.equal(await folders.inputValue(), 'INBOX');
+      await schedule.selectOption('daily');
       await form.getByRole('radio', { name: /最新资料/u }).check();
+      assert.match(await form.locator('.routine-source-choice').innerText(), /不沿用原先的筛选和临时附件/u);
       const receipt = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/routines'));
       await button(form, '添加计划').click();
       const response = await receipt;
@@ -83,11 +115,18 @@ try {
     await reader.getByText('林宁跟进验收。', { exact: false }).waitFor();
     await button(reader, '历史与管理').click();
     await button(history, '打开第 2 版').waitFor();
+    const lateResponse = width === 1280 ? await delayOpen(page, history) : undefined;
     await button(history, '按此方式定时做').click();
     await form.waitFor();
     assert.equal(await form.locator('input[maxlength="60"]').inputValue(), seed.amended.title);
     assert.equal(await form.locator('textarea').inputValue(), amended.prompt);
     assert.match(await form.locator('legend').innerText(), /第 2 版/u);
+    if (lateResponse) {
+      await form.locator('textarea').fill('每周五核对验收记录');
+      await lateResponse();
+      assert.equal(await reader.count(), 0, 'an old task lookup cannot interrupt this draft');
+      assert.equal(await form.locator('textarea').inputValue(), '每周五核对验收记录');
+    }
     await button(form, '取消').click();
     await button(page, '关闭面板').click();
     await rail(page, startInGroup ? `.group-item[aria-label^="打开群聊 ${seed.groupName}"]` : `.bot-item[data-bot-id="${seed.other}"]`);

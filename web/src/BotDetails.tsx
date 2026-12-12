@@ -167,6 +167,7 @@ function dryRunLine(result: MailDryRun): string {
 const upcomingTime = (iso: string) => new Date(iso).toLocaleString('zh-CN', {
   timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit',
 });
+const shanghaiMinute = (iso: string) => new Date(Date.parse(iso) + 8 * 3_600_000).toISOString().slice(0, 16);
 // Plans run on this computer's host, not in a cloud: say so where plans are listed and made (R5-07).
 const ROUTINES_RUN_HERE = `计划由这台电脑上的 Dailybot 执行，结果发回这个聊天。${WHEN_MAC_IS_AWAY}`;
 const MAIN_ROLE = '接收你的目标，可以把明确的子任务交给专业助手，并汇总结果。';
@@ -322,6 +323,7 @@ export function BotDetails(props: BotDetailsProps) {
   // undefined until read: the folders granted to this assistant, by id with the names to show.
   const [mailFolders, setMailFolders] = useState<{ id: string; name: string }[]>();
   const [mailFoldersFailed, setMailFoldersFailed] = useState(false);
+  const [mailRead, setMailRead] = useState(0);
   const [dryRun, setDryRun] = useState<string>();
   const [scheduleTime, setScheduleTime] = useState('09:00');
   const [weekdays, setWeekdays] = useState<number[]>([1]);
@@ -470,13 +472,20 @@ export function BotDetails(props: BotDetailsProps) {
       setCapabilities(updated);
     });
   }
-  function loadMailFolders() {
+  // Both an empty form and one opened directly from a document need the current author's grant.
+  useEffect(() => {
+    if (!addingRoutine || scheduleMode !== 'mail') return;
+    let active = true;
+    setMailFolders(undefined);
     setMailFoldersFailed(false);
     api<{ resources: string[]; titles: Record<string, string> }>(`/api/bots/${bot.botId}/connectors/imap`).then(
-      grant => setMailFolders(grant.resources.map(id => ({ id, name: grant.titles[id] ?? mailFolderName(id) }))),
-      () => setMailFoldersFailed(true),
+      grant => {
+        if (active) setMailFolders(grant.resources.map(id => ({ id, name: grant.titles[id] ?? mailFolderName(id) })));
+      },
+      () => { if (active) setMailFoldersFailed(true); },
     );
-  }
+    return () => { active = false; };
+  }, [addingRoutine, scheduleMode, bot.botId, mailRead]);
   // 试一下 judges the saved conditions; with edits in the form it would answer for something else.
   function mailDraftChanged(r: Routine): boolean {
     const saved = r.trigger;
@@ -522,11 +531,10 @@ export function BotDetails(props: BotDetailsProps) {
     setMailFrom(r?.trigger?.from ?? '');
     setMailSubject(r?.trigger?.subject ?? '');
     setDryRun(undefined);
-    loadMailFolders();
     setIntervalMinutes(schedule?.kind === 'interval' ? schedule.intervalMinutes : (r?.intervalMinutes ?? 1440));
     setScheduleTime(schedule?.kind === 'calendar' ? schedule.times.join(', ') : '09:00');
     setWeekdays(schedule?.kind === 'calendar' ? schedule.weekdays : [1]);
-    setOnceAt(schedule?.kind === 'once' ? new Date(new Date(schedule.at).getTime() + 8 * 3600000).toISOString().slice(0, 16) : '');
+    setOnceAt(schedule?.kind === 'once' ? shanghaiMinute(schedule.at) : '');
     setUntil(r?.until ?? '');
     setOnlyChanges(r?.notifyOnlyOnChange === true);
     setSaveResults(r?.saveResults === true);
@@ -536,6 +544,8 @@ export function BotDetails(props: BotDetailsProps) {
     if (scheduleMode === 'interval') return { kind: 'interval', intervalMinutes: interval };
     if (scheduleMode === 'once') {
       if (!onceAt) throw new Error('请选择一次性执行时间');
+      const previous = editingRoutine?.schedule;
+      if (previous?.kind === 'once' && !editingRoutine?.trigger && onceAt === shanghaiMinute(previous.at)) return previous;
       return { kind: 'once', at: new Date(`${onceAt}:00+08:00`).toISOString() };
     }
     const times = scheduleTime.split(/[,，、\s]+/).filter(Boolean);
@@ -549,7 +559,14 @@ export function BotDetails(props: BotDetailsProps) {
   function previewRuns(): string[] {
     if (scheduleMode === 'mail') return [];
     try {
-      return upcomingRuns(routineSchedule(), Date.now(), PREVIEW_RUNS, scheduleMode === 'once' ? undefined : until || undefined);
+      const schedule = routineSchedule();
+      const from = Date.now();
+      const due = Date.parse(editingRoutine?.nextRunAt ?? '');
+      const saved = editingRoutine?.schedule;
+      const sameInterval = schedule.kind === 'interval' && saved?.kind === 'interval'
+        && saved.intervalMinutes === schedule.intervalMinutes && !editingRoutine?.paused && due > from;
+      const start = sameInterval ? due - schedule.intervalMinutes * 60_000 : from;
+      return upcomingRuns(schedule, start, PREVIEW_RUNS, scheduleMode === 'once' ? undefined : until || undefined);
     } catch {
       return [];
     }
@@ -743,9 +760,11 @@ export function BotDetails(props: BotDetailsProps) {
                   {mailFoldersFailed ? (
                     <p className="details-caption panel-row-warning">
                       {MAIL_FOLDERS_FAILED}
-                      <button type="button" className="routine-inline-action" onClick={loadMailFolders}>重新读取</button>
+                      <button type="button" className="routine-inline-action" onClick={() => setMailRead(n => n + 1)}>重新读取</button>
                     </p>
-                  ) : mailFolders && mailFolders.length === 0 ? (
+                  ) : !mailFolders ? (
+                    <p className="details-caption" role="status">正在读取已授权的邮箱文件夹…</p>
+                  ) : mailFolders.length === 0 ? (
                     <p className="details-caption panel-row-warning">{NO_MAIL_FOLDER}</p>
                   ) : (
                     <label>
@@ -879,7 +898,7 @@ export function BotDetails(props: BotDetailsProps) {
                       onChange={() => setSource({ ...source, materials: 'snapshot' })}
                     />
                     {!draftSource ? '固定当时的资料快照' : draftSource.snapshotNotes
-                      ? `固定当时的 ${draftSource.snapshotNotes} 篇资料快照` : '固定当时的输入（仅原请求和成果）'}
+                      ? `固定当时的 ${draftSource.snapshotNotes} 篇资料快照` : '固定当时的输入（没有附带资料）'}
                   </label>
                   <label>
                     <input
@@ -891,6 +910,12 @@ export function BotDetails(props: BotDetailsProps) {
                     每次读取这个助手的最新资料
                   </label>
                   <p className="details-caption">届时以这份成果和当时的请求为基准重做，不读取之后的聊天。</p>
+                  <p className="details-caption">
+                    {source.materials === 'latest'
+                      ? '按运行时的资料库读取，不沿用原先的筛选和临时附件。'
+                      : '沿用当时的资料摘要和附件，检索限于快照中仍有效的资料。'}
+                    记忆、目标和应用权限以运行时为准。
+                  </p>
                   {editingRoutine?.source && (
                     <button type="button" className="routine-source-release" disabled={busy} onClick={() => setSource(undefined)}>
                       解除绑定，改为按当时的聊天执行
@@ -902,7 +927,7 @@ export function BotDetails(props: BotDetailsProps) {
               <div className="routine-form-actions">
                 <button
                   className="details-primary"
-                  disabled={busy || (scheduleMode === 'mail' && (mailFoldersFailed || mailFolders?.length === 0))}
+                  disabled={busy || (scheduleMode === 'mail' && (mailFoldersFailed || !mailFolders?.length))}
                 >
                   {editingRoutine ? '保存计划' : '添加计划'}
                 </button>

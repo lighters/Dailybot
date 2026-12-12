@@ -73,6 +73,8 @@ try {
     const form = page.locator('.details-form');
     const name = `项目周会 · ${width}`;
     await form.locator('input[maxlength="60"]').fill(name);
+    await form.getByLabel('执行计划', { exact: false }).selectOption('interval');
+    await form.locator('input[type=number]').fill('60');
     const choice = form.getByRole('checkbox', { name: /自动保存每次交付/u });
     assert.equal(await choice.isChecked(), false);
     await choice.check();
@@ -98,7 +100,8 @@ try {
     assert.equal(document.deliverable.rootId, result.deliverable.id);
     assert.equal(document.content, actual.response);
     await choice.uncheck();
-    await receipt(page, 'PATCH', `${plans}/${created.id}`, 200, button(form, '保存计划'));
+    const off = await receipt(page, 'PATCH', `${plans}/${created.id}`, 200, button(form, '保存计划'));
+    assert.equal(off.nextRunAt, created.nextRunAt, 'changing automatic saving must not postpone the next run');
     await row.click();
     assert.equal(await choice.isChecked(), false);
     await run(page, created.id, false);
