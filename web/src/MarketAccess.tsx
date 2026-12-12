@@ -2,6 +2,9 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
 import type { ConnectorResource } from '../../src/connectors/framework/contract';
 import { appName, grantTitle, sendOnly, serviceDomain } from './connector-catalog';
+import { wecomPageKind } from '../../src/contracts/app-source';
+import { readCheckKind } from '../../src/contracts/read-check';
+import { MarketDraftActions } from './MarketDraftActions';
 import { Icon } from './icons';
 import { LinkGrant } from './LinkGrant';
 import { linkSource } from './work-link-draft';
@@ -38,7 +41,8 @@ export function MarketAccess({ entry, grant, assistant, picking, disabled, onPic
   const resource = link ? direct?.resource ?? '' : readable.length === 1 ? readable[0] : readable.includes(chosen) ? chosen : '';
   const prompt = resource && sourcePrompt(entry.id, resource, titles[resource]);
   const revision = entry.install?.revision;
-  const ready = prompt && revision !== undefined;
+  const source = prompt && revision !== undefined ? { connectorId: entry.id, resource, revision } : undefined;
+  const wecomPage = wecomPageKind(entry.id, resource, titles[resource]);
   useLayoutEffect(() => {
     if (!picking && first.current) return;
     first.current = false;
@@ -117,17 +121,21 @@ export function MarketAccess({ entry, grant, assistant, picking, disabled, onPic
                 </select>
               )}
             </label>
-            <SettingsButton
-              className="primary"
-              data-market-prepare={entry.id}
-              disabled={disabled || !ready}
-              onClick={() => {
-                if (prompt && revision !== undefined) assistant.onPrepare(prompt, { connectorId: entry.id, resource, revision });
-              }}
-            >{assistant.hasDraft ? '附到草稿' : '起草任务'}</SettingsButton>
+            <MarketDraftActions
+              key={resource}
+              appId={entry.id}
+              botId={assistant.botId}
+              source={source}
+              receipt={{ service: appName(entry), title: grantTitle(titles, resource), wecomPage }}
+              disabled={disabled}
+              hasDraft={assistant.hasDraft}
+              onPrepare={() => { if (prompt && source) assistant.onPrepare(prompt, source); }}
+              onReload={onReload}
+            />
           </div>
-          <p>{link?.kind === 'wiki' ? '本次只读已核对的原文档。' : '这条消息仅能读取所选的应用资料。'}
-            {assistant.hasDraft ? '保留草稿正文，替换应用资料。' : '先生成草稿，由你发送。'}</p>
+          <p>{link?.kind === 'wiki' && '只读已核对的原文档。'}
+            {source && readCheckKind(entry.id, resource, wecomPage) && '试读不调用模型。'}
+            {assistant.hasDraft ? '保留草稿正文，替换应用资料。' : '起草后由你发送。'}</p>
         </>
       ) : resources.length ? (
         <p>已选会话仅支持确认后发送消息。要整理资料，请另选文档、日程或会议。</p>

@@ -17,6 +17,7 @@ const fixture = await managedWecomFixture(dir);
 const feishu = new FakeFeishu();
 const gitee: string[] = [];
 let issueState = 'open';
+let nextGiteeError: number | undefined;
 const unexpected: string[] = [];
 const models: { name: string; tools: string[]; evidence: boolean }[] = [];
 const repository = (name: string) => ({ full_name: `acme/${name}`, private: true });
@@ -27,6 +28,11 @@ const connectorFetch: ConnectorFetch = async (input, init) => {
   if (url.origin === 'https://gitee.com' && url.pathname.startsWith('/api/v5/') && (init?.method ?? 'GET') === 'GET') {
     const path = url.pathname.slice('/api/v5'.length);
     gitee.push(path);
+    if (nextGiteeError) {
+      const status = nextGiteeError;
+      nextGiteeError = undefined;
+      return Response.json({ message: 'synthetic-only' }, { status });
+    }
     if (url.searchParams.get('access_token') !== 'test-market-access') return Response.json({}, { status: 401 });
     if (path === '/user') return Response.json({ login: 'demo', name: '阿青' });
     if (path === '/user/repos') {
@@ -39,6 +45,7 @@ const connectorFetch: ConnectorFetch = async (input, init) => {
       html_url: 'https://gitee.com/acme/widgets/issues/I987',
     });
     if (path === '/repos/acme/widgets/issues/I987/comments') return Response.json([{ body: '已交给小林跟进。' }]);
+    if (path === '/repos/acme/docs/issues') return Response.json([]);
     if (path === '/repos/acme/widgets/issues') return Response.json([{
       number: 'I987', title: '批量导出进度', state: 'open', html_url: 'https://gitee.com/acme/widgets/issues/I987',
     }]);
@@ -79,6 +86,12 @@ server.get('/__e2e/state', () => ({
 server.post('/__e2e/wiki/move', () => {
   feishu.wikiDocument = DOC_ID;
   return { moved: true };
+});
+server.post<{ Params: { status: string } }>('/__e2e/gitee-next/:status', request => {
+  const status = Number(request.params.status);
+  assert([401, 403, 503].includes(status));
+  nextGiteeError = status;
+  return { status };
 });
 server.post<{ Params: { id: string } }>('/__e2e/next/:id', request => {
   switch (request.params.id) {

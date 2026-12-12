@@ -14,7 +14,7 @@ export function stepDuration(step: TaskStep): string {
   return `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
 }
 
-function ReadLink({ link }: { link: NonNullable<ReadEntry['link']> }) {
+export function ReadLink({ link }: { link: NonNullable<ReadEntry['link']> }) {
   return (
     <a className="app-read-link" href={link.url} target="_blank" rel="noopener noreferrer">
       {link.label}<span aria-hidden="true">↗</span>

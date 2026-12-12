@@ -10,7 +10,7 @@ export function supportsReads(task?: ReadTask): task is ReadTask {
   return !!task?.appSource && !task.messageRecalledAt && ['gitee', 'wecom', 'feishu'].includes(task.appSource.connectorId);
 }
 
-function linkLabel(url: string) {
+export function linkLabel(url: string) {
   if (url.startsWith('https://gitee.com/')) return /\/issues\//u.test(url) ? '打开 Issue' : '打开仓库';
   if (url.startsWith('https://doc.weixin.qq.com/')) return url.includes('/sheet/') ? '打开表格' : '打开文档';
   return '打开群聊';

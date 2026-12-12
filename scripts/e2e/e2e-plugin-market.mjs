@@ -215,6 +215,11 @@ async function wecom(page) {
   await checkbox(area, '文档 · 周报').check();
   await capture(page, 'wecom-picker');
   await save(page, 'wecom', ['page:doc_1']);
+  await button(area, '试读正文').click();
+  await area.locator('[data-read=read]', { hasText: '已读取 文档正文' }).waitFor();
+  assert.equal(await area.getByRole('link', { name: '打开文档' }).getAttribute('href'), 'https://doc.weixin.qq.com/doc/doc_1');
+  assert.equal((await state()).models.length, 2);
+  await capture(page, 'wecom-check');
   await prepare(page, 'wecom').click();
   await page.locator('.app-source-chip', { hasText: '文档 · 周报' }).waitFor();
   assert(!(await page.inputValue(composer)).includes('表格'));
