@@ -1017,9 +1017,18 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     const task = app.workspace.runRoutineNow(request.params.id, request.params.routineId, requestId, expectedRevision);
     return reply.code(202).send(presentTask(task));
   });
-  server.post<{ Params: { id: string; routineId: string }; Body: { paused: boolean } }>('/api/bots/:id/routines/:routineId/state', { schema: { body: {
-    type: 'object', additionalProperties: false, required: ['paused'], properties: { paused: { type: 'boolean' } },
-  } } }, async request => app.workspace.setRoutine(request.params.id, request.params.routineId, request.body.paused));
+  server.post<{
+    Params: { id: string; routineId: string };
+    Body: { paused: boolean; expectedRevision?: number };
+  }>('/api/bots/:id/routines/:routineId/state', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['paused'],
+      properties: { paused: { type: 'boolean' }, expectedRevision: { type: 'integer', minimum: 1 } },
+    } },
+  }, async request => {
+    const { paused, expectedRevision } = request.body;
+    return app.workspace.setRoutine(request.params.id, request.params.routineId, paused, expectedRevision);
+  });
   server.patch<{
     Params: { id: string; routineId: string };
     Body: { expectedRevision: number; patch: Parameters<Application['workspace']['updateRoutine']>[2] };

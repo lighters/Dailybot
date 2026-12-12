@@ -1321,8 +1321,13 @@ export function BotDetails(props: BotDetailsProps) {
                       disabled={busy || !active}
                       onToggle={() =>
                         void mutate(async () => {
-                          await api(`/api/bots/${bot.botId}/routines/${r.id}/state`, { paused: !r.paused });
-                          await refresh();
+                          try {
+                            await api(`/api/bots/${bot.botId}/routines/${r.id}/state`, {
+                              paused: !r.paused, expectedRevision: r.revision ?? 1,
+                            });
+                          } finally {
+                            await refresh();
+                          }
                         })
                       }
                       onEdit={() => openRoutine(r)}

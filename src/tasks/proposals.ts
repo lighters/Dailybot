@@ -275,6 +275,17 @@ export class ProposalService {
         typeof proposal.args.action === 'string'
           ? (proposal.args.action as RoutineArguments['action'])
           : 'create';
+      let expectedRevision = typeof proposal.args.expectedRevision === 'number' ? proposal.args.expectedRevision : undefined;
+      if (action === 'pause' || action === 'resume') {
+        // A confirmation may stay open across edits. Use the version this task saw even if the tool omitted it.
+        const task = this.store.get<TaskRecord>('task', proposal.taskId);
+        const seen = task?.routineContext?.find(plan => plan.id === proposal.args.routineId);
+        if (seen && expectedRevision !== undefined && expectedRevision !== seen.revision) {
+          throw new AppError('计划已更新，请重新查看后再操作。', 409);
+        }
+        expectedRevision ??= seen?.revision;
+        if (expectedRevision === undefined) throw new AppError('无法确认当时的计划版本，请重新查看后再操作。', 409);
+      }
       const applied = this.workspace.applyRoutineAction(
         proposal.botId,
         {
@@ -291,10 +302,7 @@ export class ProposalService {
             typeof proposal.args.routineId === 'string'
               ? proposal.args.routineId
               : undefined,
-          expectedRevision:
-            typeof proposal.args.expectedRevision === 'number'
-              ? proposal.args.expectedRevision
-              : undefined,
+          expectedRevision,
           schedule: proposal.args.schedule as RoutineArguments['schedule'],
           until: typeof proposal.args.until === 'string' ? proposal.args.until : undefined,
           notifyOnlyOnChange: typeof proposal.args.notifyOnlyOnChange === 'boolean' ? proposal.args.notifyOnlyOnChange : undefined,

@@ -453,8 +453,12 @@ export class WorkspaceService {
     this.store.put('bot-routine', id, next); return withIssueStatus(this.store, next);
   }
   updateRoutine(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) { return this.store.transaction(() => this.updateInternal(botId, id, patch, expectedRevision)); }
-  private stateInternal(botId: string, id: string, paused: boolean, goalId?: string) {
+  private stateInternal(botId: string, id: string, paused: boolean, options: { goalId?: string; expectedRevision?: number } = {}) {
     const record = this.routine(botId, id); if (typeof paused !== 'boolean') throw new AppError('计划状态无效');
+    const { goalId, expectedRevision } = options;
+    if (expectedRevision !== undefined && record.revision !== expectedRevision) {
+      throw new AppError('计划已更新，请重新查看后再操作。', 409);
+    }
     if (!paused) this.requireActive(botId);
     if (record.paused === paused && (goalId !== undefined || record.pausedByGoal === undefined)) return withIssueStatus(this.store, record);
     if (!paused && record.until && Date.now() >= untilEnds(record.until)) {
@@ -616,11 +620,13 @@ export class WorkspaceService {
     }));
     return withIssueStatus(this.store, this.routine(botId, id));
   }
-  setRoutine(botId: string, id: string, paused: boolean) { return this.store.transaction(() => this.stateInternal(botId, id, paused)); }
+  setRoutine(botId: string, id: string, paused: boolean, expectedRevision?: number) {
+    return this.store.transaction(() => this.stateInternal(botId, id, paused, { expectedRevision }));
+  }
   /** For a caller already in a transaction: a goal pausing or resuming its plans with its own state change. */
   /** A goal's own pause marks the plan, so resuming the goal can tell its pauses from the user's. */
   setRoutineInTransaction(botId: string, id: string, paused: boolean, goalId?: string) {
-    return this.stateInternal(botId, id, paused, goalId);
+    return this.stateInternal(botId, id, paused, { goalId });
   }
   private deleteInternal(botId: string, id: string, expectedRevision?: number) {
     const record = this.routine(botId, id); if (expectedRevision !== undefined && (!Number.isInteger(expectedRevision) || record.revision !== expectedRevision)) throw new AppError('计划版本已更新，请重新读取后再删除', 409); const next = { ...record, paused: true, deleted: true, revision: record.revision + 1, updatedAt: new Date().toISOString() };
@@ -664,7 +670,7 @@ export class WorkspaceService {
     }
     if (args.action === 'pause' || args.action === 'resume') {
       const routineId = text(args.routineId, '计划标识', 160);
-      const routine = this.setRoutine(botId, routineId, args.action === 'pause');
+      const routine = this.setRoutine(botId, routineId, args.action === 'pause', args.expectedRevision);
       return {
         routineId,
         summary: `已${args.action === 'pause' ? '暂停' : '恢复'}「${routine.name}」`,

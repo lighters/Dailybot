@@ -170,6 +170,72 @@ test.each([
   expect(task.routineExecution?.revision).toBe(edited.json().revision);
 });
 
+test.each([true, false])('pause or resume uses the displayed plan version (paused=%s)', async paused => {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  if (paused) app.workspace.setRoutine(botId, id, true);
+  const api = server = await createHttpServer(app);
+  const url = `/api/bots/${botId}/routines/${id}`;
+  const toggle = (expectedRevision: number) => api.inject({
+    method: 'POST', url: url + '/state', payload: { paused: !paused, expectedRevision },
+  });
+  const previous = current();
+  const edited = await api.inject({
+    method: 'PATCH', url, payload: { expectedRevision: previous.revision, patch: { appSource: null, issueWatch: null } },
+  });
+  expect(edited.statusCode).toBe(200);
+  for (const invalid of [0, 1.5]) expect((await toggle(invalid)).statusCode).toBe(400);
+  const stale = await toggle(previous.revision);
+  expect(stale.statusCode).toBe(409);
+  expect(stale.json().error).toContain('计划已更新');
+  expect(current()).toMatchObject({ paused, revision: edited.json().revision, nextRunAt: previous.nextRunAt });
+  const fresh = await toggle(edited.json().revision);
+  expect(fresh.statusCode).toBe(200);
+  expect(fresh.json()).toMatchObject({ paused: !paused, revision: edited.json().revision + 1 });
+  const olderClient = await api.inject({ method: 'POST', url: url + '/state', payload: { paused } });
+  expect(olderClient.statusCode).toBe(200);
+  expect(olderClient.json()).toMatchObject({ paused, revision: fresh.json().revision + 1 });
+  expect(app.tasks.list(botId)).toEqual([]);
+  expect(requests).toEqual([]);
+});
+
+test.each(['pause', 'resume'] as const)('a %s confirmation cannot act on a newly edited plan', action => {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  const paused = action === 'resume';
+  if (paused) app.workspace.setRoutine(botId, id, true);
+  const card = (requestId: string, expectedRevision?: number) => {
+    const instruction = (paused ? '恢复' : '暂停') + plan.name;
+    const task = app.tasks.send(botId, instruction, requestId);
+    return app.proposals.create({
+      runId: task.runId, taskId: task.taskId, botId, tool: 'manage_routine',
+      args: { action, routineId: id, expectedRevision }, instruction, summary: instruction,
+    });
+  };
+  const first = card('explicit', current().revision);
+  const second = card('implicit');
+  const different = card('different', current().revision + 1);
+  const edited = app.workspace.updateRoutine(botId, id, { issueWatch: { number: 'I8ABD' } }, current().revision);
+  for (const old of [first, second, different]) {
+    const rejected = app.proposals.confirm(old.proposalId, old.taskId);
+    expect(rejected.status).toBe('failed');
+    expect(rejected.error).toContain('计划已更新');
+    expect(current()).toMatchObject({ paused, revision: edited.revision });
+  }
+  const fresh = card('fresh');
+  expect(app.proposals.confirm(fresh.proposalId, 'ok').status).toBe('confirmed');
+  expect(app.proposals.confirm(fresh.proposalId, 'again').status).toBe('confirmed');
+  expect(current()).toMatchObject({ paused: !paused, revision: edited.revision + 1, issueWatch: edited.issueWatch });
+});
+
+test('a pause card without an identifiable version cannot act on a plan', () => {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  const card = app.proposals.create({
+    runId: 'old', taskId: 'old', botId, tool: 'manage_routine', args: { action: 'pause', routineId: id },
+    instruction: '暂停计划', summary: '暂停计划',
+  });
+  expect(app.proposals.confirm(card.proposalId, 'old')).toMatchObject({ status: 'failed', error: expect.stringContaining('版本') });
+  expect(current()).toMatchObject({ paused: false, revision: 1 });
+});
+
 test('retrying one manual request returns its original task after an edit and never admits a different version', async () => {
   const { id, revision } = app.workspace.createRoutine(botId, plan);
   const api = server = await createHttpServer(app);
