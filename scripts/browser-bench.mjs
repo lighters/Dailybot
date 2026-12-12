@@ -1,4 +1,4 @@
-// node --import tsx scripts/browser-bench.mjs [--samples 20] [--history | --empty] [built checkout ...]
+// node --import tsx scripts/browser-bench.mjs [--samples 20] [--history | --empty [--constrained]] [built checkout ...]
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
@@ -174,6 +174,14 @@ async function visit(browser, base, fixture) {
     const errors = [], counts = { apiRequests: 0, stepRequests: 0, chatRequests: 0 };
     await context.route(url => url.origin !== base, route => { errors.push('Unexpected origin'); return route.abort(); });
     const page = await context.newPage();
+    if (fixture.constrained) {
+      const session = await context.newCDPSession(page);
+      await session.send('Emulation.setCPUThrottlingRate', { rate: 2 });
+      await session.send('Network.enable');
+      await session.send('Network.emulateNetworkConditions', {
+        offline: false, latency: 10, downloadThroughput: 1_250_000, uploadThroughput: 1_000_000,
+      });
+    }
     page.on('pageerror', error => errors.push(error.message));
     page.on('response', res => { if (res.status() >= 400) errors.push(res.status()); });
     page.on('request', request => {
@@ -201,11 +209,15 @@ async function visit(browser, base, fixture) {
       await ready('market');
     }
     const metrics = await page.evaluate(empty => {
-      if (empty) return window.measurements;
+      if (empty) {
+        const assets = performance.getEntriesByType('resource').filter(r => /\/assets\/index-[\w-]+\.(css|js)$/.test(r.name));
+        return { ...window.measurements, entryBytes: assets.reduce((bytes, r) => bytes + r.encodedBodySize, 0) };
+      }
       const chat = id => performance.getEntriesByName(location.origin + '/api/bots/bot-' + id + '/chat')[0].duration;
       return { ...window.measurements, bootChatMs: chat(0), switchChatMs: chat(1) };
     }, fixture.empty);
     assert.deepEqual(errors, []);
+    if (fixture.empty) assert(metrics.entryBytes > 0, 'Expected entry JS and CSS bytes');
     for (const [name, value] of Object.entries(metrics)) {
       assert(Number.isFinite(value) && value >= 0, name);
       if (name.startsWith('driftPx')) assert(value <= 1, name + ' moved by ' + value);
@@ -228,11 +240,13 @@ async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true, options: {
       samples: { type: 'string', default: '20' },
+      constrained: { type: 'boolean', default: false },
       history: { type: 'boolean', default: false }, empty: { type: 'boolean', default: false },
     },
   });
-  const samples = Number(values.samples), { history, empty } = values;
+  const samples = Number(values.samples), { history, empty, constrained } = values;
   assert(!(history && empty), 'Choose --empty or --history, not both');
+  assert(!constrained || empty, 'Use --constrained with --empty');
   assert(Number.isSafeInteger(samples) && samples > 0, 'Expected --samples <positive integer>');
   const repos = positionals.length ? positionals : ['.'];
   const reports = repos.map(repo => ({
@@ -244,7 +258,7 @@ async function main() {
   let browser;
   try {
     const { latest, ...fixture } = empty
-      ? { latest: [], bots: 1, tasks: 0, calls: 0 }
+      ? { latest: [], bots: 1, tasks: 0, calls: 0, constrained }
       : seedWorkspace(join(root, 'seed.sqlite'), 4000, 10, 'browser');
     browser = await chromium.launch({ headless: true });
     // Reverse the order on the second pass. Each block gets a fresh copy and one discarded warmup.
@@ -254,7 +268,7 @@ async function main() {
       for (const i of order) {
         await withHost(repos[i], root, empty, async base => {
           for (let n = -1; n < size; n++) {
-            const row = await visit(browser, base, { latest, history, empty });
+            const row = await visit(browser, base, { latest, history, empty, constrained });
             if (n >= 0) reports[i].rows.push(row);
           }
         });
