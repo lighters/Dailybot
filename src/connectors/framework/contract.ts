@@ -83,8 +83,14 @@ interface ManifestBase {
   /** Raised when what the plugin stores or needs changes; installs made under an older version must re-verify. */
   version: number;
   /** Resource ids of different kinds share one grant list, so a plugin with several kinds keeps their ids distinct. */
-  /** pasteHint: what the picker asks for when checkResource takes typed input; defaults to a link or id. */
-  resource: { kind: ConnectorResourceKind; label: string; pasteHint?: string };
+  resource: {
+    kind: ConnectorResourceKind;
+    label: string;
+    /** What the picker asks for when checkResource takes typed input; defaults to a link or id. */
+    pasteHint?: string;
+    /** checkResource can authoritatively check one saved id with one request, independent of list access. */
+    exactLookup?: boolean;
+  };
 }
 
 /** An HTTPS service (GitHub, Gitee, Feishu, Notion). */
@@ -144,6 +150,13 @@ export interface ConnectorResource {
   name: string;
   private: boolean;
   url: string;
+}
+
+export interface ConnectorResourcePage {
+  items: ConnectorResource[];
+  hasMore: boolean;
+  /** Some sources were unavailable. Never echo request parameters, paths or upstream error bodies. */
+  warnings?: string[];
 }
 
 export type ConnectorErrorKind =
@@ -315,7 +328,7 @@ export interface ConnectorWriteTool<
 interface PluginShape<M, C> {
   manifest: M;
   verify(client: C): Promise<ConnectorAccount>;
-  listResources(client: C, page: number): Promise<{ items: ConnectorResource[]; hasMore: boolean }>;
+  listResources(client: C, page: number): Promise<ConnectorResourcePage>;
   /**
    * Optional: turns a pasted link or id into a resource the connection can open right now, for resources the list
    * cannot show (a Feishu document shared to the app). It must prove access with a read, and returns undefined for

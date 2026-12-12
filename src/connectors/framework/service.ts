@@ -24,6 +24,7 @@ import {
   type ConnectorPlugin,
   type ConnectorReceipt,
   type ConnectorResource,
+  type ConnectorResourcePage,
   type ConnectorToolResult,
   type ConnectorWriteHttp,
   type ImapConnectorPlugin,
@@ -160,6 +161,8 @@ export interface ConnectorCatalogEntry {
   pastable: boolean;
   pasteHint?: string;
   install?: Pick<ConnectorInstall, 'account' | 'status' | 'installedAt'> & {
+    /** Identifies the connection displayed when the picker opened, including a reconnect to the same account. */
+    revision?: number;
     /** The user disconnected it and a start could not finish (DISCONNECT_PENDING); its use is refused meanwhile. */
     disconnectPending?: true;
   };
@@ -210,7 +213,7 @@ interface Credentials {
 /** One transport's client, bound to a plugin; IMAP opens its session per call. */
 export interface ConnectorConnection {
   verify(): Promise<ConnectorAccount>;
-  listResources(page: number): Promise<{ items: ConnectorResource[]; hasMore: boolean }>;
+  listResources(page: number): Promise<ConnectorResourcePage>;
   /** undefined when the plugin has no checkResource, or the input is not a resource it can open. */
   checkResource(input: string): Promise<ConnectorResource | undefined>;
   read(tool: string, args: unknown, repo: string): Promise<ConnectorToolResult>;
@@ -408,7 +411,9 @@ export class ConnectorService {
   }
 
   private installView(id: string, install: ConnectorInstall): NonNullable<ConnectorCatalogEntry['install']> {
-    const view = { account: install.account, status: install.status, installedAt: install.installedAt };
+    const view = {
+      account: install.account, status: install.status, installedAt: install.installedAt, revision: install.connectionRevision ?? 0,
+    };
     return this.disconnectPending(id) ? { ...view, disconnectPending: true } : view;
   }
 
@@ -1124,9 +1129,18 @@ export class ConnectorService {
     return connection.read(tool, args, repo);
   }
 
-  async resources(id: string, page: number): Promise<{ items: ConnectorResource[]; hasMore: boolean }> {
+  private checkRevision(id: string, expected?: number): void {
+    if (expected === undefined) return;
+    const install = this.installed(id);
+    if (!install || (install.connectionRevision ?? 0) !== expected) throw new AppError('连接已更换，请重新打开选择器', 409);
+  }
+
+  async resources(id: string, page: number, revision?: number): Promise<ConnectorResourcePage> {
+    this.checkRevision(id, revision);
     const connection = await this.connection(id).catch(toAppError);
-    return connection.listResources(page).catch(error => this.fail(id, error));
+    const result = await connection.listResources(page).catch(error => this.fail(id, error));
+    this.checkRevision(id, revision);
+    return result;
   }
 
   grant(botId: string, id: string): string[] {
@@ -1160,15 +1174,17 @@ export class ConnectorService {
   }
 
   /** A pasted link or id, resolved to a resource the connection can open now; the picker then grants its id. */
-  async checkResource(id: string, input: string): Promise<ConnectorResource> {
+  async checkResource(id: string, input: string, revision?: number): Promise<ConnectorResource> {
     const plugin = this.plugin(id);
     const text = input.trim();
     if (!text) throw new AppError('请粘贴链接或 ID');
     if (text.length > RESOURCE_INPUT_CHARACTERS) throw new AppError(`链接或 ID 超过 ${RESOURCE_INPUT_CHARACTERS} 字`);
     const { name, resource: kind } = plugin.manifest;
     if (!plugin.checkResource) throw new AppError(`${name}的${kind.label}只能从列表里选择`, 409);
+    this.checkRevision(id, revision);
     const connection = await this.connection(id).catch(toAppError);
     const resource = await connection.checkResource(text).catch(error => this.fail(id, error));
+    this.checkRevision(id, revision);
     // The pasted text may hold a share token or other query values, so the refusal does not repeat it.
     if (!resource || !qualified(plugin, resource.id)) {
       throw new AppError(`访问不到这个${kind.label}：链接或 ID 不对，或这个连接没有权限`);
@@ -1205,8 +1221,11 @@ export class ConnectorService {
    * are not checked again, so narrowing a grant works while the service is down or the token has lapsed.
    * `expected`, when given, is the grant the caller last saw: a different current grant is refused rather than lost.
    */
-  async setGrant(botId: string, id: string, resources: readonly string[], expected?: readonly string[]): Promise<string[]> {
+  async setGrant(
+    botId: string, id: string, resources: readonly string[], expected?: readonly string[], revision?: number,
+  ): Promise<string[]> {
     const plugin = this.plugin(id);
+    this.checkRevision(id, revision);
     const wanted = [...new Set(resources)];
     const before = new Set(this.grant(botId, id));
     const account = this.installed(id)?.account.login;
@@ -1267,7 +1286,10 @@ export class ConnectorService {
     const connection = await this.connection(id).catch(toAppError);
     const missing = new Set(wanted);
     const found: ConnectorResource[] = [];
-    for (let page = 1; page <= GRANT_CHECK_PAGES && missing.size; page++) {
+    // One exact lookup also works for a repository that is missing from the user's first ten pages.
+    // For a bulk selection keep the cheaper list-first path. Every unlisted item is still checked below.
+    const direct = wanted.length === 1 && plugin.checkResource && plugin.manifest.resource.exactLookup;
+    for (let page = 1; !direct && page <= GRANT_CHECK_PAGES && missing.size; page++) {
       const result = await connection.listResources(page).catch(error => this.fail(id, error));
       // Every listed item is kept, not only the missing ones, so kept grants get their current names too.
       found.push(...result.items);

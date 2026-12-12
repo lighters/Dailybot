@@ -568,6 +568,15 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     app.externalActions.reconcile(request.params.id));
   // Local paths (the state directory) are only shown to this computer's own Settings.
   server.get('/api/connectors', async request => ({ connectors: app.connectors.catalog(devices.local(request)) }));
+  // Read the current account and this assistant's grants together. No provider access until the picker opens.
+  server.get<{ Params: { id: string } }>('/api/bots/:id/connectors', async request => {
+    const { id } = request.params;
+    app.bots.get(id);
+    const connectors = app.connectors.catalog(devices.local(request));
+    const grants = Object.fromEntries(connectors.filter(entry => entry.install).map(entry =>
+      [entry.id, app.connectors.grantView(id, entry.id)]));
+    return { connectors, grants };
+  });
   server.get('/api/search', async () => ({ ...(await searchState(app)), usage: searchUsage(app.store) }));
   server.put<{ Body: { dailyLimit: number } }>('/api/search/budget', {
     schema: { body: {
@@ -640,33 +649,40 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     await app.connectors.uninstall(request.params.id);
     return { ok: true };
   });
-  server.get<{ Params: { id: string }; Querystring: { page?: string } }>('/api/connectors/:id/resources', async request => {
+  const expectedConnectionRevision = { type: 'integer', minimum: 0 };
+  type ConnectionVersion = { expectedConnectionRevision?: number };
+  type ResourcePageQuery = { page?: string; revision?: string };
+  server.get<{ Params: { id: string }; Querystring: ResourcePageQuery }>('/api/connectors/:id/resources', async request => {
     const page = Math.max(1, Math.min(100, Number(request.query.page ?? '1') || 1));
-    return app.connectors.resources(request.params.id, page);
+    const revision = request.query.revision;
+    return app.connectors.resources(request.params.id, page, revision === undefined ? undefined : Number(revision));
   });
   // POST so a pasted link stays out of URLs and logs; it only reads.
-  server.post<{ Params: { id: string }; Body: { input: string } }>('/api/connectors/:id/resources/check', {
+  server.post<{ Params: { id: string }; Body: { input: string } & ConnectionVersion }>('/api/connectors/:id/resources/check', {
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['input'],
-      properties: { input: { type: 'string', minLength: 1, maxLength: RESOURCE_INPUT_CHARACTERS } },
+      properties: { input: { type: 'string', minLength: 1, maxLength: RESOURCE_INPUT_CHARACTERS }, expectedConnectionRevision },
     } },
-  }, async request => ({ resource: await app.connectors.checkResource(request.params.id, request.body.input) }));
+  }, async request => ({
+    resource: await app.connectors.checkResource(request.params.id, request.body.input, request.body.expectedConnectionRevision),
+  }));
   server.get<{ Params: { id: string; connectorId: string } }>('/api/bots/:id/connectors/:connectorId', async request => {
     app.bots.get(request.params.id);
     return app.connectors.grantView(request.params.id, request.params.connectorId);
   });
   const grantList = { type: 'array', maxItems: MAX_GRANTED_RESOURCES, items: { type: 'string', minLength: 3, maxLength: 200 } };
-  server.put<{ Params: { id: string; connectorId: string }; Body: { resources: string[]; expected?: string[] } }>(
+  server.put<{ Params: { id: string; connectorId: string }; Body: { resources: string[]; expected?: string[] } & ConnectionVersion }>(
     '/api/bots/:id/connectors/:connectorId',
     { schema: { body: {
       type: 'object', additionalProperties: false, required: ['resources'],
       // expected: the grant the caller last saw (Settings → 权限 sends it); a different current grant is a 409.
-      properties: { resources: grantList, expected: grantList },
+      properties: { resources: grantList, expected: grantList, expectedConnectionRevision },
     } } },
     async request => {
       const { id, connectorId } = request.params;
       app.bots.get(id);
-      await app.connectors.setGrant(id, connectorId, request.body.resources, request.body.expected);
+      const { resources, expected, expectedConnectionRevision } = request.body;
+      await app.connectors.setGrant(id, connectorId, resources, expected, expectedConnectionRevision);
       return app.connectors.grantView(id, connectorId);
     }
   );

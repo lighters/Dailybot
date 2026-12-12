@@ -361,6 +361,47 @@ describe('connectors end to end', () => {
     await granted.server.close();
   });
 
+  it('returns one assistant’s catalog and grants in one read, bound to the displayed connection', async () => {
+    const application = await open(fake());
+    const { server, main } = await installAndGrant(application);
+    try {
+      const url = `/api/bots/${main.botId}/connectors`;
+      const catalog = await server.inject(url);
+      expect(catalog.statusCode).toBe(200);
+      expect(catalog.body).not.toContain(DEMO_TOKEN);
+      expect(catalog.json()).toMatchObject({
+        connectors: [{ id: 'demo', install: { revision: 1 } }],
+        grants: { demo: { resources: ['acme/widgets'], titles: { 'acme/widgets': 'acme/widgets' } } },
+      });
+      expect((await server.inject('/api/bots/no-such-bot/connectors')).statusCode).toBe(404);
+      await application.connectors.install('demo', { token: DEMO_TOKEN });
+      const count = service.requests.length;
+      const stale = await server.inject({
+        method: 'PUT', url: `${url}/demo`,
+        payload: { resources: ['acme/gears'], expected: ['acme/widgets'], expectedConnectionRevision: 1 },
+      });
+      expect(stale.statusCode).toBe(409);
+      const pasted = await server.inject({
+        method: 'POST', url: '/api/connectors/demo/resources/check',
+        payload: { input: 'acme/hidden', expectedConnectionRevision: 1 },
+      });
+      expect(pasted.statusCode).toBe(409);
+      expect((await server.inject('/api/connectors/demo/resources?page=1&revision=1')).statusCode).toBe(409);
+      expect(service.requests).toHaveLength(count);
+      const fresh = (await server.inject(url)).json();
+      expect(fresh.grants.demo.resources).toEqual(['acme/widgets']);
+      expect(fresh.connectors[0].install.revision).toBe(2);
+      const saved = await server.inject({
+        method: 'PUT', url: `${url}/demo`,
+        payload: { resources: ['acme/gears'], expected: ['acme/widgets'], expectedConnectionRevision: 2 },
+      });
+      expect(saved.statusCode, saved.body).toBe(200);
+      expect(saved.json().resources).toEqual(['acme/gears']);
+    } finally {
+      await server.close();
+    }
+  });
+
   it('checks a pasted link before it can be granted, and refuses one the token cannot open', async () => {
     const application = await open(fake());
     const { server, main } = await installAndGrant(application);

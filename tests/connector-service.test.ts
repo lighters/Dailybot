@@ -25,6 +25,33 @@ afterEach(async () => {
 });
 
 describe('connector service', () => {
+  it('checks a single exact id without paging and refuses a different result, even if it is listed', async () => {
+    const pages: number[] = [];
+    const checks: string[] = [];
+    const plugin = {
+      ...demoPlugin,
+      manifest: { ...demoPlugin.manifest, resource: { ...demoPlugin.manifest.resource, exactLookup: true } },
+      listResources: async (...args: Parameters<typeof demoPlugin.listResources>) => {
+        pages.push(args[1]);
+        return demoPlugin.listResources(...args);
+      },
+      checkResource: async (...[http, input]: Parameters<NonNullable<typeof demoPlugin.checkResource>>) => {
+        checks.push(input);
+        return demoPlugin.checkResource!(http, input === 'acme/gears' ? 'acme/hidden' : input);
+      },
+    };
+    const service = new ConnectorService(store, secrets, [plugin], demoFetch());
+    await service.install('demo', { token: TOKEN });
+    await service.setGrant('bot-1', 'demo', ['acme/hidden']);
+    await expect(service.setGrant('bot-1', 'demo', ['acme/gears'])).rejects.toThrow('访问不到');
+    expect(service.grant('bot-1', 'demo')).toEqual(['acme/hidden']);
+    expect(checks).toEqual(['acme/hidden', 'acme/gears']);
+    expect(pages).toEqual([]);
+    await service.setGrant('bot-1', 'demo', ['acme/widgets', 'acme/gears']);
+    expect(pages).toEqual([1]);
+    expect(checks).toHaveLength(2);
+  });
+
   it('lists the catalog without any token', async () => {
     const service = open();
     await service.install('demo', { token: TOKEN });
