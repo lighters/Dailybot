@@ -12,11 +12,13 @@ import { sourcePrompt } from './plugin-market';
 import { ResourcePicker } from './ResourcePicker';
 import type { MarketAssistant } from './settings-context';
 import { SettingsButton } from './SettingsButton';
+import { taskFits, type WorkTask } from './work-setup';
 
 type Props = {
   entry: ConnectorCatalogEntry;
   grant: GrantedResources;
   assistant: MarketAssistant;
+  task?: WorkTask;
   picking: boolean;
   disabled: boolean;
   onPick: (open: boolean) => void;
@@ -24,7 +26,7 @@ type Props = {
   onReload: (intent?: 'reconnect') => void;
 };
 
-export function MarketAccess({ entry, grant, assistant, picking, disabled, onPick, onSaved, onReload }: Props) {
+export function MarketAccess({ entry, grant, assistant, task, picking, disabled, onPick, onSaved, onReload }: Props) {
   const [chosen, setChosen] = useState('');
   const [saved, setSaved] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -34,12 +36,12 @@ export function MarketAccess({ entry, grant, assistant, picking, disabled, onPic
   const first = useRef(true);
   const pick = useRef<HTMLButtonElement>(null);
   const { resources, titles } = grant;
-  const readable = resources.filter(id => !sendOnly(entry.id, id));
+  const readable = resources.filter(id => !sendOnly(entry.id, id) && (!task || taskFits(task.kind, entry.id, id)));
   const link = assistant.link?.connectorId === entry.id ? assistant.link : undefined;
   const direct = link && linkSource(link, entry, grant, resolved);
   // A draft link must never silently use the assistant's sole other resource.
   const resource = link ? direct?.resource ?? '' : readable.length === 1 ? readable[0] : readable.includes(chosen) ? chosen : '';
-  const prompt = resource && sourcePrompt(entry.id, resource, titles[resource]);
+  const prompt = resource && (task?.prompt ?? sourcePrompt(entry.id, resource, titles[resource]));
   const revision = entry.install?.revision;
   const source = prompt && revision !== undefined ? { connectorId: entry.id, resource, revision } : undefined;
   const wecomPage = wecomPageKind(entry.id, resource, titles[resource]);
@@ -86,6 +88,7 @@ export function MarketAccess({ entry, grant, assistant, picking, disabled, onPic
       </div>
       {picking && !reviewing ? (
         <ResourcePicker
+          task={task}
           botId={assistant.botId}
           entry={entry}
           granted={resources}
@@ -129,16 +132,16 @@ export function MarketAccess({ entry, grant, assistant, picking, disabled, onPic
               receipt={{ service: appName(entry), title: grantTitle(titles, resource), wecomPage }}
               disabled={disabled}
               hasDraft={assistant.hasDraft}
-              onPrepare={() => { if (prompt && source) assistant.onPrepare(prompt, source); }}
+              onPrepare={() => { if (prompt && source) assistant.onPrepare(prompt, source, task ? 'append' : undefined); }}
               onReload={onReload}
             />
           </div>
           <p>{link?.kind === 'wiki' && '只读已核对的原文档。'}
             {source && readCheckKind(entry.id, resource, wecomPage) && '试读不调用模型。'}
-            {assistant.hasDraft ? '保留草稿正文，替换应用资料。' : '起草后由你发送。'}</p>
+            {assistant.hasDraft ? (task ? '在草稿后追加任务要求，替换应用资料。' : '保留草稿正文，替换应用资料。') : '起草后由你发送。'}</p>
         </>
       ) : resources.length ? (
-        <p>已选会话仅支持确认后发送消息。要整理资料，请另选文档、日程或会议。</p>
+        <p>{task ? '已授权的资料不适合这项任务，请调整授权。' : '已选会话仅支持确认后发送消息。要整理资料，请另选文档、日程或会议。'}</p>
       ) : null}
     </div>
   );

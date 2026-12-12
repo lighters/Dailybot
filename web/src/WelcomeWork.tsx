@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Icon } from './icons';
 import { SettingsButton } from './SettingsButton';
 import { workExamples as examples } from './starters';
+import type { WorkTask } from './work-setup';
 
-type ExampleProps = { onPrepare: (draft: string) => void; hasDraft: boolean };
+type ExampleProps = { onPrepare: (draft: string) => void; hasDraft: boolean; onTask?: (task: WorkTask) => void };
 
 /** Entirely local, fixed examples. Only the input material goes into the editable prompt. */
-export function WorkPreview({ onPrepare, hasDraft }: ExampleProps) {
+export function WorkPreview({ onPrepare, hasDraft, onTask }: ExampleProps) {
   const [current, setCurrent] = useState(0);
   const item = examples[current];
   return (
@@ -32,7 +33,10 @@ export function WorkPreview({ onPrepare, hasDraft }: ExampleProps) {
         </div>
       </div>
       <div className="work-prepare">
-        <span>发送前可改草稿</span>
+        {onTask ? <SettingsButton className="work-choose"
+          onClick={() => onTask({ name: item.name, prompt: item.request, kind: item.kind })}>
+          选应用资料
+        </SettingsButton> : <span>发送前可改草稿</span>}
         <SettingsButton onClick={() => onPrepare(hasDraft ? item.request : `${item.request}\n\n${item.field}`)}>
           {hasDraft ? '只追加要求' : '用我的材料'}
         </SettingsButton>

@@ -27,6 +27,7 @@ import { MessageContent } from './MessageContent';
 import { ModelUsageBadge } from './ModelUsage';
 import { SettingsButton } from './SettingsButton';
 import { WelcomeSources, WorkPreview } from './WelcomeWork';
+import type { WorkTask } from './work-setup';
 import {
   canSkipOnboardingView,
   CHECK_MODEL_SERVICE_LABEL,
@@ -105,7 +106,7 @@ export type ChatMessagesProps = {
   /** Whether the user dismissed the first-run onboarding card via 稍后设置. */
   onboardingSkipped?: boolean;
   onSkipOnboarding?: () => void;
-  onOpenMarket?: (app?: string) => void;
+  onOpenMarket?: (app?: string, options?: { task: WorkTask }) => void;
   hasDraft?: boolean;
   /** The free model is open and not connected, so connect prompts lead to its invite code. */
   offerFreeModel?: boolean;
@@ -224,7 +225,8 @@ function Welcome(props: WelcomeProps) {
             {SKIP_ONBOARDING_LABEL}
           </SettingsButton>
         </div>
-        <WorkPreview onPrepare={props.onAddDraft ?? onDraft} hasDraft={!!props.hasDraft}/>
+        <WorkPreview onPrepare={props.onAddDraft ?? onDraft} hasDraft={!!props.hasDraft}
+          onTask={props.onOpenMarket && (task => props.onOpenMarket?.(undefined, { task }))}/>
         {sources}
       </div>
     );

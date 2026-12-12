@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 import type { AppSource } from '../../src/contracts/app-source';
 import type { WorkLink } from '../../src/contracts/work-link';
 import type { ModelAvailability } from './api';
+import type { WorkTask } from './work-setup';
 import type { AppearancePreferences, Theme } from './theme';
 import type { ThemePalette } from './theme-palettes';
 
@@ -11,7 +12,8 @@ export interface MarketAssistant {
   hasDraft: boolean;
   link?: WorkLink;
   requestedDomain?: WorkLink['domain'];
-  onPrepare: (prompt: string, source?: AppSource) => void;
+  task?: WorkTask;
+  onPrepare: (prompt: string, source?: AppSource, mode?: 'append') => void;
 }
 
 /** App state the Settings sections change; sections take no props so other branches can add sections the same way. */

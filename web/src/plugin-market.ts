@@ -3,6 +3,7 @@ import { sendOnly, wecomPageKind } from '../../src/contracts/app-source';
 import type { Skill } from '../../src/contracts/skills';
 import type { IconName } from './icons';
 import type { SkillDraft } from './skill-import';
+import type { WorkTask } from './work-setup';
 
 type Preview = Pick<ConnectorCatalogEntry, 'id' | 'name' | 'description'>;
 type AppGuide = { summary: string; aliases: string; method: string };
@@ -93,7 +94,7 @@ export function sourcePrompt(id: string, resource: string, title?: string): stri
   return `请从所选${material}提取关键事实、结论和待办，区分已确认信息与推测。` + cite;
 }
 
-export type WorkSkill = SkillDraft & { icon: IconName; prompt: string; keywords: string };
+export type WorkSkill = SkillDraft & WorkTask & { icon: IconName; keywords: string };
 
 export function matchingSkill(template: SkillDraft, library: Skill[]): Skill | 'custom' | undefined {
   const local = library.find(skill => skill.status === 'active' && skill.name === template.name);
@@ -103,7 +104,7 @@ export function matchingSkill(template: SkillDraft, library: Skill[]): Skill | '
 
 export const workSkills: readonly WorkSkill[] = [
   {
-    name: '会后行动清单', icon: 'check', keywords: '企业微信 企微 飞书 会议纪要 跟进',
+    name: '会后行动清单', kind: 'meeting', icon: 'check', keywords: '企业微信 企微 飞书 会议纪要 跟进',
     whenToUse: '把会议记录整理成决策和可追踪的行动项。',
     body: [
       '核对会议主题和日期，先列已经定下的决定，再按负责人汇总待办。',
@@ -113,7 +114,7 @@ export const workSkills: readonly WorkSkill[] = [
     prompt: '请用「会后行动清单」整理这次会议的材料，标出需要我确认的问题。',
   },
   {
-    name: '研发周报', icon: 'bars', keywords: '码云 gitee github issue pr 合并请求 代码 项目进展',
+    name: '研发周报', kind: 'development', icon: 'bars', keywords: '码云 gitee github issue pr 合并请求 代码 项目进展',
     whenToUse: '从仓库变化中区分已交付、待合并和仍有阻塞的工作。',
     body: [
       '先写明仓库、时间段和实际读到的来源。按 Issue 编号关联 PR 和提交，合并重复信息。',
@@ -123,7 +124,7 @@ export const workSkills: readonly WorkSkill[] = [
     prompt: '请按「研发周报」汇总本周进展和仍需我协调的阻塞，附上来源链接。',
   },
   {
-    name: '群聊决策摘要', icon: 'users', keywords: '飞书 feishu lark 群聊摘要 群消息 讨论 待办',
+    name: '群聊决策摘要', kind: 'chat', icon: 'users', keywords: '飞书 feishu lark 群聊摘要 群消息 讨论 待办',
     whenToUse: '从一段群讨论中找出最终决定、分歧和后续安排。',
     body: [
       '先标明可查到的群与时间范围。按议题整理，保留关键消息的时间、发言者和来源。',
@@ -133,7 +134,7 @@ export const workSkills: readonly WorkSkill[] = [
     prompt: '请用「群聊决策摘要」整理最近一天的讨论，指出哪些事已经定了、哪些还需要确认。',
   },
   {
-    name: '会前准备简报', icon: 'calendar', keywords: '企业微信 日程 文件 文档 准备 提问',
+    name: '会前准备简报', kind: 'prep', icon: 'calendar', keywords: '企业微信 日程 文件 文档 准备 提问',
     whenToUse: '根据日程和已有材料，准备一页会前简报。',
     body: [
       '写明会议目标和可用的材料来源。优先列出本次必须作出的决定，再概括背景。',

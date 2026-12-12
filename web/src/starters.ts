@@ -67,21 +67,21 @@ export function startersFor(bot: BotDefinition): Starter[] {
 
 export const workExamples = [
   {
-    name: '会议纪要',
+    name: '会议纪要', kind: 'meeting',
     field: '【粘贴会议记录或工作链接】',
     material: '周五开放试用。小林周三前改完引导页，培训由谁负责还没定。',
     request: '请把会议记录整理成决定和行动项。写清负责人、截止时间和待核问题。',
     output: ['周五开放试用', '小林周三前改完引导页', '待核 · 谁负责培训？'],
   },
   {
-    name: '研发周报',
+    name: '研发周报', kind: 'development',
     field: '【粘贴项目进展或仓库链接】',
     material: '搜索改版已合并，周四发布。导出功能还在等接口联调。',
     request: '请根据项目进展起草研发周报，区分已完成、待发布和阻塞的工作。',
     output: ['搜索改版已合并', '计划周四发布', '阻塞 · 导出功能待联调'],
   },
   {
-    name: '群聊摘要',
+    name: '群聊摘要', kind: 'chat',
     field: '【粘贴需要整理的聊天记录】',
     material: '小周提议周一评审。大家最后定在周二，材料由小夏提前发。',
     request: '请提炼这段群聊的最终决定和待办，标明与早先提议的区别。',

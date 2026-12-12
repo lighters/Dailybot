@@ -60,6 +60,7 @@ import { taskOutcome, type PresentedTask } from './task-outcome';
 import { isNearBottom } from './chat-timeline';
 import { modelStatus, ModelStatusNote, SimulationStrip } from './ModelStatusNote';
 import { firstPlaceholder, starterDraft, startersFor, withMaterial } from './starters';
+import { taskDraft, type WorkTask } from './work-setup';
 import { LibraryContextLine, type ContextNote } from './LibraryContextLine';
 import { ACCEPTED_FILES, readLibraryFile } from './library-import';
 import { LIBRARY_CONTEXT_NOTES, selectContextNotes } from '../../src/contracts/library-context';
@@ -487,7 +488,7 @@ export function App() {
   const libraryInput = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
   const [marketEntry, setMarketEntry] = useState<{
-    appId?: string; botId: string; original: string; cleaned?: string; link?: WorkLink; domain?: ServiceDomain;
+    appId?: string; botId: string; original: string; cleaned?: string; link?: WorkLink; domain?: ServiceDomain; task?: WorkTask;
   }>();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -2019,14 +2020,14 @@ export function App() {
     }
     location.hash = settingsHash(section);
   }
-  function openMarket(appId?: string, cleaned?: string, link?: WorkLink, domain?: ServiceDomain) {
-    setMarketEntry({ appId, botId: selected, original: draft, cleaned, link, domain });
+  function openMarket(appId?: string, options: { cleaned?: string; link?: WorkLink; domain?: ServiceDomain; task?: WorkTask } = {}) {
+    setMarketEntry({ appId, botId: selected, original: draft, ...options });
     openSettings('connections');
   }
   const sources = useComposerSources({
     botId: current?.status === 'active' && !sending && !settings && !inherited ? current.botId : undefined,
     input: composerInput, draft, source: appSource,
-    onMarket: (id, cleaned, domain) => openMarket(id, cleaned, undefined, domain),
+    onMarket: (id, cleaned, domain) => openMarket(id, { cleaned, domain }),
     onChoose(source, text, caret) {
       applyDraft(withMaterial(text), selectedNoteIds, source);
       setDelegationOpen(false);
@@ -2060,12 +2061,14 @@ export function App() {
       hasDraft: Boolean(marketDraft.trim()),
       link: target?.link,
       requestedDomain: target?.domain,
-      onPrepare(prompt, source) {
+      task: target?.task,
+      onPrepare(prompt, source, mode) {
         if (selectedRef.current !== current.botId || settingsRef.current !== 'connections') return;
         closeSettings();
         if (window.innerWidth <= MOBILE_MAX_WIDTH) setPanel(undefined);
         // Attaching an app keeps an existing request verbatim. Skills add instructions after the draft.
-        if (source) insertDraft(marketDraft.trim() ? withMaterial(marketDraft) : prompt, source);
+        if (source && mode === 'append') insertDraft(taskDraft(marketDraft, prompt), source);
+        else if (source) insertDraft(marketDraft.trim() ? withMaterial(marketDraft) : prompt, source);
         else addDraft(prompt);
       },
     } : undefined,
@@ -2311,7 +2314,7 @@ export function App() {
           <div className="work-link-hint" role="group" aria-label="应用连接建议">
             <span className="app-mark" data-app={connect.id} aria-hidden="true"/>
             <span role="status">{connect.name} · 可直接设置连接</span>
-            <button type="button" disabled={sending} onClick={() => openMarket(connect.id, '', undefined, connect.domain)}>
+            <button type="button" disabled={sending} onClick={() => openMarket(connect.id, { cleaned: '', domain: connect.domain })}>
               打开设置
             </button>
           </div>
@@ -2323,7 +2326,7 @@ export function App() {
             link={draftLink}
             disabled={sending}
             onChoose={source => { setDelegationOpen(false); insertDraft(draft, source); }}
-            onMarket={() => openMarket(draftLink.connectorId, undefined, draftLink)}
+            onMarket={() => openMarket(draftLink.connectorId, { link: draftLink })}
           />
         ) : shownSource === undefined && linkNeedsWeb(draft, webEnabled) && (
           <p className="composer-hint" role="status">

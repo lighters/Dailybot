@@ -55,6 +55,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-plan-source.mjs': { outOnly: true, noSeed: true, host: 'market-host.mts' },
   'e2e-issue-watch.mjs': { outOnly: true, noSeed: true, host: 'market-host.mts' },
   'e2e-read-check.mjs': { outOnly: true, noSeed: true, host: 'market-host.mts' },
+  'e2e-guided-task.mjs': { outOnly: true, noSeed: true, host: 'market-host.mts' },
   'e2e-work-links.mjs': { outOnly: true, noSeed: true, host: 'market-host.mts', dataDir: true },
   'e2e-skill-editor.mjs': { noSeed: true, outOnly: true },
   'e2e-chat-lost-response.mjs': {},

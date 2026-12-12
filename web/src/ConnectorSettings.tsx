@@ -15,6 +15,7 @@ import { appGuide, connectorMatches, domesticFirst, matchesTerms, workSkills } f
 import { SettingsContext, type MarketAssistant } from './settings-context';
 import { SettingsButton } from './SettingsButton';
 import { SettingsNotice, SettingsStatus } from './SettingsGroup';
+import { taskFits, taskHint, type WorkTask } from './work-setup';
 import './market.css';
 
 const INTRO = '密钥只保存在这台电脑上，不会发给模型。';
@@ -83,13 +84,21 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
   const [disconnect, setDisconnect] = useState<ConnectorCatalogEntry>();
   const [view, setView] = useState<MarketView>('apps');
   const [search, setSearch] = useState('');
-  const apps = connectors.filter(entry => connectorMatches(entry, search));
+  const [task, setTask] = useState<WorkTask | undefined>(assistant?.task);
+  const fromSkills = task && !assistant?.task;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const apps = connectors.filter(entry => task ? taskFits(task.kind, entry.id) : connectorMatches(entry, search));
   const connected = apps.filter(connectorUsable);
   const skills = workSkills.filter(item => matchesTerms([item.name, item.whenToUse, item.keywords].join(' '), search));
   const visible = view === 'connected' ? connected : apps;
   const counts = { apps: apps.length, connected: connected.length, skills: skills.length };
   const locked = !!editing || !!picking;
   const { spotlight } = props;
+  useLayoutEffect(() => {
+    if (!task) return;
+    heading.current?.focus({ preventScroll: true });
+    section.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [task]);
   useLayoutEffect(() => {
     if (!spotlight) return;
     const row = section.current?.querySelector<HTMLElement>(`[data-market-app="${CSS.escape(spotlight)}"]`);
@@ -110,7 +119,19 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
   const inlineError = error && view !== 'skills' && visible.some(entry => entry.id === props.errorConnectorId);
   return (
     <div className="app-connections plugin-market" ref={section} aria-label="插件市场" role="region">
-      <MarketToolbar
+      {task ? (
+        <div className="market-task">
+          <div>
+            <h3 ref={heading} tabIndex={-1}>为「{task.name}」选择一项资料</h3>
+            <p>{taskHint[task.kind]}</p>
+          </div>
+          <SettingsButton disabled={locked || busy} onClick={() => {
+            setTask(undefined);
+            setView(fromSkills ? 'skills' : 'apps');
+            requestAnimationFrame(() => section.current?.querySelector<HTMLElement>('.market-filters [aria-pressed=true]')?.focus());
+          }}>{fromSkills ? '返回技能' : '全部插件'}</SettingsButton>
+        </div>
+      ) : <MarketToolbar
         view={view}
         counts={counts}
         hasConnected={connectors.some(connectorUsable)}
@@ -118,8 +139,9 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
         disabled={locked || busy}
         onView={setView}
         onSearch={setSearch}
-      />
-      {!counts[view] && (
+      />}
+      {task && !apps.length && <SettingsNotice>当前没有适合这项任务的应用。也可以直接把材料粘贴到对话里。</SettingsNotice>}
+      {!task && !counts[view] && (
         <div className="market-empty">
           <p role="status">{search ? '没有匹配的结果' : '还没有可用的连接'}</p>
           {view !== 'apps' && counts.apps > 0 &&
@@ -130,7 +152,8 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
         </div>
       )}
       {view === 'skills' ? (
-        <MarketSkills key={assistant?.botId} items={skills} assistant={assistant}/>
+        <MarketSkills key={assistant?.botId} items={skills} assistant={assistant}
+          onTask={assistant?.link || assistant?.requestedDomain ? undefined : item => { setTask(item); setView('apps'); }}/>
       ) : (
         <>
           {visible.length > 0 && <div className="settings-card market-apps">
@@ -180,8 +203,9 @@ export function ConnectorSettingsView(props: ConnectorSettingsViewProps) {
                     />
                   ) : assistant && connectorUsable(entry) && (
                     <MarketAccess
-                      key={JSON.stringify([assistant.botId, entry.install?.revision])}
+                      key={JSON.stringify([assistant.botId, entry.install?.revision, task?.kind])}
                       assistant={assistant}
+                      task={task}
                       entry={entry}
                       grant={grants?.[entry.id] ?? EMPTY_GRANT}
                       picking={picking === entry.id}

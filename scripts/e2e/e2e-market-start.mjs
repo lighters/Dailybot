@@ -40,6 +40,11 @@ async function templates(page, initial) {
   assert.deepEqual((await api(skills)).skillIds, []);
   await lostResponse(page, skills, 'PUT');
   await enable.click();
+  await button(card, '选应用资料').click();
+  await page.getByRole('heading', { name: '为「研发周报」选择一项资料' }).waitFor();
+  assert.equal(await page.locator('[data-market-app]').count(), 2);
+  await button(page, '返回技能').click();
+  assert.equal(await search.inputValue(), '码云');
   await button(card, '追加到草稿').click();
   assert.deepEqual((await api(skills)).skillIds, [listed[0].skillId]);
   const text = await page.inputValue('#chat-composer');
@@ -116,6 +121,17 @@ await runBrowser(cases.map(([label, w, h, theme, task, id, material, sample]) =>
     assert((await input.inputValue()).startsWith(actual));
     await input.fill('');
     if (label === 'wide') await slowMarket(page);
+    await button(page, '选应用资料').click();
+    await page.getByRole('heading', { name: `为「${task}」选择一项资料` }).waitFor();
+    const choices = await page.locator('[data-market-app]').evaluateAll(items => items.map(i => i.dataset.marketApp));
+    assert.deepEqual(choices, {
+      gitee: ['gitee', 'github'], wecom: ['wecom', 'feishu'], feishu: ['feishu', 'wecom-dayuan'],
+    }[id]);
+    await capture(page, `${label}-task`);
+    await button(page, '全部插件').click();
+    assert.equal(await page.locator('[data-market-app]').count(), 7);
+    await closeSettings(page);
+    assert.equal(await input.inputValue(), '');
     await page.locator(`[data-welcome-app="${id}"]`).click();
     await row(page, id).locator('.connector-form').waitFor();
     await capture(page, `${label}-connect`);

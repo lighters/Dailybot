@@ -20,10 +20,10 @@ async function loadSkills(botId?: string): Promise<Library> {
   return { skills: library.skills, enabled };
 }
 
-type Props = { items: readonly WorkSkill[]; assistant?: MarketAssistant };
+type Props = { items: readonly WorkSkill[]; assistant?: MarketAssistant; onTask?: (item: WorkSkill) => void };
 
 /** A built-in template is ordinary, editable text. Adding it never grants app access or enables a bot. */
-export function MarketSkills({ items, assistant }: Props) {
+export function MarketSkills({ items, assistant, onTask }: Props) {
   const botId = assistant?.botId;
   const [library, setLibrary] = useState<Library>();
   const [attempt, setAttempt] = useState(0);
@@ -117,6 +117,7 @@ export function MarketSkills({ items, assistant }: Props) {
                 ) : enabled && assistant ? (
                   <>
                     <span>已为 <bdi>{assistant.name}</bdi> 启用</span>
+                    {onTask && <SettingsButton disabled={!!busy} onClick={() => onTask(item)}>选应用资料</SettingsButton>}
                     <SettingsButton disabled={!!busy} onClick={() => assistant.onPrepare(item.prompt)}>
                       {assistant.hasDraft ? '追加到草稿' : '起草任务'}
                     </SettingsButton>

@@ -2,11 +2,13 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { RESOURCE_INPUT_CHARACTERS, type ConnectorResource, type ConnectorResourcePage } from '../../src/connectors/framework/contract';
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
 import { distinctTitles, MAX_GRANTED_RESOURCES } from '../../src/contracts/app-source';
+import { feishuChatLink, feishuLink } from '../../src/contracts/work-link';
 import { api } from './api';
 import { checkResource, grantRecovery, grantTitle, saveGrant, sendOnly } from './connector-catalog';
 import { Icon } from './icons';
 import { SettingsButton } from './SettingsButton';
 import { SettingsNotice } from './SettingsGroup';
+import { taskFits, taskHint, type WorkTask } from './work-setup';
 import './resource-picker.css';
 
 const PAGE_SIZE = 50;
@@ -46,7 +48,17 @@ const scopeHints: Record<string, string> = {
   feishu: '可粘贴新版文档、带 openChatId 的群链接或群 ID。文档只读，向群里发送消息需你确认。',
 };
 
+function pickerCopy(entry: ConnectorCatalogEntry, task?: WorkTask) {
+  if (entry.id === 'feishu' && task) {
+    return task.kind === 'chat'
+      ? { paste: '粘贴群链接或群 ID', note: '群链接需含 openChatId。发消息前会请你确认。' }
+      : { paste: '粘贴文档或知识库链接', note: '可只读已分享的新版文档，也可直接填写文档 ID。' };
+  }
+  return { paste: entry.pasteHint, note: scopeHints[entry.id] };
+}
+
 type Props = {
+  task?: WorkTask;
   botId: string;
   entry: ConnectorCatalogEntry;
   granted: string[];
@@ -57,7 +69,7 @@ type Props = {
   onReconnect?: () => void;
 };
 
-export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, onCancel, onReload, onReconnect }: Props) {
+export function ResourcePicker({ botId, entry, task, granted, grantedTitles, onSaved, onCancel, onReload, onReconnect }: Props) {
   const [items, setItems] = useState<ConnectorResource[]>([]);
   const [verified, setVerified] = useState<ConnectorResource[]>([]);
   const [page, setPage] = useState(0);
@@ -79,6 +91,7 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
   const list = useRef<HTMLDivElement>(null);
   const continueAt = useRef<number>(undefined);
   const revision = entry.install?.revision;
+  const copy = pickerCopy(entry, task);
   const url = `/api/connectors/${entry.id}/resources`;
   const recovery = grantRecovery([loadError, pasteError, error], onReload, onReconnect);
   const expired = recovery?.expired;
@@ -129,10 +142,23 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
   // A checked link can finish before the first list. Keep it across late pages, retries and duplicate results.
   async function add() {
     if (!pasted.trim() || saving || checking || expired) return;
+    if (task && entry.id === 'feishu') {
+      const input = pasted.trim();
+      const group = feishuChatLink(input) || /^(?:chat:)?oc_/u.test(input);
+      const document = feishuLink(input) || /^(?:page:)?[a-zA-Z0-9]{27}$/u.test(input);
+      if (task.kind === 'chat' ? document : group) {
+        setPasteError(new Error(`没有添加这项资料。${copy.paste}。`));
+        return;
+      }
+    }
     setChecking(true);
     setPasteError(undefined);
     try {
       const { resource } = await checkResource(entry, pasted);
+      if (task && !taskFits(task.kind, entry.id, resource.id)) {
+        setPasteError(new Error(`没有添加这项资料。${taskHint[task.kind]}`));
+        return;
+      }
       setVerified(current => [resource, ...current.filter(item => item.id !== resource.id)]);
       setChosen(current => new Set(current).add(resource.id));
       setPasted('');
@@ -162,9 +188,14 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
   const rows = useMemo(
     () => pickerRows([...verified, ...items], granted, grantedTitles), [verified, items, granted, grantedTitles],
   );
-  const matching = rows.filter(item => (!onlyChosen || chosen.has(item.id)) && (!query || matchesResource(item, query)));
+  // Filter the offered rows only. Saving sends the whole selection including grants unrelated to the task.
+  const eligible = (id: string) => !task || taskFits(task.kind, entry.id, id);
+  const preserved = task ? granted.filter(id => !eligible(id)).length : 0;
+  const matching = rows.filter(item =>
+    eligible(item.id) && (!onlyChosen || chosen.has(item.id)) && (!query || matchesResource(item, query)),
+  );
   const over = chosen.size > MAX_GRANTED_RESOURCES;
-  const empty = !chosen.size && !granted.length;
+  const empty = chosen.size === preserved && granted.length === preserved;
   const busy = saving || checking;
   useLayoutEffect(() => {
     if (loading || continueAt.current === undefined) return;
@@ -181,12 +212,15 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
   }
   return (
     <div className="connector-picker" role="group" aria-label={`选择${entry.resourceLabel}`} tabIndex={-1}>
-      {scopeHints[entry.id] && <p className="resource-note">{scopeHints[entry.id]}</p>}
+      {copy.note && <p className="resource-note">{copy.note}</p>}
+      {task && <p className="resource-note">
+        只列出适合「{task.name}」的资料。保存后助手可继续使用所选资料。{preserved > 0 && `保留其他 ${preserved} 项授权，本次不用。`}
+      </p>}
       {entry.pastable && (
         <form className="connector-picker-paste" onSubmit={event => { event.preventDefault(); void add(); }}>
           <input
-            aria-label={entry.pasteHint ?? `粘贴${entry.resourceLabel}的链接或 ID`}
-            placeholder={entry.pasteHint ?? '粘贴链接或 ID'}
+            aria-label={copy.paste ?? `粘贴${entry.resourceLabel}的链接或 ID`}
+            placeholder={copy.paste ?? '粘贴链接或 ID'}
             value={pasted}
             maxLength={RESOURCE_INPUT_CHARACTERS}
             aria-describedby={pasteError ? pasteErrorId : undefined}
@@ -235,7 +269,7 @@ export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, 
       {error && <SettingsNotice error>{error.message}</SettingsNotice>}
       {over && <SettingsNotice error>最多选择 {MAX_GRANTED_RESOURCES} 项，请取消部分勾选。</SettingsNotice>}
       <div className="connector-form-actions">
-        <span role="status">{expired ? '连接已失效' : pasted.trim() ? '请先加入或清空链接' : `已选 ${chosen.size} 项`}</span>
+        <span role="status">{expired ? '连接已失效' : pasted.trim() ? '请先加入或清空链接' : `已选 ${chosen.size - preserved} 项`}</span>
         {recovery && <SettingsButton disabled={busy} onClick={() => recovery.run()}>{recovery.label}</SettingsButton>}
         <SettingsButton disabled={saving} onClick={expired && onReload ? () => onReload() : onCancel}>取消</SettingsButton>
         <SettingsButton className="primary" busy={saving} disabled={busy || needsLogin || over || empty || Boolean(pasted.trim())}

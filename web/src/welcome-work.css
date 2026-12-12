@@ -47,7 +47,8 @@
 .work-sample span { font-size:var(--font-caption); color:var(--text-3); font-weight:500; }
 .work-sample li { display:flex; align-items:baseline; gap:6px; color:var(--text); }
 .work-sample li svg { flex:none; width:14px; height:14px; align-self:center; color:var(--accent-text); }
-.work-prepare { padding:5px 14px 5px 20px; gap:10px; justify-content:space-between; }
+.work-prepare { padding:5px 14px; gap:10px; justify-content:flex-end; flex-wrap:wrap; }
+.work-prepare .work-choose { margin-right:auto; }
 .work-prepare > span { flex:1; font-size:var(--font-caption); color:var(--text-3); line-height:var(--leading-ui); }
 .work-prepare .settings-button { flex:none; color:var(--accent-text); }
 .work-prepare .settings-button::before { border-color:var(--line-strong); }
@@ -80,7 +81,7 @@
   .work-sample-output span { display:none; }
   .work-sample-input p { margin:0; }
   .work-sample ul { margin:0; }
-  .work-prepare { padding:4px 8px 4px 14px; gap:2px; }
+  .work-prepare { padding:4px 8px; gap:6px; }
   .work-prepare .settings-button { padding-inline:8px; }
   .work-prepare > span { text-wrap:balance; }
 }
