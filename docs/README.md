@@ -41,6 +41,8 @@
 
 | 日期 | 文件 | 内容 |
 |---|---|---|
+| 12-13 | [从第一份资料到持续跟进](research/2026-12-13-grok-bot-domestic-apps.md) | Grok Bot 公开能力对标，国内应用、插件市场、任务授权与 Gitee 状态跟进 |
+| 12-12 | [Grok Bot 对标与每周交付](research/2026-12-12-grok-bot-weekly-review.md) | 从一次交付建立计划、按期保存与对比 |
 | 11-14 | [alma-onboarding](research/2026-11-14-alma-onboarding.md) | Alma 0.4.607 官网/快速开始与公开包首启静态核对；欢迎、权限与模型连接分离，Dailybot去默认模拟建议 |
 | 11-04 | [ui-component-reuse](research/2026-11-04-ui-component-reuse.md) | Beautiful UI / Rare UI / beUI 组件选型、许可与桌面设置接入建议；尚未实施 |
 | 11-04 | [alma-local-implementation](research/2026-11-04-alma-local-implementation.md) | Alma 0.4.415：技术栈、电脑 / 浏览器、飞书 / 微信渠道、Appshot、搜索实现与 Dailybot 取舍（REA 静态研究） |

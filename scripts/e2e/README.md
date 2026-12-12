@@ -1,6 +1,8 @@
 # 端到端取证脚本
 
-2026-10-18 夜间迭代的浏览器证据由这些脚本生成（真实 Chromium headless，隔离数据目录，Faux 模型）。它们不是测试套件的一部分，只用于复现 `outputs/` 里的截图与 JSON。
+`pnpm check` 覆盖代码规则、类型、Vitest、Web 和 Electron 构建。浏览器与桌面端验收单独执行 `pnpm e2e --all`。脚本使用隔离数据、合成服务和真实渲染器，早期场景还可以复现 `outputs/` 的历史截图与 JSON。
+
+本轮共 142 个 `e2e*.mjs` 脚本。全量执行后，核对每个文件都有且仅有一次成功退出。需要复核截图时增加 `--keep`，在输出目录中查看对应脚本的 `out/` 与日志。成功场景默认清理，失败场景保留供排查。
 
 Magpie 专项：`pnpm e2e e2e-magpie.mjs --keep` 自建隔离假网关，真实产品 HTTP/Pi/账本，
 覆盖连接前不探测、坏目录/401/断网、目录检查无推理、实际聊天、刷新、断开和预算保持，产出三宽截图与 JSON。
@@ -21,12 +23,38 @@ Stage即时新版与伴随、切换清引用、真实MD/HTML下载及安全、�
 企业授权专项：`pnpm e2e e2e-enterprise.mjs --keep` 使用独立临时网关、合成上游与真实产品 HTTP/Pi，
 覆盖未授权、无效输入保留、启用、刷新、一次真实本地调用、停用及三宽浅深色；不访问真实 s2api 账号。
 
+## 国内应用与插件市场
+
+使用下方的隔离环境与前提。在当前提交执行 `pnpm build` 和 `pnpm desktop:build` 后，可先跑以下脚本取证。`pnpm e2e --all` 仍是整体验收入口。默认在临时数据目录运行，无需企业账号、正式客户端或真实模型。
+
+```sh
+pnpm e2e e2e-market-start.mjs e2e-market-touch.mjs e2e-plugin-market.mjs e2e-guided-task.mjs --keep
+pnpm e2e e2e-app-sources.mjs e2e-work-links.mjs e2e-read-check.mjs --keep
+pnpm e2e e2e-plan-source.mjs e2e-issue-watch.mjs e2e-market-native.mjs --keep
+pnpm e2e e2e-web-assets.mjs e2e-chat-steps.mjs --keep
+```
+
+| 场景 | 要在真实入口核对的行为 |
+| --- | --- |
+| `market-touch` | 320×568 和 375×667 的 Chromium 触摸操作。首屏标题、示例动作、应用入口可见，缩短视口输入，取消连接和模型设置后保留草稿。 |
+| `web-assets` | 用原文与 gzip 从运行中的宿主分别读取每个构建脚本和样式，逐字节比对解码结果。 |
+| `goals` / `error-host` | 悬停或聚焦只准备目标面板，打开时不重复加载。模拟滚动后助手详情才返回 404，核对重试按钮确实可点击、提示到达和关闭时的滚动位置及键盘焦点。 |
+| `market-start` | 无模型欢迎页的三组示例、材料占位、按任务筛选、保留草稿、模板添加与启用、冲突和回包丢失。含 375、1280、1920 像素与深浅色。 |
+| `plugin-market` | 侧栏和聊天短语入口，Gitee 分页和授权，企微扫码确认，飞书与 Lark 分域，切换助手、迟到响应及读取记录。 |
+| `guided-task` | 飞书已授权文档的情况下增加一项群授权，拒绝无关文档链接。启用研发周报，选仓库、试读、重载、发送，核对工具结果。换域后旧撤销框不得删除新授权。 |
+| `app-sources` / `work-links` | 输入法、方向键、触控、小屏、材料替换、单链接、域冲突、Wiki 原件、重复授权与撤回期间的响应。 |
+| `read-check` | 核对所选资源和返回范围。空结果、权限不足、服务不可用与身份失效分别处理。试读不生成模型请求。 |
+| `plan-source` / `issue-watch` | 草稿与历史成果建计划，编辑、限定来源、手动运行、状态起点、服务异常、丢失回包、无变化跳过、变更准入、撤权暂停和跨窗口冲突。 |
+| `market-native` | 隐藏的 Electron 开发窗口与真实本机宿主，点击取消和安装、解码二维码图像、模拟扫码、授权与试读、创建限定计划、发送、刷新后核对读取记录。 |
+
+用 `market-host.mts` 构造隔离上游。企微下载与登录、远程接口、模型输出均为合成数据。真实账号验收还需要服务域、权限、用户允许的样本和原文逐条核对。另跑 `e2e-chat-steps.mjs` 验证步骤事件、聊天快照失效与自动恢复。性能复测见[应用读取与浏览器测量](../../docs/operations/2026-12-13-domestic-apps-acceptance.md)。
+
 ## 前提
 
 - 已 `pnpm build`，源代码与构建一致。
 - 优先复用已安装 Playwright：将 `DAILYBOT_E2E_PLAYWRIGHT` 指向其 `playwright-core/index.js`。
   若有 `~/.local/bin/pw-local`，可用 `--project /absolute/project/path info` 与 `module-path` 查路径；不要求另装 ego-browser。
-- `workspace-native` 使用本工作树 Electron 开发依赖：设置 `DAILYBOT_E2E_ELECTRON` 为其可执行文件，
+- `workspace-native` 与 `market-native` 使用本工作树 Electron 开发依赖。设置 `DAILYBOT_E2E_ELECTRON` 为其可执行文件，
   例如 macOS 的 `node_modules/electron/dist/Electron.app/Contents/MacOS/Electron`；不能指向正式 Dailybot.app。
 - 默认使用Playwright管理的Chromium和全新隔离context。清除`DAILYBOT_E2E_CHROME`，不指定系统Chrome、用户profile或CDP。
   浏览器缺失时按AGENTS与wrapper信息处理，不临时npx安装或借用日常浏览器。
