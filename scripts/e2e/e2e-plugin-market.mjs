@@ -176,6 +176,8 @@ async function wecom(page) {
 
 async function lateReceipt(page) {
   const waiting = new Set();
+  // Keep interception active while Fastify and SSE can start new loads in the same tick as a delayed response.
+  await page.route('**/api/**', route => route.continue());
   page.on('request', request => {
     if (request.resourceType() === 'fetch') waiting.add(request);
   });
@@ -258,11 +260,12 @@ async function lostReceipt(page) {
   await next('gitee');
   let original;
   await page.route(`**${messages}`, async route => {
+    if (original) return route.continue();
     original = route.request().postDataJSON();
     const result = await route.fetch();
     assert.equal(result.status(), 202);
     await route.abort('connectionreset');
-  }, { times: 1 });
+  });
   const failed = page.waitForEvent('requestfailed', r => r.url().endsWith(messages));
   await button(page, '发送消息').click();
   await failed;

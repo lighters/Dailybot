@@ -12,12 +12,14 @@ const cases = [
 ];
 
 async function lostResponse(page, path, method) {
+  let used = false;
   await page.route(`**${path}`, async route => {
-    if (route.request().method() !== method) return route.fallback();
+    if (used || route.request().method() !== method) return route.fallback();
+    used = true;
     const response = await route.fetch();
     assert(response.ok(), `${method} ${path}: HTTP ${response.status()}`);
     return route.abort('connectionreset');
-  }, { times: 1 });
+  });
 }
 
 async function templates(page, initial) {
