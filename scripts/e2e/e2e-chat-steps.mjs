@@ -11,6 +11,8 @@ const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLA
 const dataDir = await mkdtemp(join(tmpdir(), 'dailybot-chat-steps-'));
 const report = { errors: [] };
 const tool = Promise.withResolvers();
+const publish = Promise.withResolvers(), finalChat = Promise.withResolvers();
+let streamedTaskId;
 let browser, app, server;
 async function openPage() {
   const page = await browser.newPage({ reducedMotion: 'reduce' });
@@ -31,8 +33,11 @@ async function holdSteps(page) {
 }
 
 try {
-  app = await openApplication({ dataDir, testSimulation: true, delayMs: 1, testHooks: { onToolStart: () => tool.promise } });
-  assert.equal(app.models.selection().mode, 'simulation');
+  app = await openApplication({
+    dataDir, testSimulation: true, delayMs: 1,
+    testHooks: { onToolStart: () => tool.promise, beforeProjection: id => id === streamedTaskId ? publish.promise : undefined },
+  });
+  assert.equal(app.models.availability().mode, 'simulation');
   const main = app.bots.list().find(bot => bot.isMain);
   const other = app.bots.create({ name: '第二位助手', purpose: '合成验收' }, 'other').bot;
   app.library.import(main.botId, { fileName: '重试资料.txt', content: '合成资料', requestId: 'library' });
@@ -150,6 +155,7 @@ try {
     }
   });
   const running = app.tasks.send(main.botId, '处理合成样本', 'running');
+  streamedTaskId = running.taskId;
   const deadline = Date.now() + 10_000;
   while (!app.tasks.steps(running.taskId).some(step => step.status === 'running')) {
     assert(Date.now() < deadline, 'The Faux tool must be running before opening the chat');
@@ -186,9 +192,31 @@ try {
   const { request, response } = await old.captured;
   assert.deepEqual(response.steps.map(step => step.status), ['running']);
   tool.resolve();
+  // The event stream announces success before the chat read brings back the saved response.
+  const stream = page.locator('.streaming-message .message-body');
+  await stream.waitFor();
+  const preview = await stream.innerText();
+  assert(preview.trim());
+  const captured = Promise.withResolvers();
+  await page.route('**/api/bots/' + main.botId + '/chat*', async route => {
+    const snapshot = await route.fetch();
+    const { messages } = await snapshot.json();
+    if (messages.some(message => message.taskId === running.taskId && message.role === 'assistant')) {
+      captured.resolve();
+      await finalChat.promise;
+    }
+    await route.fulfill({ response: snapshot });
+  });
+  publish.resolve();
   await app.waitForTask(running.taskId);
+  await captured.promise;
+  await rendered(page);
+  assert.equal(await stream.count(), 1, 'The streamed reply vanished while the saved reply was loading');
+  assert.equal(await stream.innerText(), preview);
+  finalChat.resolve();
   const finished = page.locator('#task-message-' + running.taskId + '-assistant .task-steps-timeline');
   await finished.locator('.step-dot.succeeded').waitFor({ state: 'attached' });
+  assert.equal(await stream.count(), 0);
   const arrived = page.waitForResponse(item => item.request() === request);
   old.release();
   await (await arrived).finished();
@@ -216,6 +244,8 @@ try {
   console.log(JSON.stringify(report));
 } finally {
   tool.resolve();
+  publish.resolve();
+  finalChat.resolve();
   await browser?.close();
   await server?.close();
   await app?.close();

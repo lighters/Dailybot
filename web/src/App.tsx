@@ -50,6 +50,7 @@ import { Sidebar, useRailExpanded } from './Sidebar';
 import { composing, onMac, shortcutFor } from '../../src/contracts/shortcuts';
 import { ErrorBanner, isConnectionError } from './ErrorBanner';
 import { coalesced, eventsTouch, subscribeProductEvents } from './events';
+import { ChatStreams } from './chat-streams';
 import { Icon } from './icons';
 import { DelegationPicker, eligibleDelegationBots } from './Delegation';
 import { ChatMessages, ConversationUpdates, type ReturnSummary, type Chat } from './ChatMessages';
@@ -527,6 +528,10 @@ export function App() {
   const [error, setError] = useState('');
   const [taskSteps, setTaskSteps] = useState<Record<string, TaskStep[]>>({});
   const [deltas, setDeltas] = useState<Record<string, string>>({});
+  const [streams] = useState(() => new ChatStreams(setDeltas));
+  useLayoutEffect(() => {
+    streams.showing(chat?.bot.botId === selected ? chat.tasks : []);
+  }, [chat, selected, streams]);
   const stepReads = useRef(new Map<string, StepRead>());
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const messageRequest = useRef({ fingerprint: '', id: newRequestId() });
@@ -694,9 +699,12 @@ export function App() {
       );
       if (updated) updateOpenPage(updated);
     } catch (e) {
-      if (currentChatRead(read) && read.sequence >= chatShown.current) setError((e as Error).message);
+      if (currentChatRead(read) && read.sequence >= chatShown.current) {
+        streams.discardWaiting();
+        setError((e as Error).message);
+      }
     }
-  }, [loadBotContext]);
+  }, [loadBotContext, streams]);
   const refresh = useCallback(async (withContext = true, initial = false) => {
     if (initial) {
       // The conversation's mount already reads its chat and context. A pending handoff needs the initial list first.
@@ -735,10 +743,11 @@ export function App() {
     const unsubscribe = subscribeProductEvents({
       onDelta(delta) {
         if (!active) return;
-        setDeltas(prev => ({ ...prev, [delta.taskId]: delta.text }));
+        streams.delta(delta);
       },
       onEvents(events) {
         if (!active) return;
+        streams.events(events, selectedRef.current);
         let shouldRefresh = false;
         let shouldRefreshActivity = false;
         for (const e of events) {
@@ -754,17 +763,6 @@ export function App() {
           const resultSaved = e.type === 'task.updated' && typeof e.data?.deliverableId === 'string';
           if (settled || resultSaved || e.type === 'library.updated' || e.type === 'bot.updated' || e.type === 'settings.updated') {
             contextChanged = true;
-          }
-          if (e.taskId && e.type === 'task.updated') {
-            const data = e.data as { status?: string } | undefined;
-            if (data?.status === 'succeeded' || data?.status === 'failed' || data?.status === 'cancelled') {
-              setDeltas(prev => {
-                if (!prev[e.taskId!]) return prev;
-                const next = { ...prev };
-                delete next[e.taskId!];
-                return next;
-              });
-            }
           }
           // A group's tasks belong to its host and members, so any task or card change may be the open group's.
           const groupOpen = groupIdOf(selectedRef.current) !== undefined;
@@ -793,11 +791,12 @@ export function App() {
         if (!active) return;
         stepReads.current.clear();
         setTaskSteps({});
-        setDeltas({});
+        streams.reset();
         void refresh();
       },
       onConnection(connected) {
         if (!active) return;
+        streams.connection(connected);
         resetTimer(connected);
       },
     });
@@ -807,8 +806,9 @@ export function App() {
       active = false;
       if (timer) window.clearInterval(timer);
       unsubscribe();
+      streams.reset();
     };
-  }, [refresh, refreshActivity]);
+  }, [refresh, refreshActivity, streams]);
 
   useEffect(() => {
     if (!chat || chat.bot.botId !== selected) return;
