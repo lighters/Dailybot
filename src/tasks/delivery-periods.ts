@@ -6,6 +6,11 @@ import type { ProductStore } from '../storage/product-store.js';
 
 type Entry = { deliverable: DeliveryEdition; comparison?: DeliveryComparison };
 
+/** A period and its edits share the same frozen source. Titles, field order and today's plan are irrelevant. */
+function scopedKey(id: string, { appSource }: TaskRecord): string {
+  return appSource ? JSON.stringify([id, appSource.connectorId, appSource.resource, appSource.revision]) : id;
+}
+
 /** The absence of a goal is a separate scope. Re-linking a plan does not reassign past deliveries. */
 export function inDeliveryScope(task: TaskRecord, botId: string, ownerId: string, goalId?: string): boolean {
   return task.goalAssignment?.goalId === goalId && !task.messageRecalledAt && task.origin !== 'reply'
@@ -66,9 +71,10 @@ export function deliveryEntries(store: ProductStore, tasks: readonly TaskRecord[
     if (!deliverable) continue;
     const entry = { deliverable };
     results.set(task.taskId, entry);
-    const editions = periods.get(deliverable.rootId) ?? [];
+    const key = scopedKey(deliverable.rootId, task);
+    const editions = periods.get(key) ?? [];
     editions.push(entry);
-    periods.set(deliverable.rootId, editions);
+    periods.set(key, editions);
   }
 
   // A revision may arrive after several later periods. Find its original run before deciding which period precedes it.
@@ -81,20 +87,23 @@ export function deliveryEntries(store: ProductStore, tasks: readonly TaskRecord[
       if (!task.revisionOf && task.pageReference?.action !== 'revise') continue;
       const edit = results.get(task.taskId)?.deliverable ?? visibleDelivery(store, task);
       if (!edit || edit.version <= 1) continue;
-      const prior = revisions.get(edit.rootId);
+      const key = scopedKey(edit.rootId, task);
+      const prior = revisions.get(key);
       if (!prior || compareEditions(store, edit, prior) > 0) {
-        revisions.set(edit.rootId, { ...edit, taskId: task.taskId });
+        revisions.set(key, { ...edit, taskId: task.taskId });
       }
       continue;
     }
 
     const root = deliverableId(task.taskId);
-    const here = periods.get(root);
-    const later = waiting.get(routine.routineId);
+    const editionKey = scopedKey(root, task);
+    const planKey = scopedKey(routine.routineId, task);
+    const here = periods.get(editionKey);
+    const later = waiting.get(planKey);
     if (!here && !later) continue;
-    periods.delete(root);
+    periods.delete(editionKey);
     // A hidden first edition can establish the period of an independently saved edit, never supply the text.
-    const edited = revisions.get(root);
+    const edited = revisions.get(editionKey);
     const original = results.get(task.taskId)?.deliverable ?? visibleDelivery(store, task);
     const anchor = original ?? (edited && record(store, task));
     if (!anchor || anchor.rootId !== root || anchor.version !== 1) continue;
@@ -107,9 +116,9 @@ export function deliveryEntries(store: ProductStore, tasks: readonly TaskRecord[
           previous: { ...previous, startedAt: task.createdAt },
         };
       }
-      waiting.delete(routine.routineId);
+      waiting.delete(planKey);
     }
-    if (here) waiting.set(routine.routineId, { entries: here, name: routine.routineName, startedAt: task.createdAt });
+    if (here) waiting.set(planKey, { entries: here, name: routine.routineName, startedAt: task.createdAt });
   }
   return results;
 }

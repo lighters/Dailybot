@@ -233,6 +233,58 @@ test('a scoped plan compares only successful runs of the same selected resource'
   expect(different.appSource).toEqual(other);
 });
 
+test('changing the selected connection never transfers a previous reply or digest to another account', async () => {
+  const routine = app.workspace.createRoutine(botId, { ...plan, notifyOnlyOnChange: true, saveResults: true });
+  const select = (appSource: typeof selected | null) =>
+    app.workspace.updateRoutine(botId, routine.id, { appSource }, saved(routine.id).revision);
+  const first = run(routine.id);
+  const url = 'https://example.org/release';
+  app.tasks.publishDigest(first.taskId, [{
+    title: '旧动态', topic: '仓库', body: '新增功能', why: '更新日志', source: { url, firsthand: true, verified: false },
+  }]);
+  app.tasks.finish(first.taskId, 'succeeded', '原始计划的报告');
+  select(selected);
+  const scoped = run(routine.id, 'scoped');
+  expect(scoped.previousRun).toBeUndefined();
+  app.tasks.finish(scoped.taskId, 'succeeded', '第一个账号的进度');
+  login = 'another-user';
+  await app.connectors.install('gitee', fake);
+  await grantBoth();
+  select({ ...selected, revision: 2 });
+  app.workspace.setRoutine(botId, routine.id, false);
+  const next = run(routine.id, 'replaced');
+  expect(next.previousRun).toBeUndefined();
+  app.tasks.finish(next.taskId, 'succeeded', '第二个账号的进度');
+  select(null);
+  const restored = run(routine.id, 'restored');
+  expect(restored.previousRun).toEqual({
+    taskId: first.taskId, response: '原始计划的报告', digest: [{ title: '旧动态', url }],
+  });
+  app.tasks.finish(restored.taskId, 'succeeded', '普通计划');
+  expect(app.deliverables.period(app.tasks.get(next.taskId))?.previous).toBeUndefined();
+  expect(app.deliverables.period(app.tasks.get(restored.taskId))?.previous?.taskId).toBe(first.taskId);
+});
+
+test('a stale last-run pointer never uses a different plan with the same resource as the baseline', () => {
+  const input = { ...plan, appSource: selected, notifyOnlyOnChange: true };
+  const routine = app.workspace.createRoutine(botId, input);
+  const another = app.workspace.createRoutine(botId, { ...input, requestId: 'another' });
+  const own = run(routine.id);
+  app.tasks.finish(own.taskId, 'succeeded', '本计划');
+  const unrelated = run(another.id);
+  app.tasks.finish(unrelated.taskId, 'succeeded', '其他计划');
+  app.store.put('bot-routine', routine.id, { ...saved(routine.id), lastTaskId: unrelated.taskId });
+  expect(run(routine.id, 'again').previousRun?.taskId).toBe(own.taskId);
+});
+
+test('a legacy unscoped run still works as the baseline when the last-task link is its only plan metadata', () => {
+  const routine = app.workspace.createRoutine(botId, { ...plan, notifyOnlyOnChange: true });
+  const first = run(routine.id);
+  app.tasks.finish(first.taskId, 'succeeded', '上一期');
+  app.tasks.patch(first.taskId, { routineExecution: undefined, origin: undefined });
+  expect(run(routine.id, 'next').previousRun).toEqual({ taskId: first.taskId, response: '上一期' });
+});
+
 test.each(['revisionOf', 'pageReference'] as const)('%s inherits the saved result scope and verifies it on a new request', async mode => {
   const prompt = '写一份项目报告';
   const task = app.tasks.send(botId, prompt, 'write', { appSource: selected });

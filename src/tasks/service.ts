@@ -847,12 +847,19 @@ export class TaskService {
     const routine = this.store.get<BotRoutine>('bot-routine', routineId);
     if (!routine) return undefined;
     const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
-    const succeeded = last?.status === 'succeeded' && last.response && sameAppSource(last.appSource, appSource)
+    const eligible = (task: TaskRecord) => {
+      // Older runs may have only the plan's last-task link. A recorded plan id takes precedence over that link.
+      const linked = task.routineExecution ? task.routineExecution.routineId === routineId
+        : task.taskId === routine.lastTaskId && (!task.origin || task.origin === 'routine');
+      return linked && task.botId === routine.botId && task.status === 'succeeded' && Boolean(task.response)
+        && sameAppSource(task.appSource, appSource);
+    };
+    const succeeded = last && eligible(last)
       ? last
       // The newest successes of the assistant, still in creation order, so the newest match is the last one.
       : this.store.listWhere<TaskRecord>('task', {
         botId: routine.botId, status: ['succeeded'], order: 'desc', limit: BASELINE_SCAN_TASKS,
-      }).findLast(task => task.routineExecution?.routineId === routineId && task.response && sameAppSource(task.appSource, appSource));
+      }).findLast(eligible);
     if (!succeeded?.response) return undefined;
     // A digest's items live on the card, not in the reply; the next run compares against their titles and links.
     const digest = succeeded.digest?.map(item => ({ title: item.title, url: item.source.url }));

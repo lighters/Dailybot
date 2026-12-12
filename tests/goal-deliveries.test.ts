@@ -48,6 +48,50 @@ const progress = () => app.goals.progress(goal.goalId);
 const item = (page: Deliverable) => progress().runs.find(run => run.taskId === page.taskId)!;
 const period = (page: Deliverable) => app.deliverables.period(app.tasks.get(page.taskId));
 
+test('history and goal progress compare the last saved period for the same app, resource and connection', () => {
+  const source = { connectorId: 'gitee', resource: 'team/widgets', revision: 1 };
+  const scoped = (key: string, appSource = source) => {
+    const page = deliver(key);
+    // Simulate historical admissions without opening any current account.
+    app.tasks.patch(page.taskId, { appSource });
+    return page;
+  };
+  const legacy = deliver('legacy');
+  const first = scoped('first');
+  const otherApp = scoped('app', { ...source, connectorId: 'github' });
+  const otherRepo = scoped('repo', { ...source, resource: 'team/docs' });
+  const reconnected = scoped('reconnected', { ...source, revision: 2 });
+  const back = scoped('back', { revision: 1, resource: source.resource, connectorId: source.connectorId });
+  const ordinary = deliver('ordinary');
+  for (const page of [first, otherApp, otherRepo, reconnected]) {
+    expect(period(page)?.routineId).toBe(routine.id);
+    expect(period(page)?.previous).toBeUndefined();
+    expect(item(page).comparison).toBeUndefined();
+  }
+  for (const [page, previous] of [[back, first], [ordinary, legacy]]) {
+    expect(period(page)?.previous?.id).toBe(previous.id);
+    expect(item(page).comparison).toEqual(period(page));
+  }
+  expect(JSON.stringify(progress())).not.toContain(source.resource);
+});
+
+test('a differently scoped edit keeps its history but cannot supply or receive an unrelated period comparison', () => {
+  const prior = deliver('prior');
+  const first = deliver('first');
+  const compatible = revise(first, 'compatible');
+  const narrowed = revise(compatible, 'narrowed');
+  app.tasks.patch(narrowed.taskId, { appSource: { connectorId: 'gitee', resource: 'team/widgets', revision: 1 } });
+  const next = deliver('next');
+  expect(period(compatible)?.previous?.id).toBe(prior.id);
+  expect(period(narrowed)?.routineId).toBe(routine.id);
+  expect(period(narrowed)?.previous).toBeUndefined();
+  expect(item(narrowed).comparison).toBeUndefined();
+  expect(item(narrowed).deliverable?.id).toBe(narrowed.id);
+  expect(period(next)?.previous?.id).toBe(compatible.id);
+  expect(item(next).comparison).toEqual(period(next));
+  expect(app.pages.read(first.id).versions.map(page => page.id)).toEqual([first.id, compatible.id, narrowed.id]);
+});
+
 test('result history compares the selected admission, even without a goal or after it left the recent runs', () => {
   const plan = makePlan('standalone');
   const first = deliver('first', plan);
