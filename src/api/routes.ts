@@ -5,7 +5,7 @@ import type { PageReferenceInput } from '../contracts/pages.js';
 import { BOT_SKILLS_MAX, SKILL_BODY_MAX, SKILL_ID_MAX, SKILL_NAME_MAX, SKILL_WHEN_MAX } from '../contracts/skills.js';
 import type { SkillInput } from '../skills/service.js';
 import Fastify, { type FastifyRequest } from 'fastify';
-import staticFiles from '@fastify/static';
+import { registerWebFiles } from './web-assets.js';
 import { existsSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1363,8 +1363,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   const webRoot = webRootFor(import.meta.url);
   if (existsSync(webRoot)) {
-    await server.register(staticFiles, { root: webRoot });
-    server.setNotFoundHandler((request, reply) => request.url.startsWith('/api/') ? reply.code(404).send({ error: '接口不存在' }) : reply.sendFile('index.html'));
+    await registerWebFiles(server, webRoot);
   } else {
     server.get('/', async () => ({
       message: '运行 pnpm build 后打开应用；开发界面使用 pnpm dev:web',
