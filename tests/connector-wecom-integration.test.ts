@@ -84,6 +84,52 @@ async function readProofs(application: Application, botId: string, resource: str
 }
 
 describe('WeCom connector end to end', () => {
+  it('checks a granted document or sheet directory on demand without returning contents or invoking a model', async () => {
+    const { application, server, main, stateDir } = await open(fake());
+    const state = stateDir('wecom');
+    const doc = 'page:doc_1';
+    const sheet = 'page:sheet_1';
+    const chat = 'chat:wr_group_1';
+    const probe = (resource: string) => server.inject({
+      method: 'POST', url: `/api/bots/${main.botId}/connectors/read-check`,
+      payload: { connectorId: 'wecom', resource, revision: 1 },
+    });
+    const configure = (content: object) => writeFile(join(state, 'scenario.json'), JSON.stringify({
+      responses: { 'doc contents get': content, 'sheet workbook get': { sheets: [{ name: '敏感标题', sheet_id: 's1' }] } },
+    }));
+    try {
+      expect((await installWecom(server)).statusCode).toBe(200);
+      await application.connectors.setGrant(main.botId, 'wecom', [doc, sheet, chat, 'mailbox:me']);
+      const before = await sendCalls(state);
+      expect((await probe(chat)).statusCode).toBe(400);
+      expect((await probe('mailbox:me')).statusCode).toBe(400);
+      expect(await sendCalls(state)).toEqual(before);
+      await configure({ content: '内部纪要' });
+      const ok = await probe(doc);
+      expect(ok.statusCode, ok.body).toBe(200);
+      expect(ok.json().proof).toEqual({ status: 'read', target: '文档正文', url: 'https://doc.weixin.qq.com/doc/doc_1' });
+      expect(ok.body).not.toContain('内部纪要');
+      const listed = await probe(sheet);
+      expect(listed.json().proof).toEqual({
+        status: 'read', target: '工作表目录', count: 1, url: 'https://doc.weixin.qq.com/sheet/sheet_1',
+      });
+      expect(listed.body).not.toContain('敏感标题');
+      const calls = (await sendCalls(state)).slice(before.length);
+      expect(calls.filter(cmd => /^(?:doc|sheet|message) /u.test(cmd))).toEqual(['doc contents get', 'sheet workbook get']);
+      await configure({ file_path: join(state, 'tmp', 'missing.md') });
+      expect((await probe(doc)).json().proof).toEqual({ status: 'failed', target: '文档正文' });
+      await configure({ errcode: 851008 });
+      const denied = await probe(doc);
+      expect(denied.statusCode).toBe(403);
+      expect(denied.body).toContain('无需重新扫码');
+      await configure({ content: '  ' });
+      expect((await probe(doc)).json().proof).toEqual({ status: 'empty', target: '文档正文' });
+      expect(application.tasks.chat(main.botId)).toEqual([]);
+    } finally {
+      await server.close();
+    }
+  });
+
   it('an unauthorized wecom-cli install is refused with the scan-in instructions and saves nothing', async () => {
     const { server, stateDir } = await open(fake());
     await mkdir(stateDir('wecom'), { recursive: true });

@@ -16,6 +16,7 @@ import { ApiKeyVerificationError } from '../models/key-verification.js';
 import type { ModelPreference } from '../models/routing/policy.js';
 import { ENTERPRISE_CODE_MAX } from '../models/enterprise.js';
 import { registerGroupRoutes } from './group-routes.js';
+import { checkAppRead } from './read-check.js';
 import { botResponsibility } from '../bots/responsibility.js';
 import { BOT_RESPONSIBILITY_SCHEMA } from '../contracts/bot-responsibility.js';
 import { pendingItems } from '../tasks/pending.js';
@@ -671,6 +672,21 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     },
   };
   type ConnectionVersion = { expectedConnectionRevision?: number };
+  server.post<{ Params: { id: string }; Body: AppSource }>('/api/bots/:id/connectors/read-check', {
+    schema: { body: appSourceSchema },
+  }, async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    const controller = new AbortController();
+    const abort = () => { if (!reply.raw.writableEnded) controller.abort(); };
+    request.raw.once('aborted', abort);
+    reply.raw.once('close', abort);
+    try {
+      return await checkAppRead(app, request.params.id, request.body, controller.signal);
+    } finally {
+      request.raw.removeListener('aborted', abort);
+      reply.raw.removeListener('close', abort);
+    }
+  });
   type ResourcePageQuery = { page?: string; revision?: string };
   server.get<{ Params: { id: string }; Querystring: ResourcePageQuery }>('/api/connectors/:id/resources', async request => {
     const page = Math.max(1, Math.min(100, Number(request.query.page ?? '1') || 1));
