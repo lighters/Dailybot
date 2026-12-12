@@ -657,6 +657,14 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     return { ok: true };
   });
   const expectedConnectionRevision = { type: 'integer', minimum: 0 };
+  const appSourceSchema = {
+    type: 'object', additionalProperties: false, required: ['connectorId', 'resource', 'revision'],
+    properties: {
+      connectorId: { type: 'string', minLength: 1, maxLength: APP_ID_LIMIT },
+      resource: { type: 'string', minLength: 1, maxLength: APP_RESOURCE_LIMIT },
+      revision: expectedConnectionRevision,
+    },
+  };
   type ConnectionVersion = { expectedConnectionRevision?: number };
   type ResourcePageQuery = { page?: string; revision?: string };
   server.get<{ Params: { id: string }; Querystring: ResourcePageQuery }>('/api/connectors/:id/resources', async request => {
@@ -952,7 +960,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       name: { type: 'string', minLength: 1, maxLength: PLAN_NAME_MAX },
       prompt: { type: 'string', minLength: 1, maxLength: PLAN_PROMPT_MAX },
       intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
-      source: routineSourceSchema, until: ROUTINE_UNTIL_SCHEMA, notifyOnlyOnChange: { type: 'boolean' },
+      source: routineSourceSchema, appSource: appSourceSchema, until: ROUTINE_UNTIL_SCHEMA, notifyOnlyOnChange: { type: 'boolean' },
       saveResults: { type: 'boolean' },
       goal: {
         type: 'object', additionalProperties: false, required: ['goalId', 'expectedRevision'],
@@ -983,6 +991,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
         name: { type: 'string', minLength: 1, maxLength: PLAN_NAME_MAX },
         prompt: { type: 'string', minLength: 1, maxLength: PLAN_PROMPT_MAX },
         schedule: { type: 'object' }, source: { anyOf: [routineSourceSchema, { type: 'null' }] },
+        appSource: { anyOf: [appSourceSchema, { type: 'null' }] },
         until: { anyOf: [ROUTINE_UNTIL_SCHEMA, { type: 'null' }] }, notifyOnlyOnChange: { type: 'boolean' },
         saveResults: { type: 'boolean' },
         skillId: { anyOf: [{ type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, { type: 'null' }] },
@@ -1086,14 +1095,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   }>('/api/bots/:id/messages', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'], properties: {
       content: { type: 'string', minLength: 1, maxLength: MESSAGE_MAX }, requestId,
-      appSource: {
-        type: 'object', additionalProperties: false, required: ['connectorId', 'resource', 'revision'],
-        properties: {
-          connectorId: { type: 'string', minLength: 1, maxLength: APP_ID_LIMIT },
-          resource: { type: 'string', minLength: 1, maxLength: APP_RESOURCE_LIMIT },
-          revision: expectedConnectionRevision,
-        },
-      },
+      appSource: appSourceSchema,
       revisionOf: { type: 'string', minLength: 1, maxLength: 160 },
       pageReference: { type: 'object', additionalProperties: false, required: ['id', 'version'],
         properties: { id: { type: 'string', minLength: 1, maxLength: 160 }, version: { type: 'integer', minimum: 1 } } },

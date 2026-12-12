@@ -4,8 +4,10 @@ import { chmod, mkdir, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import type { Credential } from '@earendil-works/pi-ai';
 import type { BotRoutine } from '../../bots/workspace.js';
+import { routineAppSource } from '../../routines/app-source.js';
 import {
-  APP_RESOURCE_LIMIT, type AppSource, type AppSourceReceipt, grantTitle, MAX_GRANTED_RESOURCES, sendOnly, wecomPageKind,
+  APP_RESOURCE_LIMIT, APP_SOURCE_CHANGED, type AppSource, type AppSourceReceipt, grantTitle, MAX_GRANTED_RESOURCES,
+  sendOnly, wecomPageKind,
 } from '../../contracts/app-source.js';
 import { AppError, DISCONNECT_PENDING, WECOM_CLI_SETUP_REQUIRED, type ActionProposal } from '../../contracts/domain.js';
 import type { FileCredentials } from '../../models/credentials.js';
@@ -16,6 +18,7 @@ import {
   ConnectorRefusal,
   GRANT_CHECK_PAGES,
   RESOURCE_INPUT_CHARACTERS,
+  resourceFits,
   resourceKinds,
   resourceWritable,
   type AppCredentialsAuth,
@@ -254,11 +257,13 @@ export function frozenConnectorGrants(
   if (source && sendOnly(source.connectorId, source.resource)) {
     throw new AppError('企业微信会话只用于确认后发送消息，不能读取历史消息。请选择文档、表格或会议。');
   }
-  if (source && store.get<PendingChange>(CONNECTOR_CHANGE, source.connectorId)?.kind === 'uninstall') {
-    throw new AppError(DISCONNECT_PENDING, 409);
-  }
-  const grants = store.listWhere<ConnectorGrant>(CONNECTOR_GRANT, { botId }).flatMap(grant => {
-    if (!grant.resources.length || (source && grant.connectorId !== source.connectorId)) return [];
+  const pending = source && store.get<PendingChange>(CONNECTOR_CHANGE, source.connectorId);
+  if (pending) throw new AppError(pending.kind === 'uninstall' ? DISCONNECT_PENDING : CONNECTION_CHANGING, 409);
+  const records = source
+    ? [store.get<ConnectorGrant>(CONNECTOR_GRANT, grantId(botId, source.connectorId))]
+    : store.listWhere<ConnectorGrant>(CONNECTOR_GRANT, { botId });
+  const grants = records.flatMap(grant => {
+    if (!grant?.resources.length || grant.botId !== botId || (source && grant.connectorId !== source.connectorId)) return [];
     const install = store.get<ConnectorInstall>(CONNECTOR_INSTALL, grant.connectorId);
     if (install?.status !== 'connected') return [];
     if (source && ((install.connectionRevision ?? 0) !== source.revision || !grant.resources.includes(source.resource))) return [];
@@ -267,7 +272,7 @@ export function frozenConnectorGrants(
       ...(install.principalKey ? { principalKey: install.principalKey, connectionRevision: install.connectionRevision } : {}),
     }];
   });
-  if (source && !grants.length) throw new AppError('所选应用的账号或授权已变化，请重新选择资料后发送。', 409);
+  if (source && !grants.length) throw new AppError(APP_SOURCE_CHANGED, 409);
   return grants;
 }
 
@@ -872,9 +877,11 @@ export class ConnectorService {
       if (grant.connectorId !== id || !grant.resources.length) continue;
       for (const routine of this.store.listWhere<BotRoutine>('bot-routine', { botId: grant.botId })) {
         if (routine.paused || routine.deleted) continue;
+        const source = routineAppSource(this.store, routine);
+        if (source && source.connectorId !== id) continue;
         this.store.put('bot-routine', routine.id, {
-          ...routine, paused: true, revision: routine.revision + 1,
-          lastError: '连接账号已更换，请重新授权并确认计划', updatedAt: new Date().toISOString(),
+          ...routine, paused: true, revision: (routine.revision ?? 1) + 1,
+          lastError: source ? APP_SOURCE_CHANGED : '连接账号已更换，请重新授权并确认计划', updatedAt: new Date().toISOString(),
         });
       }
     }
@@ -1211,6 +1218,9 @@ export class ConnectorService {
   /** Freeze the name shown at send time so a later rename or reconnect cannot relabel old chat messages. */
   sourceReceipt(botId: string, source: AppSource): AppSourceReceipt {
     const { connectorId, resource } = source;
+    if (this.changing.has(connectorId)) throw new AppError(CONNECTION_CHANGING, 409);
+    const plugin = this.plugins.get(connectorId);
+    if (!plugin || !plugin.readTools.some(tool => resourceFits(plugin, tool, resource))) throw new AppError(APP_SOURCE_CHANGED, 409);
     const { titles } = this.grantView(botId, connectorId);
     const title = grantTitle(titles, resource);
     return { service: this.serviceName(connectorId), title, wecomPage: wecomPageKind(connectorId, resource, title) };

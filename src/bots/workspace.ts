@@ -10,6 +10,7 @@ import {
   type ModelAvailability,
 } from '../contracts/model-availability.js';
 import type { Skill } from '../contracts/skills.js';
+import type { AppSource, AppSourceReceipt } from '../contracts/app-source.js';
 import { deliverableId, type Deliverable } from '../contracts/deliverable.js';
 import { PLAN_SKILL_GONE as SKILL_GONE, skillActive } from '../skills/service.js';
 import { UPCOMING_PLANS, type UpcomingPlan } from '../contracts/inbox.js';
@@ -20,6 +21,7 @@ import {
   describeSchedule, nextOccurrence, PREVIOUS_STILL_RUNNING, routineRunBusy, untilEnds, validateSchedule, type RoutineSchedule,
 } from '../routines/schedule.js';
 import { routineIntent, singleRoutineReference } from '../routines/intent.js';
+import { APP_SOURCE_OR_MAIL, inheritAppSource, routineAppSource } from '../routines/app-source.js';
 import { MailTriggerService, validateMailTrigger } from '../routines/triggers.js';
 import { describeMailTrigger, mailFolderName, MAIL_TRIGGER_SOURCE, type MailTrigger } from '../routines/mail-trigger.js';
 import type { ConnectorService } from '../connectors/framework/service.js';
@@ -30,6 +32,9 @@ export interface BotRoutine {
   id: string; botId: string; name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; revision: number;
   paused: boolean; deleted?: boolean; nextRunAt?: string; lastTaskId?: string; lastError?: string; createdAt?: string; updatedAt?: string;
   source?: RoutineSource;
+  /** The form or the bound result selects a single read-only resource. Titles are host-supplied display data. */
+  appSource?: AppSource;
+  appSourceReceipt?: AppSourceReceipt;
   /** Last day the plan runs, Shanghai date YYYY-MM-DD inclusive; after it the plan pauses itself (R2-11). */
   until?: string;
   /** Remind only when a run finds a change; runs with nothing new are kept but do not notify. */
@@ -160,9 +165,12 @@ export interface RoutineArguments {
   trigger?: Omit<MailTrigger, 'source'>;
 }
 export interface RoutineReceipt { action: RoutineAction; routineId?: string; summary: string; routine?: BotRoutine; list?: BotRoutine[] }
+// A model managing plans has no use for resource identities or provider-supplied titles.
+const forModel = ({ appSource: _scope, appSourceReceipt: _receipt, ...routine }: BotRoutine) => routine;
 /** `source: null` releases a plan from the result it was made from. */
 type RoutinePatch = {
   name?: string; prompt?: string; schedule?: RoutineSchedule; source?: RoutineSource | null; until?: string | null;
+  appSource?: AppSource | null;
   notifyOnlyOnChange?: boolean; saveResults?: boolean; skillId?: string | null;
   /** `null` returns a mail-triggered plan to a schedule, which the patch must then carry. */
   trigger?: unknown;
@@ -232,6 +240,10 @@ export class WorkspaceService {
     if (args.trigger === undefined) return undefined;
     if (args.action !== 'create' && args.action !== 'update') return MAIL_ONLY_CREATE_OR_UPDATE;
     if (args.schedule !== undefined) return MAIL_OR_SCHEDULE;
+    if (args.action === 'update' && args.routineId) {
+      const plan = this.store.get<BotRoutine>('bot-routine', args.routineId);
+      if (plan?.botId === botId && routineAppSource(this.store, plan)) return APP_SOURCE_OR_MAIL;
+    }
     let trigger: MailTrigger;
     try {
       trigger = validateMailTrigger(chatTrigger(args.trigger));
@@ -273,11 +285,19 @@ export class WorkspaceService {
       },
     };
   }
+  /** Resolve inside the save transaction. A plan stores no other grants and never trusts a client-supplied receipt. */
+  private appBinding(botId: string, source?: RoutineSource, requested?: AppSource | null, trigger?: MailTrigger) {
+    const appSource = inheritAppSource(requested, routineAppSource(this.store, { source }));
+    if (!appSource) return {};
+    if (trigger) throw new AppError(APP_SOURCE_OR_MAIL, 409);
+    const { appSourceReceipt } = this.tasks.freezeConnectorContext(botId, appSource);
+    return { appSource, appSourceReceipt };
+  }
   private createInternal(
     botId: string,
     input: {
       name: string; prompt: string; schedule?: RoutineSchedule; intervalMinutes?: number; source?: RoutineSource; until?: string;
-      notifyOnlyOnChange?: boolean; saveResults?: boolean; skillId?: string; trigger?: unknown;
+      notifyOnlyOnChange?: boolean; saveResults?: boolean; skillId?: string; trigger?: unknown; appSource?: AppSource;
     }
   ) {
     this.requireActive(botId);
@@ -296,6 +316,7 @@ export class WorkspaceService {
     const record: BotRoutine = { id: randomUUID(), botId, name, prompt, schedule, revision: 1,
       ...(schedule.kind === 'interval' ? { intervalMinutes: schedule.intervalMinutes } : {}), paused: false,
       ...(source ? { source } : {}), ...(until ? { until } : {}),
+      ...this.appBinding(botId, source, input.appSource, trigger),
       ...(input.notifyOnlyOnChange === true ? { notifyOnlyOnChange: true } : {}), ...(skillId ? { skillId } : {}),
       ...(input.saveResults === true ? { saveResults: true } : {}),
       ...(trigger ? { trigger } : { nextRunAt: nextOccurrence(schedule, Date.now()) }), createdAt: now, updatedAt: now,
@@ -307,7 +328,7 @@ export class WorkspaceService {
     input: {
       name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string; source?: RoutineSource;
       until?: string; notifyOnlyOnChange?: boolean; saveResults?: boolean; skillId?: string; skillName?: string; trigger?: unknown;
-      goal?: RoutineGoalChoice;
+      goal?: RoutineGoalChoice; appSource?: AppSource;
     },
     /** Checked inside the once, so a replay of a plan already made returns it whatever changed since. */
     admit: () => void = () => undefined
@@ -316,6 +337,7 @@ export class WorkspaceService {
     // Validation and wall-clock checks happen only for the original operation, never its replay.
     const signature = {
       botId, name: input.name, prompt: input.prompt, schedule: input.schedule, minutes: input.intervalMinutes, source: input.source,
+      ...(input.appSource !== undefined ? { appSource: input.appSource } : {}),
       ...(input.trigger !== undefined ? { trigger: input.trigger } : {}),
       ...(input.until !== undefined ? { until: input.until } : {}),
       ...(input.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: input.notifyOnlyOnChange } : {}),
@@ -349,7 +371,9 @@ export class WorkspaceService {
   private updateInternal(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) {
     this.requireActive(botId); const record = this.routine(botId, id);
     if (!Number.isInteger(expectedRevision) || record.revision !== expectedRevision) throw new AppError('计划版本已更新，请重新读取后再修改', 409);
-    const editable = ['name', 'prompt', 'schedule', 'source', 'until', 'notifyOnlyOnChange', 'saveResults', 'skillId', 'trigger'];
+    const editable = [
+      'name', 'prompt', 'schedule', 'source', 'appSource', 'until', 'notifyOnlyOnChange', 'saveResults', 'skillId', 'trigger',
+    ];
     if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !editable.includes(key))) throw new AppError('计划修改内容无效');
     const trigger = 'trigger' in patch ? (patch.trigger ? validateMailTrigger(patch.trigger) : undefined) : record.trigger;
     if (record.trigger && !trigger && !patch.schedule) throw new AppError(MAIL_NEEDS_SCHEDULE);
@@ -361,6 +385,9 @@ export class WorkspaceService {
       ? (record.trigger ? record.schedule! : mailPlaceholder(new Date().toISOString()))
       : retime ? this.preparedSchedule(requested) : record.schedule!;
     const source = 'source' in patch ? validatedSource(this.store, botId, patch.source ?? undefined) : record.source;
+    // Detaching a result never implies the user chose to remove the app restriction.
+    const requestedApp = patch.appSource === undefined ? routineAppSource(this.store, record) : patch.appSource;
+    const binding = this.appBinding(botId, source, requestedApp, trigger);
     // An unchanged end date is kept as it is: renaming a plan that already ended must not fail on its old date.
     const until = !('until' in patch) || patch.until === record.until ? record.until : validatedUntil(patch.until);
     if (until && !trigger && schedule.kind === 'once') throw new AppError(ONCE_HAS_NO_END);
@@ -368,6 +395,8 @@ export class WorkspaceService {
     if (trigger?.mailbox !== record.trigger?.mailbox) this.mailTriggers?.forget(id);
     const kept: BotRoutine = { ...record };
     delete kept.source;
+    delete kept.appSource;
+    delete kept.appSourceReceipt;
     delete kept.until;
     delete kept.trigger;
     if (trigger) delete kept.nextRunAt;
@@ -382,7 +411,7 @@ export class WorkspaceService {
     const updatedAt = new Date().toISOString();
     const next: BotRoutine = { ...kept, ...(patch.name !== undefined ? { name: text(patch.name, '计划名称', PLAN_NAME_MAX) } : {}),
       prompt, ...(prompt !== record.prompt ? { promptUpdatedAt: updatedAt } : {}),
-      schedule, ...(source ? { source } : {}),
+      schedule, ...(source ? { source } : {}), ...binding,
       ...(until ? { until } : {}), ...(onlyChanges ? { notifyOnlyOnChange: true } : {}), ...(skillId ? { skillId } : {}),
       intervalMinutes: schedule.kind === 'interval' ? schedule.intervalMinutes : undefined,
       ...(trigger ? { trigger } : {}),
@@ -399,13 +428,14 @@ export class WorkspaceService {
       throw new AppError('计划已过截止日期，请先修改或去掉截止日期再恢复', 409);
     }
     if (!paused && record.skillId && !skillActive(this.store, record.skillId)) throw new AppError(SKILL_GONE, 409);
+    const binding = paused ? {} : this.appBinding(botId, record.source, record.appSource, record.trigger);
     const nextRunAt = paused || record.trigger ? record.nextRunAt : nextOccurrence(record.schedule!, Date.now());
     if (!paused && !nextRunAt && !record.trigger) throw new AppError('一次性任务时间已过，请修改时间后再恢复');
     // Mail that arrived while paused (or while the grant was gone) does not run the plan after it resumes.
     if (!paused && record.trigger) this.mailTriggers?.forget(id);
     // The user's own pause or resume replaces whatever the plan last said about itself (budget wait, auto-pause).
     const next = {
-      ...record, paused, nextRunAt, lastError: undefined, revision: record.revision + 1, updatedAt: new Date().toISOString(),
+      ...record, ...binding, paused, nextRunAt, lastError: undefined, revision: record.revision + 1, updatedAt: new Date().toISOString(),
       pausedByGoal: paused ? goalId : undefined,
     };
     this.store.put('bot-routine', id, next); return next;
@@ -603,12 +633,14 @@ export class WorkspaceService {
     return this.store.once(`routine-for-task:${taskId}`, JSON.stringify({ taskId, botId: original.botId, prompt: original.prompt }), () => {
       const task = this.tasks.get(taskId); const bot = this.bots.get(task.botId);
       if (!['queued', 'running'].includes(task.status) || task.cancellationPending || bot.status !== 'active' || task.botSnapshot.ownerId !== bot.ownerId) throw new AppError('任务已停止或助手不可用', 409);
-      if ((task.origin && task.origin !== 'chat') || routineIntent(task.prompt) !== args.action) throw new AppError('用户未授权这项计划操作', 403);
+      if (task.appSource || (task.origin && task.origin !== 'chat') || routineIntent(task.prompt) !== args.action) {
+        throw new AppError('用户未授权这项计划操作', 403);
+      }
       // Watching a mailbox, or no longer watching it, is only ever changed through a confirmation card.
       if (args.trigger !== undefined || this.leavesMail(bot.botId, args)) throw new AppError(MAIL_NEEDS_CARD, 409);
       let receipt: RoutineReceipt;
       if (args.action === 'list') {
-        const list = this.list(bot.botId);
+        const list = this.list(bot.botId).map(forModel);
         const lines = list.map(r => `「${r.name}」：${describePlan(r)} · ${r.paused ? '已暂停' : '运行中'}`);
         receipt = { action: 'list', list, summary: list.length ? lines.join('\n') : '当前没有计划' };
       }
@@ -651,7 +683,7 @@ export class WorkspaceService {
         const detail = args.action === 'update'
           ? `：${describePlan(routine)} · ${routine.paused ? '已暂停' : '运行中'}${this.planNote(routine)}`
           : '';
-        receipt = { action: args.action, routineId, routine, summary: `已${verb}「${routine.name}」${detail}` };
+        receipt = { action: args.action, routineId, routine: forModel(routine), summary: `已${verb}「${routine.name}」${detail}` };
       }
       this.tasks.patch(taskId, { routineResult: { action: receipt.action, routineId: receipt.routineId, summary: receipt.summary } } as Partial<TaskRecord>);
       return receipt;

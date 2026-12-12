@@ -1,6 +1,6 @@
 import { familyCalls } from '../runtime/budget.js';
 import type { PageReferenceInput } from '../contracts/pages.js';
-import { isAppSource, type AppSource } from '../contracts/app-source.js';
+import { isAppSource, sameAppSource, type AppSource } from '../contracts/app-source.js';
 import { PageService } from './pages.js';
 import {
   digestMarkdown, withDigest,
@@ -44,6 +44,7 @@ import type { ModelRoute } from '../models/routing/policy.js';
 import { readBudgetSettings } from '../models/budget-settings.js';
 import { describePlan, isShanghaiDay, resolveRoutineSource, type BotRoutine } from '../bots/workspace.js';
 import { untilEnds } from '../routines/schedule.js';
+import { APP_SOURCE_OR_MAIL, inheritAppSource } from '../routines/app-source.js';
 import { recordRoutineResult } from '../notifications/service.js';
 import type { TaskStep } from '../contracts/events.js';
 import { listTaskSteps } from './steps.js';
@@ -194,6 +195,14 @@ function digestItem(item: DigestItem): DigestItem {
 export class TaskService {
   private connectorService?: ConnectorService;
   setConnectorService(service: ConnectorService) { this.connectorService = service; }
+  /** Plan edits and new task admissions share the same grant, connection revision and pending-change checks. */
+  freezeConnectorContext(botId: string, appSource?: AppSource) {
+    const connectorGrants = frozenConnectorGrants(this.store, botId, appSource);
+    return {
+      ...(connectorGrants.length ? { connectorGrants } : {}),
+      ...(appSource ? { appSource, appSourceReceipt: this.connectorService?.sourceReceipt(botId, appSource) } : {}),
+    };
+  }
   private pageService?: PageService;
   setPageService(pages: PageService): void { this.pageService = pages; }
   private summaryService?: SummaryService;
@@ -276,7 +285,7 @@ export class TaskService {
     if (options.appSource !== undefined && (origin !== 'chat' || rerunOf || !isAppSource(options.appSource))) {
       throw new AppError('请在单聊中重新选择本次使用的应用资料');
     }
-    const appSource = rerunOf?.appSource ?? options.appSource;
+    const requestedApp = rerunOf?.appSource ?? options.appSource;
     if (revisionOf !== undefined) text(revisionOf, '成果引用', 160);
     if (quoteMessageId !== undefined) text(quoteMessageId, '引用的消息', 160);
     if (digestItemIndex !== undefined && (!quoteMessageId || !Number.isInteger(digestItemIndex)
@@ -297,7 +306,7 @@ export class TaskService {
     const bot = this.bots.get(botId);
     const signature = {
       botId, prompt, ...(noteIds ? { noteIds } : {}), ...(attachmentIds?.length ? { attachmentIds } : {}),
-      ...(appSource ? { appSource } : {}),
+      ...(requestedApp ? { appSource: requestedApp } : {}),
       ...(revisionOf ? { revisionOf } : {}),
       ...(options.pageReference ? { pageReference: options.pageReference } : {}),
       ...(answers ? { answers: answers.userAnswers } : {}),
@@ -338,11 +347,19 @@ export class TaskService {
       // A plan made from a result repeats that result, so it never reads the chat or its summary.
       const routineSource = plan?.source;
       const sourceTask = routineSource ? resolveRoutineSource(this.store, botId, routineSource) : undefined;
+      const revised = revisionOf ? this.get(this.resolveRevision(botId, revisionOf).taskId) : undefined;
+      if (revised?.messageRecalledAt) throw new AppError('这条成果的请求已撤回，不能继续修改', 409);
+      const revisionTask = revised ?? (pageReference?.action === 'revise' ? this.get(pageReference.taskId) : undefined);
+      // Resolve on first admission only. A result, plan or saved Page can narrow a request, never widen it.
+      const appSource = inheritAppSource(plan?.appSource ?? requestedApp, sourceTask?.appSource ?? revisionTask?.appSource);
+      if (appSource && (mailSnapshot || plan?.trigger)) throw new AppError(APP_SOURCE_OR_MAIL, 409);
+      if (appSource && (group || origin === 'summary')) throw new AppError('应用资料仅用于助手单聊和计划', 409);
+      const connectorContext = group || origin === 'summary' ? {} : this.freezeConnectorContext(botId, appSource);
       // A summary never sees use_skill, so freezing skill text there would only enlarge the stored task.
       const skillSnapshot = origin === 'summary' ? [] : frozenSkills(this.store, botId, routineExecution?.skillId);
-      const previousRun = routineExecution?.onlyChanges ? this.previousRun(routineExecution.routineId) : undefined;
+      const previousRun = routineExecution?.onlyChanges ? this.previousRun(routineExecution.routineId, appSource) : undefined;
       // A group message reads the group's own frozen record, and a repeated result its source, never the host chat.
-      const readsChat = !sourceTask && !group;
+      const readsChat = !sourceTask && !group && !(origin === 'routine' && appSource);
       const latestSummary = readsChat && origin !== 'summary'
         ? this.summaryService?.getLatest(botId) ?? this.store.get<BotSummary>('bot-summary-latest', botId)
         : undefined;
@@ -420,8 +437,6 @@ export class TaskService {
       ];
       // 继续修改 hands the previous version over like a bound plan does, but keeps the chat history: the user is
       // still in that conversation and may refer to it.
-      const revised = revisionOf ? this.get(this.resolveRevision(botId, revisionOf).taskId) : undefined;
-      if (revised?.messageRecalledAt) throw new AppError('这条成果的请求已撤回，不能继续修改', 409);
       const sourceContext = sourceTask && routineSource
         ? {
             taskId: sourceTask.taskId,
@@ -465,7 +480,6 @@ export class TaskService {
             web: WEB_READING_DEFAULT,
           });
       const capabilities = { web: Boolean(caps.web) };
-      const connectorGrants = origin === 'summary' || group ? [] : frozenConnectorGrants(this.store, botId, appSource);
       // Frozen like the material: a memory edited later must not change what an admitted task saw.
       const memoryContext = origin === 'summary'
         ? undefined
@@ -477,7 +491,7 @@ export class TaskService {
         : { goals: [], omitted: 0 };
       // Retrying or explicitly revising repeats the original ownership, including an unknown legacy assignment.
       // Reusing a result as material for a new plan does not make that result's goal own the new work.
-      const assignmentSource = rerunOf ?? revised ?? (pageReference?.action === 'revise' ? this.get(pageReference.taskId) : undefined);
+      const assignmentSource = rerunOf ?? revisionTask;
       const assignedGoal = !assignmentSource && origin === 'routine' && routineExecution
         ? this.store.listWhere<Goal>(GOAL_KIND, { botId, status: ['active'] })
           .find(goal => goal.routineIds?.includes(routineExecution.routineId))
@@ -506,8 +520,7 @@ export class TaskService {
         libraryContext,
         librarySnapshot,
         capabilities,
-        ...(connectorGrants.length ? { connectorGrants } : {}),
-        ...(appSource ? { appSource, appSourceReceipt: this.connectorService?.sourceReceipt(botId, appSource) } : {}),
+        ...connectorContext,
         routineContext,
         delegationContext,
         origin,
@@ -620,7 +633,7 @@ export class TaskService {
       if (bot.status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
       // One admission survives lost responses, repeated connection callbacks and host restarts.
       if (source.simulationRetryTaskId) return this.get(source.simulationRetryTaskId);
-      if (source.appSource) frozenConnectorGrants(this.store, source.botId, source.appSource);
+      if (source.appSource) this.freezeConnectorContext(source.botId, source.appSource);
       const taskId = randomUUID();
       const now = new Date().toISOString();
       const task: TaskRecord = {
@@ -830,16 +843,16 @@ export class TaskService {
    * The plan's latest finished result. Usually its last run; when that one is still going or failed (a 运行一次
    * beside a scheduled run), the newest earlier success, so a watching plan never loses its baseline.
    */
-  private previousRun(routineId: string): TaskRecord['previousRun'] {
+  private previousRun(routineId: string, appSource?: AppSource): TaskRecord['previousRun'] {
     const routine = this.store.get<BotRoutine>('bot-routine', routineId);
     if (!routine) return undefined;
     const last = routine.lastTaskId ? this.store.get<TaskRecord>('task', routine.lastTaskId) : undefined;
-    const succeeded = last?.status === 'succeeded' && last.response
+    const succeeded = last?.status === 'succeeded' && last.response && sameAppSource(last.appSource, appSource)
       ? last
       // The newest successes of the assistant, still in creation order, so the newest match is the last one.
       : this.store.listWhere<TaskRecord>('task', {
         botId: routine.botId, status: ['succeeded'], order: 'desc', limit: BASELINE_SCAN_TASKS,
-      }).findLast(task => task.routineExecution?.routineId === routineId && task.response);
+      }).findLast(task => task.routineExecution?.routineId === routineId && task.response && sameAppSource(task.appSource, appSource));
     if (!succeeded?.response) return undefined;
     // A digest's items live on the card, not in the reply; the next run compares against their titles and links.
     const digest = succeeded.digest?.map(item => ({ title: item.title, url: item.source.url }));

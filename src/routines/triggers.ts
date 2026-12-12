@@ -13,6 +13,7 @@ import type { ProductStore } from '../storage/product-store.js';
 import type { SendOptions, TaskService } from '../tasks/service.js';
 import type { BotRoutine } from '../bots/workspace.js';
 import { routineRunBusy } from './schedule.js';
+import { APP_SOURCE_OR_MAIL, routineAppSource } from './app-source.js';
 import {
   MAIL_POLL_INTERVAL_MS, MAIL_TRIGGER_FILTER_CHARACTERS, MAIL_TRIGGER_SOURCE, type MailTrigger,
 } from './mail-trigger.js';
@@ -170,6 +171,7 @@ export class MailTriggerService {
 
   /** Why the plan cannot read its folder now, if it cannot; checked before every poll and dry run. */
   private blocked(routine: BotRoutine & { trigger: MailTrigger }): string | undefined {
+    if (routineAppSource(this.store, routine)) return APP_SOURCE_OR_MAIL;
     if (routine.skillId && !skillActive(this.store, routine.skillId)) return PLAN_SKILL_GONE;
     if (this.connectors.installed(MAIL_TRIGGER_SOURCE)?.status !== 'connected') return NEEDS_RECONNECT;
     const { mailbox } = routine.trigger;

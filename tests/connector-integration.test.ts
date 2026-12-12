@@ -96,6 +96,49 @@ async function send(application: Application, botId: string, prompt: string): Pr
 }
 
 describe('connectors end to end', () => {
+  it('a plan made from one result uses the same read scope for manual and scheduled Pi calls', async () => {
+    const handle = fake();
+    const repo = 'acme/widgets';
+    const other = 'acme/gears';
+    handle.appendResponses([
+      call('demo_list_issues', { repo }), say('已检查问题'),
+      call('demo_list_issues', { repo: other }), call('demo_list_issues', { repo }), say('已手动检查'),
+      call('demo_list_issues', { repo }), say('已按时检查'),
+    ]);
+    const application = await open(handle);
+    const { server, main } = await installAndGrant(application, [repo, other]);
+    try {
+      const appSource = { connectorId: 'demo', resource: repo, revision: 1 };
+      const original = application.tasks.send(main.botId, '整理问题', 'origin', { appSource });
+      await application.waitForTask(original.taskId, WAIT_MS);
+      const url = `/api/bots/${main.botId}/routines`;
+      const created = await server.inject({ method: 'POST', url, payload: {
+        name: '问题清单', prompt: '按上次格式复查', intervalMinutes: 60, requestId: 'plan',
+        source: { taskId: original.taskId, materials: 'latest', title: '问题清单' },
+      } });
+      expect(created.statusCode, created.body).toBe(201);
+      const { id, nextRunAt } = created.json();
+      const response = await server.inject({ method: 'POST', url: `${url}/${id}/run`, payload: { requestId: 'manual' } });
+      expect(response.statusCode, response.body).toBe(202);
+      const manual = response.json<TaskRecord>();
+      await application.waitForTask(manual.taskId, WAIT_MS);
+      application.workspace.tick(Date.parse(nextRunAt));
+      const scheduled = application.tasks.get(application.workspace.details(main.botId).routines[0].lastTaskId!);
+      await application.waitForTask(scheduled.taskId, WAIT_MS);
+      expect(scheduled.taskId).not.toBe(manual.taskId);
+      for (const task of [manual, scheduled]) {
+        expect(task.appSource).toEqual(appSource);
+        expect(task.connectorGrants).toEqual(original.connectorGrants);
+        expect(application.tasks.get(task.taskId).status).toBe('succeeded');
+      }
+      expect(results[1]).toContain('没有授权给当前助手');
+      const reads = service.requests.filter(r => r.path.endsWith('/issues'));
+      expect(reads.map(r => r.path)).toEqual(Array(3).fill(`/repos/${repo}/issues`));
+    } finally {
+      await server.close();
+    }
+  });
+
   it('narrows a single chat message to one read source, including the live tool list and actual Pi calls', async () => {
     const handle = fake();
     handle.appendResponses([

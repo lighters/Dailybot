@@ -23,6 +23,7 @@ import {
   type TaskRecord,
 } from '../contracts/domain.js';
 import { NO_CLOSING_MARK } from '../contracts/group-chat.js';
+import { APP_SOURCE_CHANGED } from '../contracts/app-source.js';
 import { RunIndex, RunResult } from './pi-docs.js';
 import { runIdFor } from './run-scope.js';
 import { projectSteps } from './step-projection.js';
@@ -873,7 +874,7 @@ export class PiAdapter implements RuntimePort {
       const detail = settled.detail;
       error = detail === 'Connection error.' ? '模型连接失败，请检查网络后重新发送'
         : detail === '模型调用预算已用完' || detail === '主助手与专业 Bot 的共享模型调用预算已用完' || detail === '真实模型请求已暂停，请调整每日预算' || (typeof detail === 'string' && /^已达到今日 \d+ 次真实模型请求上限（北京时间）$/u.test(detail)) ? detail
-        : typeof detail === 'string' && ROUTED_FAILURE_MESSAGES.has(detail) ? detail
+        : typeof detail === 'string' && (detail === APP_SOURCE_CHANGED || ROUTED_FAILURE_MESSAGES.has(detail)) ? detail
         : settled.reason ?? '任务未得到回复';
     }
     const status = error ? 'failed' as const : 'succeeded' as const;

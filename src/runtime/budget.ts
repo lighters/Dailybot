@@ -17,7 +17,9 @@ import {
   type TranscriptContext,
 } from '@earendil-works/pi-ai';
 import { ProductStore } from '../storage/product-store.js';
-import type { TaskRecord } from '../contracts/domain.js';
+import { AppError, type TaskRecord } from '../contracts/domain.js';
+import { APP_SOURCE_CHANGED } from '../contracts/app-source.js';
+import { frozenConnectorGrants } from '../connectors/framework/service.js';
 import { readBudgetSettings, readRuntimeSettings, todayLiveCalls } from '../models/budget-settings.js';
 import { FREE_PROVIDER_ID, freeErrorOf } from '../models/free-model.js';
 import { MAGPIE_PROVIDER_ID } from '../models/magpie.js';
@@ -169,6 +171,15 @@ export class RequestBudget {
       const task = this.store.get<TaskRecord>('task', runId);
       if (!task) throw new Error('Unknown run');
       if (task.status === 'cancelled') throw new Error('任务已取消，不再发起模型请求');
+      // Revocation can happen while a run waits in the queue or between two model calls.
+      if (task.appSource) {
+        try {
+          frozenConnectorGrants(this.store, task.botId, task.appSource);
+        } catch (error) {
+          if (!(error instanceof AppError)) throw error;
+          throw new AppError(APP_SOURCE_CHANGED, 409);
+        }
+      }
       if (this.store.calls(runId) >= task.maxRequests) throw new Error('模型调用预算已用完');
       const parent = task.parentTaskId ? this.store.get<TaskRecord>('task', task.parentTaskId) : task;
       if (!parent || parent.parentTaskId || parent.status === 'cancelled' || (task.parentTaskId && !['queued','running'].includes(parent.status))) throw new Error('主任务已结束，不再发起专业 Bot 请求');
@@ -240,7 +251,7 @@ export class RequestBudget {
         // An unresolvable run still gets its failure event, so the stream always ends.
         const task = input ? this.store.get<TaskRecord>('task', input.runId) : undefined;
         const kind = BUDGET_ERROR_PATTERN.test(message) ? 'budget' : 'timeout';
-        if (task) this.store.put('task', task.runId, { ...task, modelFailure: { kind } });
+        if (task && message !== APP_SOURCE_CHANGED) this.store.put('task', task.runId, { ...task, modelFailure: { kind } });
         if (ledger.callId) this.store.db.prepare('UPDATE calls SET status=? WHERE id=?').run('error', ledger.callId);
         stream.push(failureEvent(model, message));
       } finally { release?.(); }
