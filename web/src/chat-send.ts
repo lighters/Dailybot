@@ -62,10 +62,11 @@ export function draftAlreadySent(sent: ChatRequest, draft: Omit<ChatRequest, 're
 
 /**
  * What 重新发送 posts. The request id is one per message, so a second click after a lost response replays the first
- * send instead of admitting another. A plan run's or hand-off's words go out as a new plain message: the host repeats
- * only the user's own messages.
+ * send instead of admitting another. The host restores the original scope for personal messages. A plan run's or
+ * hand-off's words go out as a new message, so carry the same app restriction for the host to check again.
  */
-export function resendRequest(task: Pick<TaskRecord, 'taskId' | 'prompt' | 'origin' | 'parentTaskId'>) {
+export function resendRequest(task: Pick<TaskRecord, 'taskId' | 'prompt' | 'origin' | 'parentTaskId' | 'appSource'>) {
   const own = (task.origin ?? 'chat') === 'chat' && !task.parentTaskId;
-  return { content: task.prompt, requestId: `resend:${task.taskId}`, ...(own ? { resendOf: task.taskId } : {}) };
+  const context = own ? { resendOf: task.taskId } : task.appSource ? { appSource: task.appSource } : {};
+  return { content: task.prompt, requestId: `resend:${task.taskId}`, ...context };
 }

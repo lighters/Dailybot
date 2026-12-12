@@ -68,6 +68,11 @@ test('重新发送计划运行或交办的消息时，再点一次仍是同一�
   const handoff = { taskId: 't-child', prompt: '查一下', parentTaskId: 't-main' };
   expect(resendRequest(run)).toEqual(resendRequest(run));
   expect(resendRequest(run)).toEqual({ content: '整理周报', requestId: 'resend:t-run' });
+  const appSource = { connectorId: 'gitee', resource: 'acme/docs', revision: 3 };
+  expect(resendRequest({ ...run, appSource })).toEqual({ content: run.prompt, requestId: 'resend:t-run', appSource });
+  expect(resendRequest({ ...run, origin: 'chat', appSource })).toEqual({
+    content: run.prompt, requestId: 'resend:t-run', resendOf: run.taskId,
+  });
   expect(resendRequest(handoff)).toEqual({ content: '查一下', requestId: 'resend:t-child' });
   expect(resendRequest({ taskId: 't-own', prompt: '你好' })).toEqual({ content: '你好', requestId: 'resend:t-own', resendOf: 't-own' });
 });
