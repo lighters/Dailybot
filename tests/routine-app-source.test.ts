@@ -290,6 +290,9 @@ test.each(['revisionOf', 'pageReference'] as const)('%s inherits the saved resul
   const task = app.tasks.send(botId, prompt, 'write', { appSource: selected });
   const page = app.pages.publish(task.taskId, { instruction: prompt, title: '项目报告', content: '正文' });
   app.tasks.finish(task.taskId, 'succeeded', '文档已保存');
+  const detail = app.pages.read(page.id);
+  expect(detail).toMatchObject({ appSource: selected, appSourceReceipt: receipt });
+  expect(detail).not.toHaveProperty('connectorGrants');
   const pageReference = { id: page.id, version: page.version };
   const options = mode === 'revisionOf' ? { revisionOf: page.id } : { pageReference };
   const revise = (key: string, appSource?: typeof selected) =>
@@ -297,6 +300,8 @@ test.each(['revisionOf', 'pageReference'] as const)('%s inherits the saved resul
   expect(() => revise('revise', other)).toThrow('来源成果');
   const revision = revise('revise');
   expect(revision).toMatchObject({ appSource: selected, appSourceReceipt: receipt });
+  if (mode === 'pageReference') expect(revision.pageReference).not.toHaveProperty('appSourceReceipt');
+  else expect(revision.pageReference).toBeUndefined();
   expect(revision.connectorGrants).toEqual(task.connectorGrants);
   const read = app.tasks.send(botId, '总结报告', 'read', { pageReference, appSource: other });
   expect(read.pageReference?.action).toBe('read');

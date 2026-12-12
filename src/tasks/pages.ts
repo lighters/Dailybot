@@ -59,6 +59,8 @@ export class PageService {
     if (!deliverable.page && (task.status !== 'succeeded' || !task.response?.trim())) throw new AppError(MISSING, 404);
     return {
       deliverable,
+      ...(!task.parentTaskId && !task.groupId && task.appSource
+        ? { appSource: task.appSource, appSourceReceipt: task.appSourceReceipt } : {}),
       content: deliverable.page?.content ?? withDigest(task.response ?? '', task.digest),
       ...pageFacts(deliverable, task),
     };

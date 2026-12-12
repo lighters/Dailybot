@@ -612,7 +612,7 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
         {isSimulatedReply && !isSimulatedResent && <span className="message-simulated-badge">模拟回复</span>}
         <time dateTime={message.createdAt}>{props.time}</time>
       </div>
-      {isUserTask && record.appSource && (
+      {isUserTask && record.appSource && !record.messageRecalledAt && (
         <p className="message-app-source">
           <Icon name="link"/>仅限读取 · <bdi>{record.appSourceReceipt
             ? `${record.appSourceReceipt.service} · ${record.appSourceReceipt.title}` : record.appSource.resource}</bdi>

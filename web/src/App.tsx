@@ -19,8 +19,8 @@ import { draftAlreadySent, readPendingSend, resendRequest, type ChatRequest } fr
 import { pendingFresh } from './pending-send';
 import { clearSentDraft, readChatDraft, sameDraft, writeChatDraft } from './chat-draft';
 import { marketChanged } from './market-changes';
-import type { AppSource } from '../../src/contracts/app-source';
-import { AppSourceChip } from './AppSourceChip';
+import { sameAppSource, type AppSource } from '../../src/contracts/app-source';
+import { AppSourceChip, PriorAppSource } from './AppSourceChip';
 import { workLink, type WorkLink } from '../../src/contracts/work-link';
 import { WorkLinkHint } from './WorkLinkHint';
 import { BotCreate } from './BotCreate';
@@ -40,7 +40,7 @@ import { ResultsPanel, type ResultFilters } from './ResultsPanel';
 import { ResultHistory, type HistoryBookmark } from './ResultHistory';
 import { PageStage } from './PageStage';
 import { rememberPageRevision, selectPageRevision, type PageRevisionTurn } from './page-live-version';
-import type { PageDetail } from '../../src/contracts/pages';
+import { pageIntent, type PageDetail } from '../../src/contracts/pages';
 import { deliverableFileName } from '../../src/contracts/deliverable';
 import { InboxPanel } from './InboxPanel';
 import type { InboxItem, UpcomingPlan } from '../../src/contracts/inbox';
@@ -1092,6 +1092,17 @@ export function App() {
   // A card's line goes after what is already typed instead of replacing it.
   const addDraft = (value: string) => insertDraft(draft.trim() ? `${draft.trimEnd()}\n${value}` : value);
   const unfilled = firstPlaceholder(draft) !== undefined;
+  // Quoting is optional context. Editing an existing result inherits its read scope at admission.
+  const priorTaskId = revision?.taskId ?? replyTo?.taskId;
+  const prior = useMemo(() => {
+    if (activePage) return activePage.deliverable.botId === selected ? activePage : undefined;
+    if (!priorTaskId || chat?.bot.botId !== selected) return;
+    return chat.tasks.find(task => task.taskId === priorTaskId && task.botId === selected && !task.messageRecalledAt);
+  }, [activePage, priorTaskId, selected, chat?.bot.botId, chat?.tasks]);
+  const inherited = prior?.appSource && (activePage ? pageIntent(draft.trim()) === 'revise' : revision)
+    ? prior.appSource : undefined;
+  const sourceConflict = !!inherited && appSource !== undefined && !sameAppSource(inherited, appSource);
+  const shownSource = appSource === undefined ? inherited : appSource;
   const contextNotesForNextMessage = selectContextNotes(library, selectedNoteIds, LIBRARY_CONTEXT_NOTES - attachments.length);
   function reviewPage(page: Deliverable) {
     openPanel('results');
@@ -1429,7 +1440,7 @@ export function App() {
   }
   // Only the composer's own send carries the quote; hand-overs repeat their text without it.
   async function sendContent(value: string, stayOnMain = false, quote?: QuoteDraft): Promise<boolean> {
-    if (!value.trim() || sending || !current || firstPlaceholder(value)) return false;
+    if (!value.trim() || sending || !current || firstPlaceholder(value) || sourceConflict) return false;
     if (appSource === null) {
       setError('上次选择的应用资料无法恢复，请重新选择或恢复常规权限。');
       return false;
@@ -1552,7 +1563,7 @@ export function App() {
         void refresh(false);
         return false;
       }
-      if (appSource && e instanceof ApiError && e.status === 409) marketChanged('source');
+      if (shownSource && e instanceof ApiError && e.status === 409) marketChanged('source');
       setError((e as Error).message);
       return false;
     } finally { setSending(false); }
@@ -1959,7 +1970,7 @@ export function App() {
     openSettings('connections');
   }
   const sources = useComposerSources({
-    botId: current?.status === 'active' && !sending && !settings ? current.botId : undefined,
+    botId: current?.status === 'active' && !sending && !settings && !inherited ? current.botId : undefined,
     input: composerInput, draft, source: appSource,
     onMarket: openMarket,
     onChoose(source, text, caret) {
@@ -2247,7 +2258,7 @@ export function App() {
             onChoose={source => { setDelegationOpen(false); insertDraft(draft, source); }}
             onMarket={() => openMarket(draftLink.connectorId, undefined, draftLink)}
           />
-        ) : appSource === undefined && linkNeedsWeb(draft, webEnabled) && (
+        ) : shownSource === undefined && linkNeedsWeb(draft, webEnabled) && (
           <p className="composer-hint" role="status">
             这个助手还不能读取网页，消息里的链接不会被打开。
             <button type="button" onClick={() => openPanel('assistant')}>去开启</button>
@@ -2260,11 +2271,18 @@ export function App() {
           </p>
         )}
         <AttachmentChips attachments={attachments} busy={importing || sending} onKeep={keepAttachment} onDiscard={discardAttachment} />
-        {current && appSource !== undefined && (
+        {current && prior?.appSource && (sourceConflict || shownSource === undefined) && (
+          <PriorAppSource
+            source={prior.appSource} receipt={prior.appSourceReceipt} conflict={sourceConflict} disabled={sending}
+            onChoose={() => { setDelegationOpen(false); insertDraft(draft, prior.appSource); }}
+          />
+        )}
+        {current && shownSource !== undefined && !sourceConflict && (
           <AppSourceChip
-            key={JSON.stringify([selected, appSource])}
+            key={JSON.stringify([selected, shownSource])}
             botId={selected}
-            source={appSource}
+            source={shownSource}
+            locked={!!inherited}
             disabled={sending}
             onSchedule={appSource && draft.trim() && draft.length <= PLAN_PROMPT_MAX && !unfilled
               && !attachments.length && !selectedNoteIds && !activePage && !replyTo && !revision && !routineDraft
@@ -2305,7 +2323,7 @@ export function App() {
             ))}
           </div>
         )}
-        {delegationOpen && appSource === undefined && current?.isMain && current.status === 'active' && (
+        {delegationOpen && shownSource === undefined && current?.isMain && current.status === 'active' && (
           <DelegationPicker
             ref={delegationBox}
             bots={delegationBots}
@@ -2336,13 +2354,13 @@ export function App() {
           <form className="composer" onSubmit={send}>
             <ComposerMenu
               plusRef={composerPlus}
-              isMain={Boolean(current?.isMain && appSource === undefined)}
+              isMain={Boolean(current?.isMain && shownSource === undefined)}
               open={plusOpen}
               disabled={sending || importing}
               onToggle={() => { sources.dismiss(); setPlusOpen(!plusOpen); }}
               onClose={closePlus}
               onAddFile={() => libraryInput.current?.click()}
-              onSources={() => {
+              onSources={inherited ? undefined : () => {
                 setStartersOpen(false);
                 setDelegationOpen(false);
                 sources.open(composerPlus.current);
@@ -2355,7 +2373,7 @@ export function App() {
             id="chat-composer"
             data-focus-fallback="pointer"
             aria-label="交代任务"
-            placeholder={appSource ? '对这份资料有什么要求？' : current ? `给${current.name}交代一件事…` : '交代一件事…'}
+            placeholder={shownSource ? '对这份资料有什么要求？' : current ? `给${current.name}交代一件事…` : '交代一件事…'}
             {...sources.aria}
             value={draft}
             maxLength={MESSAGE_MAX}
@@ -2376,7 +2394,7 @@ export function App() {
           />
           <div className="composer-bottom">
             <button type="submit" aria-label="发送消息"
-              disabled={sending || sources.visible || appSource === null || !draft.trim() || !current || unfilled}>
+              disabled={sending || sources.visible || appSource === null || sourceConflict || !draft.trim() || !current || unfilled}>
               {sending ? <span className="send-loading">…</span> : <Icon name="arrow"/>}
             </button>
           </div>

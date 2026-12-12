@@ -159,10 +159,49 @@ async function result(page) {
   assert.equal((await state()).models.length, 1);
 }
 
+async function followUp(page) {
+  const initial = (await plans()).find(item => item.name === name);
+  const article = page.locator(`#task-message-${initial.lastTaskId}-assistant`);
+  await article.hover();
+  await button(article, '回复这条消息').click();
+  await page.locator('.prior-source', { hasText: project }).waitFor();
+  await composer(page).fill('继续跟进。');
+  await button(page, '沿用只读').click();
+  await page.locator('.app-source-chip', { hasText: project }).waitFor();
+  assert.equal(await composer(page).inputValue(), '继续跟进。');
+  await capture(page, 'quote-reused');
+  await page.locator('.composer-quote button').click();
+  await button(page, '恢复常规权限').click();
+  await article.locator('.inline-page,.page-card-open').first().click();
+  const input = composer(page);
+  await input.fill('修改文档标题');
+  await page.locator('.app-source-chip', { hasText: '改稿沿用只读' }).waitFor();
+  assert.equal(await button(page, '更换').count(), 0);
+  assert.equal(await button(page, '恢复常规权限').count(), 0);
+  await input.fill('总结报告');
+  await button(page, '沿用只读').waitFor();
+  await input.fill('总结报告 @docs');
+  await page.getByRole('option', { name: /acme\/docs/u }).click();
+  await input.fill('修改文档标题');
+  await page.locator('.prior-source[role=alert]', { hasText: project }).waitFor();
+  assert.equal(await button(page, '发送消息').isDisabled(), true);
+  await input.press('Enter');
+  await capture(page, 'page-conflict');
+  await button(page, '沿用原资料').click();
+  await page.locator('.app-source-chip', { hasText: project }).waitFor();
+  assert.equal((await state()).models.length, 1);
+  await api('/__e2e/next/issue', 'POST', {});
+  const revised = await receipt(page, 'POST', endpoint + '/messages', 202, '发送消息');
+  assert.equal(revised.pageReference.action, 'revise');
+  assert.deepEqual(revised.appSource, source);
+  assert.equal(revised.pageReference.appSourceReceipt, undefined);
+}
+
 await api('/api/connectors/gitee/install', 'POST', { fields: { token: 'test-market-access' } });
 await grant([docs, project], []);
 await runBrowser([
   ['creation', 1280, 900, 'light', creation],
   ['reselect', 375, 667, 'dark', reselect],
   ['result', 1920, 1080, 'light', result],
+  ['followUp', 1280, 760, 'light', followUp],
 ]);
