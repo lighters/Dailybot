@@ -25,10 +25,14 @@ const renderProposal = (tool: ActionProposal['tool'], status: ActionProposal['st
 test('skill and goal cards explain what confirmation saves without promising automatic work after failure or withdrawal', () => {
   expect(renderProposal('create_skill', 'pending')).toContain('保存做法，不会自动启用，也不会创建计划');
   expect(renderProposal('create_skill', 'confirmed')).toContain('保存做法，不会自动启用，也不会创建计划');
-  expect(renderProposal('create_goal', 'pending')).toContain('定时推进需要另行保存计划并在目标页关联');
+  for (const status of ['pending', 'confirmed'] as const) {
+    const card = renderProposal('create_goal', status);
+    expect(card).toContain('确认目标不会自动创建计划');
+    expect(card).toContain('在目标页添加计划或关联已有计划');
+  }
   for (const status of ['failed', 'dismissed', 'expired'] as const) {
     expect(renderProposal('create_skill', status)).not.toContain('保存做法，不会自动启用');
-    expect(renderProposal('create_goal', status)).not.toContain('定时推进需要');
+    expect(renderProposal('create_goal', status)).not.toContain('在目标页添加计划');
   }
 });
 

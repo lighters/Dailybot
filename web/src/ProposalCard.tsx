@@ -131,7 +131,7 @@ const PROFILE_NOTE = '更新后，新的请求按这份职责工作；已经开�
 const IN_GROUP_NOTE = '确认后会在群里 @ 这些助手，按顺序各自回复，后面的能看到前面的回复。';
 const CHAIN_NOTES: Partial<Record<ActionProposal['tool'], string>> = {
   create_skill: '保存为技能只保存做法，不会自动启用，也不会创建计划。可在助手详情中启用，或在计划中指定技能。',
-  create_goal: '目标记录持续跟进的完成条件和每次交付；定时推进需要另行保存计划并在目标页关联。',
+  create_goal: '目标记录完成条件和每次交付。确认目标不会自动创建计划。要定时跟进，可在目标页添加计划或关联已有计划。',
 };
 
 export function ProposalCard({
