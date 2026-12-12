@@ -725,7 +725,7 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
   color:var(--text-3);
 }
 .routine-execution strong{font-weight:500;font-size:var(--font-caption);color:var(--text-3)}
-.routine-recovered{color:var(--accent-text)}
+.routine-recovered,.routine-issue-change{color:var(--accent-text);overflow-wrap:anywhere}
 .scheduled-chat-context{margin:0 0 11px 5px}
 .scheduled-message.user{margin-left:0;max-width:100%}
 .scheduled-message.user .message-label{justify-content:flex-start;color:var(--text-3);margin-right:0}

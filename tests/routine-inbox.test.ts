@@ -152,6 +152,13 @@ test('计划结果先列出接下来要跑的计划：跨助手按时间排，�
     items: [], upcoming: [{ ...body.upcoming[0]!, at: '2020-01-01T00:00:00.000Z' }], bots: [], onOpen() {},
   }));
   expect(due).toContain('已到时间，等待运行');
+  const check = renderToStaticMarkup(createElement(InboxPanel, {
+    items: [], upcoming: [{ ...body.upcoming[0]!, issueWatch: { number: 'I123' }, at: '2020-01-01T00:00:00.000Z' }],
+    bots: [], onOpen() {},
+  }));
+  expect(check).toContain('核对 #I123');
+  expect(check).toContain('等待核对');
+  expect(check).not.toContain('等待运行');
   const none = renderToStaticMarkup(createElement(InboxPanel, { items: [], upcoming: [], bots: [], onOpen() {} }));
   expect(none).not.toContain('接下来');
 });

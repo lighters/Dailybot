@@ -1,0 +1,33 @@
+.issue-watch-field,.issue-check {
+  display:grid;
+  min-width:0;
+  gap:6px;
+  color:var(--text-2);
+  font-size:var(--font-caption);
+  line-height:1.6;
+  overflow-wrap:anywhere;
+}
+.issue-watch-field > label.routine-option {
+  padding:8px 0;
+  color:var(--text);
+}
+.issue-watch-field p { margin:0; }
+.issue-watch-field .panel-row-warning,.issue-check p[role=alert] { color:var(--warn-text); }
+.issue-check {
+  margin:8px 0;
+  padding:6px 12px 10px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--radius-m);
+}
+.issue-check-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.issue-check-row strong { font-weight:550; color:var(--text); }
+.issue-check-row button {
+  flex:none;
+  min-height:44px;
+  padding:0 4px;
+  color:var(--accent-text);
+  font:inherit;
+  font-weight:550;
+}
+.issue-check-row button:hover { text-decoration:underline; }

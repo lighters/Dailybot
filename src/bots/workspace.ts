@@ -484,7 +484,10 @@ export class WorkspaceService {
       .filter(plan => Number.isFinite(Date.parse(plan.nextRunAt ?? '')) && active.has(plan.botId))
       .sort((a, b) => Date.parse(a.nextRunAt!) - Date.parse(b.nextRunAt!))
       .slice(0, UPCOMING_PLANS)
-      .map(plan => ({ botId: plan.botId, routineId: plan.id, routineName: plan.name, at: plan.nextRunAt! }));
+      .map(plan => ({
+        botId: plan.botId, routineId: plan.id, routineName: plan.name, at: plan.nextRunAt!,
+        ...(plan.issueWatch ? { issueWatch: plan.issueWatch } : {}),
+      }));
   }
 
   /** The plan stops itself and says why; a new revision so no admission made before the pause can still run. */

@@ -23,6 +23,7 @@ import { sameAppSource, type AppSource } from '../../src/contracts/app-source';
 import { AppSourceChip, PriorAppSource } from './AppSourceChip';
 import { workLink, type WorkLink } from '../../src/contracts/work-link';
 import { WorkLinkHint } from './WorkLinkHint';
+import { issueInDraft } from './issue-watch';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
@@ -1103,6 +1104,7 @@ export function App() {
     ? prior.appSource : undefined;
   const sourceConflict = !!inherited && appSource !== undefined && !sameAppSource(inherited, appSource);
   const shownSource = appSource === undefined ? inherited : appSource;
+  const issueWatch = useMemo(() => issueInDraft(draft, appSource), [draft, appSource]);
   const contextNotesForNextMessage = selectContextNotes(library, selectedNoteIds, LIBRARY_CONTEXT_NOTES - attachments.length);
   function reviewPage(page: Deliverable) {
     openPanel('results');
@@ -2284,13 +2286,17 @@ export function App() {
             source={shownSource}
             locked={!!inherited}
             disabled={sending}
+            scheduleLabel={issueWatch ? '跟进状态' : undefined}
             onSchedule={appSource && draft.trim() && draft.length <= PLAN_PROMPT_MAX && !unfilled
               && !attachments.length && !selectedNoteIds && !activePage && !replyTo && !revision && !routineDraft
               ? () => {
                 openPanel('assistant');
                 const line = draft.trim().split(/\r?\n/u, 1)[0]!;
                 const name = [...line].length > 22 ? [...line].slice(0, 21).join('') + '…' : line;
-                setRoutineDraft({ name, prompt: draft, fromComposer: current.botId, appSource });
+                setRoutineDraft({
+                  name: issueWatch ? `跟进 Issue #${issueWatch.number}`.slice(0, PLAN_NAME_MAX) : name,
+                  prompt: draft, fromComposer: current.botId, appSource, issueWatch,
+                });
               } : undefined}
             onChoose={sources.open}
             onClear={() => applyDraft(draft, selectedNoteIds, undefined)}

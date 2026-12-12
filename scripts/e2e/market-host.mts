@@ -98,6 +98,17 @@ server.post<{ Params: { state: string } }>('/__e2e/issue/:state', request => {
   issueState = request.params.state;
   return { issueState };
 });
+// Advance only the temporary fixture's one watch. Exercise the real scheduler without changing the machine clock.
+server.post<{ Params: { bot: string } }>('/__e2e/tick/:bot', async request => {
+  const current = () => app.workspace.details(request.params.bot).routines;
+  const [plan] = current();
+  assert.equal(current().length, 1);
+  assert(plan.issueWatch && !plan.paused && plan.nextRunAt);
+  await app.workspace.tick(Date.parse(plan.nextRunAt));
+  const [next] = current();
+  if (next.lastTaskId && next.lastTaskId !== plan.lastTaskId) await app.waitForTask(next.lastTaskId, 8000);
+  return current()[0];
+});
 await server.listen({ host: '127.0.0.1', port: Number(process.env.DAILYBOT_PORT) });
 async function close() {
   await server.close();

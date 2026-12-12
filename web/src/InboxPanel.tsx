@@ -43,13 +43,15 @@ export function InboxPanel({
         <p className="details-caption">{STALE}</p>
       )}
       {hasSnapshot && upcoming.length > 0 && (
-        <section className="inbox-upcoming" aria-label="接下来要运行的计划">
+        <section className="inbox-upcoming" aria-label="接下来的计划">
           <h4>接下来</h4>
           <ul>
             {upcoming.map(plan => (
               <li key={plan.routineId}>
-                <span>{name(plan.botId)} · {plan.routineName}</span>
-                <time dateTime={plan.at}>{Date.parse(plan.at) <= Date.now() ? DUE : shanghaiTime(plan.at)}</time>
+                <span>{plan.issueWatch && `核对 #${plan.issueWatch.number} · `}{name(plan.botId)} · {plan.routineName}</span>
+                <time dateTime={plan.at}>
+                  {Date.parse(plan.at) <= Date.now() ? plan.issueWatch ? '已到时间，等待核对' : DUE : shanghaiTime(plan.at)}
+                </time>
               </li>
             ))}
           </ul>

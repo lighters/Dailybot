@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import type { TaskRecord } from '../../src/contracts/domain';
 import { shanghaiTime } from './shanghai-time';
+import { issueChangeLabel } from './issue-watch';
 export type PresentedTask = TaskRecord & {
   routineExecution?: { routineId: string; routineName: string; scheduledAt: string; revision: number; manual?: true };
   recoveredAt?: string;
@@ -105,6 +106,8 @@ export function RoutineExecution({ task, showLabel = true }: { task: PresentedTa
     'span',
     { className: 'routine-execution' },
     showLabel && createElement('strong', null, label),
+    execution?.issueChange && !task.messageRecalledAt &&
+      createElement('span', { className: 'routine-issue-change' }, issueChangeLabel(execution.issueChange)),
     execution &&
       createElement(
         'time',

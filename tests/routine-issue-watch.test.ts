@@ -75,6 +75,7 @@ test('only the form enables a scoped, recurring Issue check and a replay cannot 
   const saved = result.json<BotRoutine>();
   expect(saved.issueWatch).toEqual(issueWatch);
   expect(saved.issueWatchStatus).toBeUndefined();
+  expect(app.workspace.upcomingPlans()[0]).toMatchObject({ routineId: saved.id, issueWatch });
   expect((await create({})).json().id).toBe(saved.id);
   expect((await create({ issueWatch: { number: 'I8ABD' } })).statusCode).toBe(409);
   const patch = (expectedRevision: number, changes: object) => api.inject({

@@ -10,6 +10,15 @@ const render = (summary: BotResponsibility | undefined = empty, extra: object = 
     summary, routines: [], connected: true, active: true, unavailable: false, ...extra,
   }));
 
+test('a scheduled Issue observation is not promised as a model run', () => {
+  const plan = { name: '导出', paused: false, nextRunAt: '2020-01-01T00:00:00Z', issueWatch: { number: 'I123' } };
+  const html = render(empty, { routines: [plan] });
+  expect(html).toContain('下次核对');
+  expect(html).toContain('#I123');
+  expect(html).toContain('等待核对');
+  expect(html).not.toContain('等待运行');
+});
+
 test('responsibility has honest empty/loading/unavailable states and adds no navigation or edit controls', () => {
   const html = render();
   for (const text of ['责任摘要', '还没有持续目标或计划', '尚未安排下次运行', '还没有运行记录', '现在没有等你处理的卡片']) {

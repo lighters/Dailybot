@@ -42,6 +42,7 @@
 }
 .details-form input:not([type=checkbox]):not([type=radio]){min-height:44px}
 .details-form textarea{min-height:84px;resize:vertical}
+.details-form textarea.routine-prompt{line-height:1.5;field-sizing:content;max-height:32dvh}
 .details-error{font-size:var(--font-caption);line-height:1.5;color:var(--danger-text);padding:12px;overflow-wrap:anywhere}
 .details-error button{display:block;margin-top:8px}
 .details-note-content{white-space:pre-wrap}
@@ -70,7 +71,7 @@
 .routine-weekdays label:hover{background:var(--surface-2)}
 .routine-weekdays label:has(:checked){color:var(--accent-text);background:var(--accent-soft)}
 .routine-weekdays label:has(:focus-visible){outline:2px solid var(--accent-strong)}
-.details-form .routine-option{display:flex;align-items:flex-start;gap:8px;line-height:1.5;cursor:pointer}
+.details-form .routine-option{display:flex;align-items:flex-start;gap:8px;line-height:1.5;cursor:pointer;min-height:44px}
 .details-form .routine-option small{
   display:block;margin-top:4px;font-size:var(--font-caption);color:var(--text-3);line-height:1.5
 }
@@ -89,7 +90,7 @@
 .routine-receipt span{flex:1;align-self:center}
 .routine-receipt button{flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--text-2)}
 .routine-receipt button svg{width:16px;height:16px}
-.details-form .routine-option input{width:auto;margin-top:3px;flex-shrink:0}
+.details-form .routine-option input{width:17px;height:17px;margin:2px 0 0;flex-shrink:0;accent-color:var(--accent-strong)}
 .details-form .routine-weekdays input{width:15px;height:15px;margin:0;cursor:pointer;accent-color:var(--accent-text)}
 .routine-form-actions,.routine-entry-actions{display:flex;align-items:center;gap:12px;margin-top:12px}
 .routine-form-actions>button:not(.details-primary),.routine-entry-actions button{

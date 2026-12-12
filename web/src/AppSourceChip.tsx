@@ -9,13 +9,14 @@ type Props = {
   source: AppSource | null;
   disabled: boolean;
   locked?: boolean;
+  scheduleLabel?: string;
   onChoose: (trigger: HTMLButtonElement) => void;
   onSchedule?: () => void;
   onClear: () => void;
 };
 
 /** A reload restores IDs only. Resolve the name locally without contacting the provider or trusting a past title. */
-export function AppSourceChip({ botId, source, disabled, locked, onChoose, onClear, onSchedule }: Props) {
+export function AppSourceChip({ botId, source, disabled, locked, onChoose, onClear, onSchedule, scheduleLabel }: Props) {
   const [label, setLabel] = useState<string>();
   const [warning, setWarning] = useState('');
   const revision = useMarketRevision('source');
@@ -48,7 +49,7 @@ export function AppSourceChip({ botId, source, disabled, locked, onChoose, onCle
         {message || <>{locked ? '改稿沿用只读' : '本次只读'} · <bdi title={label}>{label ?? '正在核对应用资料…'}</bdi></>}
       </div>
       {onSchedule && label && !message &&
-        <button type="button" onClick={onSchedule} disabled={disabled}>设为计划</button>}
+        <button type="button" onClick={onSchedule} disabled={disabled}>{scheduleLabel ?? '设为计划'}</button>}
       {!locked && <>
         <button type="button" onClick={e => onChoose(e.currentTarget)} disabled={disabled}>更换</button>
         <button type="button" onClick={onClear} disabled={disabled} title="取消本次限定，恢复助手原有的应用权限">恢复常规权限</button>

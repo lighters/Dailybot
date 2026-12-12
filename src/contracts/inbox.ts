@@ -1,3 +1,5 @@
+import type { IssueWatch } from './issue-watch.js';
+
 /**
  * One plan run in the inbox: the same record the system notification came from, so read state matches. Only
  * settled runs have a record (see recordRoutineResult), so a run is either succeeded or failed here.
@@ -26,5 +28,6 @@ export interface UpcomingPlan {
   botId: string;
   routineId: string;
   routineName: string;
+  issueWatch?: IssueWatch;
   at: string;
 }

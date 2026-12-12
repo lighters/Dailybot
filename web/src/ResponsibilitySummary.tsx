@@ -3,7 +3,7 @@ import type { BotRoutine } from '../../src/bots/workspace';
 import { TaskOutcome } from './task-outcome';
 import { shanghaiTime } from './shanghai-time';
 
-type SummaryRoutine = Pick<BotRoutine, 'name' | 'paused' | 'nextRunAt' | 'trigger' | 'lastError'>;
+type SummaryRoutine = Pick<BotRoutine, 'name' | 'paused' | 'nextRunAt' | 'trigger' | 'lastError' | 'issueWatch'>;
 type Props = {
   summary?: BotResponsibility;
   routines: SummaryRoutine[];
@@ -50,13 +50,14 @@ export function ResponsibilitySummary({ summary, routines, connected, active, un
           </div>
           <div className="panel-row">
             <div className="panel-row-main">
-              <span className="panel-row-title">下次运行</span>
+              <span className="panel-row-title">{next?.issueWatch ? '下次核对' : '下次运行'}</span>
               {!active ? <small>助手已归档，不会开始新的运行。</small> : (
                 <>
                   {next ? (
                     <small>
                       {next.name} · {shanghaiTime(next.nextRunAt!)} · 上海时间（计划时间）
-                      {Date.parse(next.nextRunAt!) <= Date.now() && ' · 已到时间，等待运行'}
+                      {Date.parse(next.nextRunAt!) <= Date.now() && (next.issueWatch ? ' · 已到时间，等待核对' : ' · 已到时间，等待运行')}
+                      {next.issueWatch && <>。仅在 {'#'}{next.issueWatch.number} 状态改变时运行。</>}
                     </small>
                   ) : <small>尚未安排下次运行。</small>}
                   {next?.lastError && <small className="panel-row-warning">{next.lastError}</small>}

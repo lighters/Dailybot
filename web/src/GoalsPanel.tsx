@@ -10,6 +10,7 @@ import { GoalDeliveryLinks, useDeliveryReader, type GoalBookmark, type OpenGoalP
 import { shanghaiTime } from './shanghai-time';
 import { coalesced, eventsTouch, subscribeProductEvents } from './events';
 import type { MailTrigger } from '../../src/routines/mail-trigger';
+import type { IssueWatch } from '../../src/contracts/issue-watch';
 
 export type GoalPlan = {
   id: string;
@@ -19,6 +20,7 @@ export type GoalPlan = {
   lastError?: string;
   pausedByGoal?: string;
   trigger?: MailTrigger;
+  issueWatch?: IssueWatch;
   until?: string;
   mailStatus?: { checkedAt?: string; lastPollError?: string; resetAt?: string };
 };
@@ -66,6 +68,7 @@ const shortTitle = (title: string) => {
 const validTime = (value?: string): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value));
 export function goalPlanSummary(goal: Goal, plan: GoalPlan, now = Date.now()): { text: string; warning: boolean } {
   const parts: string[] = [];
+  if (plan.issueWatch) parts.push(`核对 #${plan.issueWatch.number}，状态改变时运行`);
   const linked = goal.routineIds?.includes(plan.id);
   const heldHere = linked && plan.pausedByGoal === goal.goalId;
   let warning = false;
