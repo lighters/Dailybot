@@ -25,6 +25,7 @@ import { availabilityFromMode, type ModelAvailability } from './api';
 import { MessageContent } from './MessageContent';
 import { ModelUsageBadge } from './ModelUsage';
 import { SettingsButton } from './SettingsButton';
+import { WelcomeSources, WorkPreview } from './WelcomeWork';
 import {
   canSkipOnboardingView,
   CHECK_MODEL_SERVICE_LABEL,
@@ -102,6 +103,8 @@ export type ChatMessagesProps = {
   /** Whether the user dismissed the first-run onboarding card via 稍后设置. */
   onboardingSkipped?: boolean;
   onSkipOnboarding?: () => void;
+  onOpenMarket?: (app?: string) => void;
+  hasDraft?: boolean;
   /** The free model is open and not connected, so connect prompts lead to its invite code. */
   offerFreeModel?: boolean;
   /** Results by task id, so a card can show its version and offer 继续修改. */
@@ -195,13 +198,15 @@ const SIMULATED_RESENT_NOTE = '模拟回复 · 已用真实模型重新回答';
 
 type WelcomeProps = Pick<
   ChatMessagesProps,
-  'bot' | 'onDraft' | 'onOpenModels' | 'mode' | 'availability' | 'onboardingSkipped' | 'onSkipOnboarding'
+  'bot' | 'onDraft' | 'onAddDraft' | 'onOpenModels' | 'mode' | 'availability' | 'onboardingSkipped' | 'onSkipOnboarding'
+    | 'onOpenMarket' | 'hasDraft'
 > & {
   showOnboardingWelcome: boolean;
 };
 
 function Welcome(props: WelcomeProps) {
   const { bot, showOnboardingWelcome, onDraft, onOpenModels, onSkipOnboarding, availability } = props;
+  const sources = props.onOpenMarket && <WelcomeSources onOpen={props.onOpenMarket}/>;
   if (showOnboardingWelcome) {
     return (
       <div className="welcome welcome-onboarding">
@@ -216,6 +221,8 @@ function Welcome(props: WelcomeProps) {
             {SKIP_ONBOARDING_LABEL}
           </SettingsButton>
         </div>
+        <WorkPreview onPrepare={props.onAddDraft ?? onDraft} hasDraft={!!props.hasDraft}/>
+        {sources}
       </div>
     );
   }
@@ -244,6 +251,7 @@ function Welcome(props: WelcomeProps) {
       {bot.isMain && availability?.mode === 'live' && (
         <p className="welcome-connected-note">模型已连接 · 从一件具体的事开始</p>
       )}
+      {sources}
     </div>
   );
 }
@@ -749,6 +757,9 @@ export function ChatMessages(props: ChatMessagesProps) {
           bot={bot}
           showOnboardingWelcome={showOnboardingWelcome}
           onDraft={props.onDraft}
+          onAddDraft={props.onAddDraft}
+          onOpenMarket={props.onOpenMarket}
+          hasDraft={props.hasDraft}
           onOpenModels={props.onOpenModels}
           onSkipOnboarding={props.onSkipOnboarding}
           availability={effectiveAvailability}

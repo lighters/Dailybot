@@ -2126,6 +2126,8 @@ export function App() {
             availability={availability}
             onboardingSkipped={onboardingSkipped}
             onSkipOnboarding={handleSkipOnboarding}
+            onOpenMarket={current.status === 'active' && !sending ? openMarket : undefined}
+            hasDraft={!!draft.trim()}
             deliverables={botDeliverables}
             onOpenPage={openChatPage}
             onSaveResult={current.status === 'active' ? saveResult : undefined}

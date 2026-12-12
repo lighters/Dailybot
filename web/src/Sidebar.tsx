@@ -428,6 +428,14 @@ export function Sidebar(props: SidebarProps) {
         <Icon name="file"/>{labelled && <span className="rail-label">成果</span>}
         {props.unreadResults > 0 && <span className="rail-unread" aria-hidden="true"/>}
       </button>
+      <button
+        className="rail-button rail-market"
+        title="插件市场 · 连接应用与添加技能"
+        aria-label="插件市场"
+        onClick={() => props.onOpenSettings('connections')}
+      >
+        <Icon name="link"/>{labelled && <span className="rail-label">插件市场</span>}
+      </button>
       <hr className="rail-divider"/>
       <AccountMenu
         labelled={labelled}
