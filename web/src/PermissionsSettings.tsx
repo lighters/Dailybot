@@ -168,7 +168,13 @@ export function PermissionsView({ overview, busy, status, error, onRevoke }: Per
   );
 }
 
-// Each revoke sends what this page last read (a revision, or the grant list), so a change made elsewhere is a 409.
+// A replacement account may have exactly the same resource ids. Legacy installs have revision zero.
+export function connectorRevokePayload(connector: ConnectorGrantView, resource: string) {
+  const expected = connector.resources;
+  return { resources: expected.filter(id => id !== resource), expected, expectedConnectionRevision: connector.connectionRevision ?? 0 };
+}
+
+// Each revoke sends what this page last read, so a change made elsewhere is a 409.
 function send(item: Revoke): Promise<unknown> {
   if (item.kind === 'computer') return api('/api/computer/settings', { execution: 'off' }, 'PUT');
   const { bot } = item;
@@ -179,9 +185,8 @@ function send(item: Revoke): Promise<unknown> {
     const skillIds = bot.skills.items.map(skill => skill.skillId).filter(id => id !== item.skillId);
     return api(`/api/bots/${bot.botId}/skills`, { skillIds, expectedRevision: bot.skills.revision }, 'PUT');
   }
-  const expected = item.connector.resources;
-  const resources = expected.filter(resource => resource !== item.resource);
-  return api(`/api/bots/${bot.botId}/connectors/${item.connector.connectorId}`, { resources, expected }, 'PUT');
+  const payload = connectorRevokePayload(item.connector, item.resource);
+  return api(`/api/bots/${bot.botId}/connectors/${item.connector.connectorId}`, payload, 'PUT');
 }
 
 // Connector and computer revokes reach running work at once, so they ask first and say how to grant again.
@@ -235,6 +240,7 @@ export function PermissionsSettings() {
     const group = groupOf(item);
     const rows = [...(root.current?.querySelectorAll<HTMLButtonElement>(`[data-group="${group}"] button[data-revoke]`) ?? [])];
     setBusy(key);
+    setStatus('');
     setError('');
     setConfirmError('');
     try {

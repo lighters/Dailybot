@@ -8,8 +8,10 @@ import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
 import type { BotDefinition } from '../src/contracts/domain.js';
 import type { PermissionOverview } from '../src/bots/permissions.js';
-import { PermissionsView } from '../web/src/PermissionsSettings';
+import { feishuPlugin } from '../src/connectors/plugins/feishu/index.js';
+import { connectorRevokePayload, PermissionsView } from '../web/src/PermissionsSettings';
 import { DEMO_TOKEN, demoPlugin, DemoService } from './fixtures/demo-connector.js';
+import { APP_ID, APP_SECRET, FakeFeishu } from './fixtures/fake-feishu.js';
 
 // R2-16: Settings → 权限 reads every grant from the records that hold it and revokes through the existing APIs, so
 // the assistant page and the next task see the change at once and there is no second copy of any grant.
@@ -25,13 +27,14 @@ afterEach(async () => {
 async function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'dailybot-permissions-'));
   const service = new DemoService();
+  const feishu = new FakeFeishu();
   // A long delay keeps tasks queued: the test reads what each one froze at admission, not what it did.
   const app = await openApplication({
     dataDir: dir,
     delayMs: 60_000,
     testSimulation: true,
-    connectorPlugins: [demoPlugin],
-    connectorFetch: service.fetch,
+    connectorPlugins: [demoPlugin, feishuPlugin],
+    connectorFetch: (input, init) => new URL(input).hostname === 'api.demo.test' ? service.fetch(input, init) : feishu.fetch(input, init),
   });
   const server = await createHttpServer(app);
   fixtures.push({ dir, app, close: () => server.close() });
@@ -123,9 +126,8 @@ test('a revoke in 权限 shows in the assistant\'s own reads and is absent from 
   const seen = (await overview()).bots[0]!;
   const web = await inject('PATCH', `/api/bots/${main.botId}/capabilities`, { expectedRevision: seen.web.revision, patch: { web: false } });
   expect(web.status).toBe(200);
-  const repo = await inject('PUT', `/api/bots/${main.botId}/connectors/demo`, {
-    resources: ['acme/gears'], expected: seen.connectors[0]!.resources,
-  });
+  const payload = connectorRevokePayload(seen.connectors[0]!, 'acme/widgets');
+  const repo = await inject('PUT', `/api/bots/${main.botId}/connectors/demo`, payload);
   expect(repo.body).toEqual({ resources: ['acme/gears'], titles: { 'acme/gears': 'acme/gears' }, writable: ['acme/gears'] });
   const skills = await inject('PUT', `/api/bots/${main.botId}/skills`, { skillIds: [], expectedRevision: seen.skills.revision });
   expect(skills.status).toBe(200);
@@ -141,6 +143,33 @@ test('a revoke in 权限 shows in the assistant\'s own reads and is absent from 
   // The task admitted before the revoke keeps what it was admitted with.
   expect(app.tasks.get(before.taskId).skillSnapshot?.map(item => item.skillId)).toEqual([skill.skillId]);
   expect((await overview()).bots[0]).toMatchObject({ web: { on: false }, skills: { items: [] } });
+});
+
+test.each(['feishu.cn', 'larksuite.com'])('rechecks connection identity when revoking the same chat after a %s reconnect', async domain => {
+  const { app, main, inject, overview } = await setup();
+  const chat = 'chat:oc_1';
+  const path = `/api/bots/${main.botId}/connectors/feishu`;
+  const attach = async (domain: string) => {
+    const fields = { app_id: APP_ID, app_secret: APP_SECRET, domain };
+    expect((await inject('POST', '/api/connectors/feishu/install', { fields })).status).toBe(200);
+    expect((await inject('PUT', path, { resources: [chat] })).status).toBe(200);
+  };
+  await attach('feishu.cn');
+  const stale = (await overview()).bots[0].connectors[0];
+  expect(stale.connectionRevision).toBe(1);
+  await attach(domain);
+  const { connectionRevision: _revision, ...legacy } = stale;
+  for (const grant of [stale, legacy]) {
+    const response = await inject('PUT', path, connectorRevokePayload(grant, chat));
+    expect(response.status).toBe(409);
+    expect(response.body.error).toContain('刷新');
+  }
+  // An expired login still allows revoking its grants, as long as the user is looking at that login.
+  if (domain === 'larksuite.com') app.connectors.markNeedsReauth('feishu');
+  const current = (await overview()).bots[0].connectors[0];
+  expect(current).toMatchObject({ name: domain === 'feishu.cn' ? '飞书' : 'Lark', connectionRevision: 2, resources: [chat] });
+  expect((await inject('PUT', path, connectorRevokePayload(current, chat))).status).toBe(200);
+  expect((await overview()).bots[0].connectors).toEqual([]);
 });
 
 test('a revoke sent from a stale overview is refused with 409 and leaves the newer grant alone', async () => {

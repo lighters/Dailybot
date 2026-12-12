@@ -130,7 +130,7 @@ describe('connector service', () => {
     await service.setGrant('bot-1', 'demo', ['acme/widgets']);
     await service.setGrant('bot-2', 'demo', []);
     expect(service.grantsFor('bot-1')).toEqual([{
-      connectorId: 'demo', name: 'Demo', resourceLabel: '仓库', status: 'connected',
+      connectorId: 'demo', connectionRevision: 1, name: 'Demo', resourceLabel: '仓库', status: 'connected',
       resources: ['acme/widgets'], titles: { 'acme/widgets': 'acme/widgets' }, writable: ['acme/widgets'],
     }]);
     expect(service.grantsFor('bot-2')).toEqual([]);

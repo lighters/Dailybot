@@ -95,6 +95,8 @@ export interface GrantedResources {
 
 export interface ConnectorGrantView extends GrantedResources {
   connectorId: string;
+  /** A permission row refers to the connection displayed when the overview was opened. */
+  connectionRevision?: number;
   name: string;
   resourceLabel: string;
   status: 'connected' | 'needs_reauth';
@@ -1270,6 +1272,7 @@ export class ConnectorService {
       return [{
         ...this.grantView(botId, grant.connectorId),
         connectorId: grant.connectorId,
+        connectionRevision: install.connectionRevision ?? 0,
         name: this.serviceName(grant.connectorId),
         resourceLabel: resource.label,
         status: install.status,
@@ -1327,7 +1330,7 @@ export class ConnectorService {
     botId: string, id: string, resources: readonly string[], expected?: readonly string[], revision?: number,
   ): Promise<string[]> {
     const plugin = this.plugin(id);
-    this.checkRevision(id, revision);
+    this.checkRevision(id, revision, '连接已更新，请刷新后重新核对授权');
     const wanted = [...new Set(resources)];
     const before = new Set(this.grant(botId, id));
     const account = this.installed(id)?.account.login;
