@@ -137,7 +137,7 @@ export async function openApplication(options: AppOptions) {
       task => router.route(task),
       () => models.availability(),
     );
-    for (const task of tasks.list().filter(t => ['queued', 'running'].includes(t.status))) {
+    for (const task of tasks.active()) {
       tasks.patch(task.taskId, {
         recoveredAt: new Date().toISOString(),
         phase: task.recoveryRetry ? '等待恢复重试' : '宿主恢复 · 等待继续执行',
@@ -157,7 +157,7 @@ export async function openApplication(options: AppOptions) {
     tasks.setDeliverableService(deliverables);
     const pages = new PageService(store);
     tasks.setPageService(pages);
-    deliverables.backfill(tasks.list());
+    deliverables.backfill(store.tasksMissingDeliverable());
     const handoffs = new HandoffService(store, tasks, bots, capabilities);
     const memory = new MemoryService(store, bots);
     const skills = new SkillService(store, bots);
@@ -234,14 +234,14 @@ export async function openApplication(options: AppOptions) {
     // A write interrupted by the last shutdown may have landed: reconcile it by reading back, never resend.
     externalActions.startRecovery();
     // Repair cancellation before allowing another run to resume the shared Pi scheduler.
-    for (const task of tasks.list().filter(t => t.cancellationPending)) {
+    for (const task of store.pendingCancellations()) {
       await runtime.cancel(task.runId); tasks.settleCancel(task.taskId);
     }
     const dispatcher = new Dispatcher(tasks, runtime, store, options.testHooks ?? {}, options.dispatcherNow);
     const product = store; const pi = runtime; let closed = false;
     const archiveBot = async (id: string) => {
       bots.beginArchive(id);
-      await Promise.all(tasks.list(id).filter(t => ['queued', 'running'].includes(t.status)).map(t => dispatcher.cancel(t.taskId)));
+      await Promise.all(tasks.active().filter(t => t.botId === id).map(t => dispatcher.cancel(t.taskId)));
       return bots.finishArchive(id);
     };
     for (const bot of bots.list().filter(b => b.status === 'archiving')) await archiveBot(bot.botId);

@@ -48,6 +48,19 @@ test('a run whose later model request failed counts as failed even after an earl
   expect(store.lastLiveOutcome()).toEqual({ state: 'failed', at: '2026-10-17T15:00:05Z', reason: 'network' });
 });
 
+test('tied calls use ledger order across runs, ignoring newer simulated, orphan and cancelled calls', () => {
+  const at = '2026-10-17T15:00:00Z';
+  call('z', 'one', 'done', at);
+  call('y', 'two', 'done', at);
+  call('x', 'one', 'error', at, 'openai', 'network');
+  call('w', 'one', 'done', at, 'faux');
+  call('v', 'absent', 'done', at);
+  store.remove('task', 'absent');
+  expect(store.lastLiveOutcome()).toEqual({ state: 'failed', at, reason: 'network' });
+  store.put('task', 'one', { taskId: 'one', botId: 'b', status: 'cancelled' });
+  expect(store.lastLiveOutcome()).toEqual({ state: 'ok', at });
+});
+
 test('only conversation runs count: routines and summaries are skipped, and a stopped task is not a failure', () => {
   call('a', 'chat-run', 'done', '2026-10-18T01:00:00Z');
   store.put('task', 'routine-run', { taskId: 'routine-run', botId: 'b', status: 'failed', origin: 'routine' });

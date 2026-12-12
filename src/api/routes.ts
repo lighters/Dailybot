@@ -497,30 +497,21 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     const messageTaskIds = new Set(messages.flatMap(m => (m.taskId ? [m.taskId] : [])));
     // A group message is the host's task too, but it lives in the group's conversation.
     const activeTasks = app.tasks.active().filter(t => t.botId === botId && !t.groupId);
-    const activeTaskIds = new Set(activeTasks.map(t => t.taskId));
-    const tasks = [...activeTasks];
-    for (const taskId of messageTaskIds) {
-      if (!activeTaskIds.has(taskId)) {
-        try {
-          const task = app.tasks.get(taskId);
-          tasks.push(task);
-        } catch {
-          // Ignore missing task record
-        }
-      }
-    }
+    for (const task of activeTasks) messageTaskIds.delete(task.taskId);
+    const tasks = [...activeTasks, ...app.tasks.getMany([...messageTaskIds], 'ignore')];
     // A real re-answer has no duplicate user message; include its durable state even when it failed without a reply.
-    for (const task of [...tasks]) {
-      if (!task.simulationRetryTaskId || tasks.some(candidate => candidate.taskId === task.simulationRetryTaskId)) continue;
-      tasks.push(app.tasks.get(task.simulationRetryTaskId));
-    }
-    const delegatedTasks = tasks.flatMap(t => app.tasks.children(t.taskId));
+    const retryIds = new Set(tasks.flatMap(task => task.simulationRetryTaskId ? [task.simulationRetryTaskId] : []));
+    for (const task of tasks) retryIds.delete(task.taskId);
+    tasks.push(...app.tasks.getMany([...retryIds]));
+    const delegatedTasks = app.tasks.childrenFor(tasks);
     // Cards the host made in a group are shown in that group.
     const cards = app.proposals.listForBot(botId);
     const inGroups = app.store.idsWithGroup('task', [...new Set(cards.map(card => card.taskId))]);
     const proposals = cards.filter(card => !inGroups.has(card.taskId));
     const questions = app.questions.listForBot(botId);
-    const commands = app.computer.commands.listForTasks([...tasks, ...delegatedTasks].map(t => t.taskId));
+    const byId = new Map([...tasks, ...delegatedTasks].map(t => [t.taskId, t]));
+    const taskIds = [...byId.keys()];
+    const commands = app.computer.commands.listForTasks(taskIds);
     return {
       bot,
       messages,
@@ -529,12 +520,12 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       proposals,
       questions,
       commands,
-      pages: [...tasks, ...delegatedTasks].flatMap(task => {
-        const page = app.deliverables.forTask(task.taskId);
-        if (!page || (!page.page && page.excluded !== false) || task.groupId) return [];
-        if (task.parentTaskId && app.tasks.get(task.parentTaskId).botId !== botId) return [];
-        try { app.pages.read(page.id); return [page]; } catch (error) {
-          if (error instanceof AppError) return [];
+      pages: app.deliverables.forTasks(taskIds).filter(page => {
+        const task = byId.get(page.taskId);
+        if (!task || (!page.page && page.excluded !== false) || task.groupId) return false;
+        if (task.parentTaskId && app.tasks.get(task.parentTaskId).botId !== botId) return false;
+        try { app.pages.readBody(page.id); return true; } catch (error) {
+          if (error instanceof AppError) return false;
           throw error;
         }
       }),
@@ -724,21 +715,25 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       type: 'object', additionalProperties: true, required: ['responsibility'],
       properties: { responsibility: BOT_RESPONSIBILITY_SCHEMA },
     } } },
-  }, async request => ({
-    ...app.workspace.details(request.params.id, { ...devices.computer(), environment: basename(app.dataDir) }),
-    responsibility: botResponsibility(app, request.params.id),
-    deliverables: app.deliverables.forBot(request.params.id).filter(page => {
+  }, async request => {
+    const botId = request.params.id;
+    const details = app.workspace.details(botId, { ...devices.computer(), environment: basename(app.dataDir) });
+    const results = app.deliverables.forBot(botId);
+    const deliveries = app.notifications.deliveriesForBot(botId);
+    const deliverables = results.filter(page => {
       if (!page.page) return true;
       const source = app.tasks.get(page.taskId);
       if (source.parentTaskId && !source.groupId) return false;
-      try { app.pages.read(page.id); return true; } catch (error) {
+      try { app.pages.readBody(page.id); return true; } catch (error) {
         if (error instanceof AppError) return false;
         throw error;
       }
-    }),
-    memories: app.memory.list(request.params.id),
-    deliveries: app.notifications.deliveriesForBot(request.params.id),
-  }));
+    });
+    return {
+      ...details, responsibility: botResponsibility(app, botId, results, deliveries),
+      deliverables, memories: app.memory.list(botId), deliveries,
+    };
+  });
   server.post<{
     Params: { id: string };
     Body: { content: string; when?: string; requestId: string };

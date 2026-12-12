@@ -181,6 +181,19 @@ export const productMigrations: readonly MigrationStep[] = [
       `);
     },
   },
+  {
+    to: 13,
+    // Scan newest first, with the index's implicit rowid breaking timestamp ties. No task bodies in the indexes.
+    up(db: DatabaseSync) {
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_task_bot_created
+          ON records(bot_id, json_extract(data, '$.createdAt')) WHERE kind='task';
+        CREATE INDEX IF NOT EXISTS idx_calls_live_created ON calls(created_at) WHERE provider<>'faux';
+        CREATE INDEX IF NOT EXISTS idx_task_cancel_pending ON records(kind)
+          WHERE kind='task' AND json_extract(data, '$.cancellationPending')=1;
+      `);
+    },
+  },
 ];
 
 function formatTimestamp(date: Date): string {

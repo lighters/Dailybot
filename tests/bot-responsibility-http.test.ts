@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -151,4 +151,27 @@ test('same-millisecond tasks use admission order so a newer failure cannot be hi
     ...original, taskId: 'a-newer-failure', createdAt, status: 'failed', response: undefined,
   });
   expect((await read(bot.botId)).latestTask).toMatchObject({ taskId: 'a-newer-failure', status: 'failed' });
+});
+
+test('details skips hidden or unrelated sources without loading every task snapshot', async () => {
+  const bot = await open();
+  const first = app.tasks.send(bot.botId, '能看见的记录', 'first');
+  app.tasks.finish(first.taskId, 'succeeded', '# 之前的成果');
+  const original = app.tasks.get(first.taskId);
+  const saved = app.deliverables.setSaved(original, true);
+  const at = '2090-01-01T00:00:00.000Z';
+  const patches = [
+    { origin: 'summary' }, { messageRecalledAt: at }, { botId: 'other' }, { status: 'failed', origin: 'summary' },
+  ];
+  for (const [index, patch] of patches.entries()) {
+    const taskId = `hidden-${index}`;
+    app.store.put('task', taskId, { ...original, taskId, createdAt: at, ...patch });
+    app.store.put('deliverable', `dlv:${taskId}`, { ...saved, id: `dlv:${taskId}`, taskId, createdAt: at, title: '无关成果' });
+  }
+  app.store.put('deliverable', 'dlv:missing', { ...saved, id: 'dlv:missing', taskId: 'missing', createdAt: at });
+  const history = vi.spyOn(app.tasks, 'list');
+  expect(await read(bot.botId)).toMatchObject({
+    latestTask: { taskId: first.taskId }, latestSaved: { id: saved.id, taskId: first.taskId, title: saved.title },
+  });
+  expect(history).not.toHaveBeenCalled();
 });

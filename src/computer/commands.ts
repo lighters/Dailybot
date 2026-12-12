@@ -114,7 +114,11 @@ export class CommandStore {
   }
 
   listForTasks(taskIds: readonly string[]): CommandRun[] {
-    return taskIds.flatMap(id => this.listForTask(id));
+    if (!taskIds.length) return [];
+    // Keep the caller's task order and the same per-task order as listForTask. Drive the lookup from the page of ids.
+    const rows = this.store.db.prepare(`SELECT c.* FROM json_each(?) ids
+      CROSS JOIN command_runs c ON c.task_id=ids.value ORDER BY ids.key, c.created_at, c.rowid`).all(JSON.stringify(taskIds));
+    return (rows as Row[]).map(fromRow);
   }
 
   recent(limit: number): CommandRun[] {

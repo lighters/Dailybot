@@ -713,11 +713,19 @@ export class TaskService {
     if (!task) throw new AppError('任务不存在', 404);
     return task;
   }
+  getMany(ids: readonly string[], missing: 'reject' | 'ignore' = 'reject'): TaskRecord[] {
+    const tasks = this.store.listByIds<TaskRecord>('task', ids);
+    if (missing === 'reject' && tasks.length !== ids.length) throw new AppError('任务不存在', 404);
+    return tasks;
+  }
   active(): TaskRecord[] {
     return this.store.listWhere<TaskRecord>('task', { status: ['queued', 'running'] });
   }
   children(parentTaskId: string): TaskRecord[] {
     return this.store.listWhere<TaskRecord>('task', { parentTaskId });
+  }
+  childrenFor(parents: readonly TaskRecord[]): TaskRecord[] {
+    return this.store.listByIds<TaskRecord>('task', parents.map(task => task.taskId), 'parentTaskId');
   }
   list(botId?: string): TaskRecord[] {
     return botId ? this.store.listWhere<TaskRecord>('task', { botId }) : this.store.list<TaskRecord>('task');

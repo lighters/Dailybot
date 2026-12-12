@@ -51,20 +51,20 @@ export function registerGroupRoutes(
     const paged = app.groups.messages(group.groupId, limit + 1);
     const hasMore = paged.length > limit;
     const messages = hasMore ? paged.slice(paged.length - limit) : paged;
-    const byId = new Map<string, TaskRecord>();
     const current = app.groups.inProgress(group.groupId);
-    if (current) byId.set(current.taskId, current);
-    for (const message of messages) {
-      if (message.taskId && !byId.has(message.taskId)) byId.set(message.taskId, app.tasks.get(message.taskId));
-    }
-    const parents = [...byId.values()].filter(task => task.origin === 'group');
-    const members = parents.flatMap(parent => app.tasks.children(parent.taskId));
+    const ids = new Set(messages.flatMap(message => message.taskId ? [message.taskId] : []));
+    if (current) ids.delete(current.taskId);
+    const tasks = app.tasks.getMany([...ids]);
+    if (current) tasks.unshift(current);
+    const parents = tasks.filter(task => task.origin === 'group');
+    const members = app.tasks.childrenFor(parents);
     const parentIds = new Set(parents.map(parent => parent.taskId));
     const proposals = app.proposals.listForBot(group.hostBotId).filter(proposal => parentIds.has(proposal.taskId));
-    const deliverables = [...parents, ...members].flatMap(task => app.deliverables.forTask(task.taskId) ?? [])
+    const taskIds = [...parents, ...members].map(task => task.taskId);
+    const deliverables = app.deliverables.forTasks(taskIds)
       .filter(page => {
         if (!page.page) return true;
-        try { app.pages.read(page.id); return true; } catch (error) {
+        try { app.pages.readBody(page.id); return true; } catch (error) {
           if (error instanceof AppError) return false;
           throw error;
         }
@@ -74,8 +74,9 @@ export function registerGroupRoutes(
       messages,
       deliverables,
       pages: deliverables.filter(page => {
-        if (!page.page && page.excluded !== false) return false;
-        try { app.pages.read(page.id); return true; } catch (error) {
+        if (page.page) return true; // Explicit pages passed the same scope check above.
+        if (page.excluded !== false) return false;
+        try { app.pages.readBody(page.id); return true; } catch (error) {
           if (error instanceof AppError) return false;
           throw error;
         }
@@ -84,7 +85,7 @@ export function registerGroupRoutes(
       delegatedTasks: members.map(present.chatTask),
       proposals,
       // A member's command waiting for approval is decided here: no other chat shows a group's tasks.
-      commands: app.computer.commands.listForTasks([...parents, ...members].map(task => task.taskId)),
+      commands: app.computer.commands.listForTasks(taskIds),
       questions: app.questions.listForGroup(group.groupId),
       hasMore,
     };

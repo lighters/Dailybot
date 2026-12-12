@@ -49,6 +49,18 @@ describe('bot activity from task records', () => {
     store.put('task', 'early', { taskId: 'early', botId: 'e', status: 'failed', createdAt: '2026-10-18T01:00:00Z' });
     expect(store.botActivity().e.lastFailed).toBe(false);
   });
+
+  it('breaks ties by admission order and picks the oldest running task even after a status change', () => {
+    const createdAt = task('z-queued', 'a', 'queued');
+    task('z-first', 'a', 'running', { createdAt });
+    task('a-second', 'a', 'running', { createdAt });
+    task('failed', 'a', 'failed', { createdAt });
+    expect(store.botActivity().a).toMatchObject({ running: 3, lastFailed: true, current: { taskId: 'z-first' } });
+    task('z-first', 'a', 'succeeded', { createdAt });
+    expect(store.botActivity().a).toMatchObject({ running: 2, lastFailed: true, current: { taskId: 'a-second' } });
+    store.remove('task', 'failed');
+    expect(store.botActivity().a.lastFailed).toBe(false);
+  });
 });
 
 function bot(botId: string, name: string, createdAt: string): BotDefinition {

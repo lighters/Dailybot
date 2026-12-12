@@ -11,6 +11,7 @@ let dir: string;
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const BEFORE_GROUPS = productMigrations.filter(step => step.to <= 11);
+const WITH_GROUPS = productMigrations.filter(step => step.to <= 12);
 const plan = (store: ProductStore, sql: string, ...params: string[]) =>
   (store.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as { detail: string }[]).map(row => row.detail).join(' ');
 const columns = (store: ProductStore) =>
@@ -29,7 +30,7 @@ test('旧库升级到 12：先写备份，保留旧记录，任务能按群读�
   const legacy = new ProductStore(path, { steps: BEFORE_GROUPS });
   legacy.put('task', 't-old', { taskId: 't-old', botId: 'main', status: 'succeeded' });
   legacy.close();
-  const store = new ProductStore(path);
+  const store = new ProductStore(path, { steps: WITH_GROUPS });
   try {
     expect(store.schemaVersion()).toBe(12);
     expect(readdirSync(join(dir, 'backups')).some(name => name.startsWith('product-v11-'))).toBe(true);
@@ -53,7 +54,7 @@ test('旧库升级到 12：先写备份，保留旧记录，任务能按群读�
 test('上一版打开 12 版的库照常运行，群记录留在库里', () => {
   dir = mkdtempSync(join(tmpdir(), 'dailybot-group-store-rollback-'));
   const path = join(dir, 'product.sqlite');
-  const store = new ProductStore(path);
+  const store = new ProductStore(path, { steps: WITH_GROUPS });
   store.put(GROUP_KIND, 'g1', group());
   store.message('group:g1', 'user', '合成群消息');
   store.close();
@@ -73,7 +74,7 @@ test('12 版迁移中途失败整体回滚：版本仍是 11，没有群列', ()
   const legacy = new ProductStore(path, { steps: BEFORE_GROUPS });
   legacy.put('bot', 'main', { botId: 'main' });
   legacy.close();
-  const last = productMigrations.at(-1)!;
+  const last = WITH_GROUPS.at(-1)!;
   const failing = [...BEFORE_GROUPS, {
     to: last.to,
     up(db: DatabaseSync) {

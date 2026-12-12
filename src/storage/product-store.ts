@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import type { BotActivity, ChatMessage, LiveOutcome, TaskRecord } from '../contracts/domain.js';
 import { AppError } from '../contracts/domain.js';
+import { deliverableId } from '../contracts/deliverable.js';
 import type { ProductEvent, ProductEventType } from '../contracts/events.js';
 import { QUESTION_KIND } from '../contracts/questions.js';
 import { GROUP_KIND, GROUP_REVISION_KIND, type GroupChat, type GroupChatRevision } from '../contracts/group-chat.js';
@@ -183,6 +184,23 @@ export class ProductStore {
     return row ? (JSON.parse(row.data) as T) : undefined;
   }
 
+  /** Batch a chat page's lookups, retaining input order (then child admission order) and skipping missing records. */
+  listByIds<T>(kind: string, ids: readonly string[], match: 'id' | 'parentTaskId' = 'id'): T[] {
+    if (!ids.length) return [];
+    const key = match === 'parentTaskId' ? 'parent_task_id' : 'id';
+    // json_each keeps this one bound parameter even when a long page has many hand-offs.
+    const rows = this.db.prepare(`SELECT ${key} AS requested, data FROM records
+      WHERE kind=? AND ${key} IN (SELECT value FROM json_each(?)) ORDER BY ${key}, rowid`)
+      .iterate(kind, JSON.stringify(ids)) as Iterable<{ requested: string; data: string }>;
+    const byId = new Map<string, T[]>();
+    for (const { requested, data } of rows) {
+      const group = byId.get(requested) ?? [];
+      group.push(JSON.parse(data) as T);
+      byId.set(requested, group);
+    }
+    return ids.flatMap(id => byId.get(id) ?? []);
+  }
+
   list<T>(kind: string): T[] {
     return (this.db.prepare('SELECT data FROM records WHERE kind=? ORDER BY rowid').all(kind) as { data: string }[]).map(
       r => JSON.parse(r.data) as T
@@ -263,6 +281,22 @@ export class ProductStore {
         AND (json_extract(d.data, '$.version')>1 OR json_extract(t.data, '$.routineExecution.routineId')=?)
       ORDER BY t.rowid DESC`).all(botId, botId, routineId) as { data: string }[];
     return rows.map(row => JSON.parse(row.data) as TaskRecord);
+  }
+
+  /** Startup backfill only needs successful tasks with no result yet, including replies predating the index. */
+  tasksMissingDeliverable(): TaskRecord[] {
+    const rows = this.db.prepare(`SELECT t.data FROM records t
+      WHERE t.kind='task' AND t.status='succeeded' AND NOT EXISTS (
+        SELECT 1 FROM records d WHERE d.kind='deliverable' AND d.id=? || t.id
+      ) ORDER BY t.rowid`).iterate(deliverableId(''));
+    return Array.from(rows, row => JSON.parse(row.data as string) as TaskRecord);
+  }
+
+  /** Cancellation intent can outlive the running state. Read the sparse index before resuming the dispatcher. */
+  pendingCancellations(): TaskRecord[] {
+    const rows = this.db.prepare(`SELECT data FROM records WHERE kind='task'
+      AND json_extract(data, '$.cancellationPending')=1 ORDER BY rowid`).all();
+    return rows.map(row => JSON.parse(row.data as string) as TaskRecord);
   }
 
   /** Which of these records belong to a group, read in one query instead of one record at a time. */
@@ -506,40 +540,48 @@ export class ProductStore {
     this.db.close();
   }
 
+  /** Latest or specified task for Responsibility, excluding summaries and recalled requests in either case. */
+  taskForResponsibility(botId: string, taskId?: string): TaskRecord | undefined {
+    const key = taskId === undefined ? [] : [taskId];
+    const row = this.db.prepare(`SELECT data FROM records WHERE kind='task' AND bot_id=?
+      ${key.length ? 'AND id=?' : ''}
+      AND json_extract(data, '$.origin') IS NOT 'summary'
+      AND coalesce(json_extract(data, '$.messageRecalledAt'), '')=''
+      ORDER BY json_extract(data, '$.createdAt') DESC, rowid DESC LIMIT 1`).get(botId, ...key) as { data: string } | undefined;
+    return row && JSON.parse(row.data) as TaskRecord;
+  }
+
   botActivity(): Record<string, BotActivity> {
     const activity: Record<string, BotActivity> = {};
-    const running = this.db
-      .prepare("SELECT bot_id, count(*) AS n FROM records WHERE kind='task' AND status IN ('queued','running') GROUP BY bot_id")
-      .all() as { bot_id: string; n: number }[];
-    // Latest by creation time (rowid only breaks ties): rowids can change when a backup is restored.
+    // Enumerate bot ids in the index, then open just the newest task per bot. Restores can change rowids, so
+    // only use them to break ties in creation time.
     const latest = this.db
-      .prepare(`SELECT bot_id, status, saved FROM (
-        SELECT bot_id, status, json_extract(data, '$.routineResult') IS NOT NULL AS saved,
-          row_number() OVER (PARTITION BY bot_id ORDER BY json_extract(data, '$.createdAt') DESC, rowid DESC) AS position
-        FROM records WHERE kind='task'
-      ) WHERE position = 1`)
+      .prepare(`SELECT t.bot_id, t.status, json_extract(t.data, '$.routineResult') IS NOT NULL AS saved
+        FROM (SELECT DISTINCT bot_id FROM records WHERE kind='task') b
+        JOIN records t ON t.rowid = (
+          SELECT rowid FROM records WHERE kind='task' AND bot_id IS b.bot_id
+          ORDER BY json_extract(data, '$.createdAt') DESC, rowid DESC LIMIT 1
+        )`)
       .all() as { bot_id: string; status: string; saved: number }[];
-    // The task a Bot is on: its oldest running task, else its oldest queued one, for the avatar ring and hover sentence.
-    const current = this.db
-      .prepare(`SELECT bot_id, id, status, prompt, created_at FROM (
-        SELECT bot_id, id, status, json_extract(data, '$.prompt') AS prompt, json_extract(data, '$.createdAt') AS created_at,
-          row_number() OVER (
-            PARTITION BY bot_id ORDER BY status = 'running' DESC, json_extract(data, '$.createdAt') ASC, rowid ASC
-          ) AS position
+    // Sorting only active work lets SQLite seek by status. Each bot's first row is its oldest running task, else oldest queued.
+    const active = this.db
+      .prepare(`SELECT bot_id, id, status, json_extract(data, '$.prompt') AS prompt, json_extract(data, '$.createdAt') AS created_at
         FROM records WHERE kind='task' AND status IN ('queued','running')
-      ) WHERE position = 1`)
+        ORDER BY status = 'running' DESC, created_at ASC, rowid ASC`)
       .all() as { bot_id: string; id: string; status: 'queued' | 'running'; prompt: string | null; created_at: string }[];
     const stepsOf = this.db.prepare(`SELECT json_extract(data, '$.label') AS label, status FROM records
       WHERE kind='task-step' AND id >= ? AND id < ? ORDER BY json_extract(data, '$.startedAt') ASC`);
     // A saved plan whose chat reply failed is not a failed task: the operation itself went through.
     for (const row of latest) activity[row.bot_id] = { running: 0, lastFailed: row.status === 'failed' && !row.saved };
-    for (const row of running) activity[row.bot_id] = { ...(activity[row.bot_id] ?? { lastFailed: false }), running: Number(row.n) };
-    for (const row of current) {
+    for (const row of active) {
+      const bot = activity[row.bot_id] ??= { running: 0, lastFailed: false };
+      bot.running++;
+      if (bot.current) continue;
       // A key range, unlike LIKE, is served by the (kind, id) primary key (see listByIdPrefix).
       const steps = stepsOf.all(`${row.id}:`, `${row.id}:\uffff`) as { label: string; status: string }[];
       // The step still running, else the last one that finished: the same reading as the chat's step list.
       const step = (steps.find(s => s.status === 'running') ?? steps.at(-1))?.label;
-      activity[row.bot_id].current = {
+      bot.current = {
         taskId: row.id, status: row.status, prompt: row.prompt ?? '', createdAt: row.created_at, ...(step ? { step } : {}),
       };
     }
@@ -549,28 +591,26 @@ export class ProductStore {
   lastLiveOutcome(): LiveOutcome | undefined {
     // Only runs from the user's conversations describe whether replies work: routines and summaries run in the
     // background, and a task the user stopped did not fail. Each run id is its task id.
-    const latest = this.db
-      .prepare(`SELECT calls.run_id, task.status AS task_status, json_extract(task.data, '$.modelFailure.kind') AS failure
+    // The newest qualifying call is also the last live call of its run, including when a tool used several requests.
+    const last = this.db
+      .prepare(`SELECT calls.status, calls.created_at, calls.fallback_reason,
+          task.status AS task_status, json_extract(task.data, '$.modelFailure.kind') AS failure
         FROM calls
         JOIN records task ON task.kind='task' AND task.id=calls.run_id
         WHERE calls.provider<>'faux'
           AND coalesce(json_extract(task.data, '$.origin'), 'chat') NOT IN ('routine', 'summary')
           AND task.status <> 'cancelled'
         ORDER BY calls.created_at DESC, calls.rowid DESC LIMIT 1`)
-      .get() as { run_id: string; task_status: string; failure: string | null } | undefined;
-    if (!latest) return undefined;
-    const rows = this.db
-      .prepare('SELECT status, created_at, fallback_reason FROM calls WHERE run_id=? AND provider<>\'faux\' ORDER BY created_at, rowid')
-      .all(latest.run_id) as { status: string; created_at: string; fallback_reason: string | null }[];
-    // A run may make several model requests; its last one decides whether the reply came through. A request that
-    // succeeded may only have asked for a tool, so a run that then failed (budget, tool, saving the result) is
-    // still a failure, and a run that is still working has not replied yet.
-    const last = rows[rows.length - 1];
+      .get() as {
+        status: string; created_at: string; fallback_reason: string | null; task_status: string; failure: string | null;
+      } | undefined;
+    if (!last) return undefined;
+    // A successful request may only have asked for a tool. The task can still be working, or have failed later.
     if (last.status === 'done') {
-      if (latest.task_status === 'failed') {
-        return latest.failure ? { state: 'failed', at: last.created_at, reason: latest.failure } : { state: 'failed', at: last.created_at };
+      if (last.task_status === 'failed') {
+        return last.failure ? { state: 'failed', at: last.created_at, reason: last.failure } : { state: 'failed', at: last.created_at };
       }
-      return { state: latest.task_status === 'succeeded' ? 'ok' : 'pending', at: last.created_at };
+      return { state: last.task_status === 'succeeded' ? 'ok' : 'pending', at: last.created_at };
     }
     if (last.status === 'reserved') return { state: 'pending', at: last.created_at };
     return last.fallback_reason

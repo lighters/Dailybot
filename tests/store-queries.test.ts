@@ -205,3 +205,103 @@ test('chat endpoint pages messages and reports hasMore', async () => {
 
   await server.close();
 });
+
+test('chat batches related records in message order, including delegation, retries, missing rows and command ties', async () => {
+  const bot = app.bots.list()[0];
+  const at = '2026-10-21T08:00:00.000Z';
+  function task(id: string, patch: Partial<TaskRecord> = {}) {
+    app.store.put('task', id, {
+      taskId: id, runId: id, botId: bot.botId, revision: 1, botSnapshot: bot, prompt: id, history: [],
+      status: 'succeeded', phase: '完成', response: '已完成', maxRequests: 3, delayMs: 1, createdAt: at, updatedAt: at,
+      ...patch,
+    } satisfies TaskRecord);
+  }
+  task('second');
+  task('first', { simulationRetryTaskId: 'retry' });
+  task('retry', { status: 'failed' });
+  task('last-child', { parentTaskId: 'second' });
+  task('z-child', { parentTaskId: 'first' });
+  task('a-child', { parentTaskId: 'first' });
+  task('unrelated', { parentTaskId: 'elsewhere' });
+  for (const taskId of ['first', 'missing', 'second']) {
+    app.store.message(bot.botId, 'user', '请求', taskId);
+    app.store.message(bot.botId, 'assistant', '回复', taskId);
+  }
+  for (const [id, taskId] of [['c', 'last-child'], ['b', 'first'], ['a', 'first'], ['d', 'unrelated']]) {
+    app.computer.commands.insertOnce({
+      id, taskId, runId: taskId, botId: bot.botId, origin: 'chat', command: 'test', cwd: '/', reason: '合成记录',
+      status: 'denied', output: '', outputTruncated: false, createdAt: at, updatedAt: at,
+    });
+  }
+  const server = await createHttpServer(app);
+  try {
+    await server.ready();
+    const queries = vi.spyOn(app.store.db, 'prepare');
+    const read = async () => {
+      queries.mockClear();
+      const response = await server.inject(`/api/bots/${bot.botId}/chat`);
+      expect(response.statusCode).toBe(200);
+      return { body: response.json(), count: queries.mock.calls.length };
+    };
+    const { body, count } = await read();
+    expect(body.tasks.map((t: TaskRecord) => t.taskId)).toEqual(['first', 'second', 'retry']);
+    expect(body.delegatedTasks.map((t: TaskRecord) => t.taskId)).toEqual(['z-child', 'a-child', 'last-child']);
+    expect(body.commands.map((run: { id: string }) => run.id)).toEqual(['b', 'a', 'c']);
+    for (let i = 0; i < 50; i++) {
+      task(`more-${i}`);
+      app.store.message(bot.botId, 'user', '请求', `more-${i}`);
+    }
+    const longer = await read();
+    expect(longer.body.tasks).toHaveLength(53);
+    expect(longer.count).toBe(count);
+    app.store.remove('task', 'retry');
+    expect((await server.inject(`/api/bots/${bot.botId}/chat`)).statusCode).toBe(404);
+  } finally {
+    await server.close();
+  }
+});
+
+test('group chat batches the page while still rejecting a missing message task', async () => {
+  const host = app.bots.list()[0];
+  const member = app.bots.create({ name: '助手' }, 'member').bot;
+  const group = app.groups.create({ memberBotIds: [member.botId], requestId: 'group' });
+  const server = await createHttpServer(app);
+  const url = `/api/groups/${group.groupId}/chat`;
+  try {
+    for (const taskId of ['z', 'a', 'b']) {
+      app.store.put('task', taskId, { taskId, botId: host.botId, groupId: group.groupId, origin: 'group', status: 'succeeded' });
+      app.store.message(`group:${group.groupId}`, 'assistant', '回复', taskId);
+    }
+    const reads = vi.spyOn(app.tasks, 'get');
+    const response = await server.inject(url);
+    expect(response.statusCode).toBe(200);
+    expect(response.json().tasks.map((t: TaskRecord) => t.taskId)).toEqual(['z', 'a', 'b']);
+    expect(reads).not.toHaveBeenCalled();
+    app.store.remove('task', 'a');
+    expect((await server.inject(url)).statusCode).toBe(404);
+  } finally {
+    await server.close();
+  }
+});
+
+test('startup repairs missing versions in creation order without replaying indexed results or loading every task', async () => {
+  const bot = app.bots.list()[0];
+  const task = app.tasks.send(bot.botId, '先前保存的结果', 'existing');
+  app.tasks.finish(task.taskId, 'succeeded', '# 原稿');
+  const original = app.tasks.get(task.taskId);
+  const kept = app.deliverables.setSaved(original, false);
+  const second = { ...original, taskId: 'second', runId: 'second', createdAt: '2026-10-22T00:00:00Z', revisionOf: kept.id };
+  const third = { ...second, taskId: 'third', runId: 'third', createdAt: '2026-10-23T00:00:00Z', revisionOf: 'dlv:second' };
+  app.store.put('task', third.taskId, third);
+  app.store.put('task', second.taskId, second);
+  app.store.put('task', 'failed', { ...original, taskId: 'failed', status: 'failed' });
+  app.store.put('task', 'recalled', { ...original, taskId: 'recalled', messageRecalledAt: original.updatedAt });
+  await app.close();
+  const all = vi.spyOn(ProductStore.prototype, 'list');
+  app = await openApplication({ dataDir: dir, testSimulation: true });
+  expect(app.deliverables.forTask(task.taskId)).toEqual(kept);
+  expect(app.deliverables.forTask(second.taskId)).toMatchObject({ rootId: kept.id, version: 2 });
+  expect(app.deliverables.forTask(third.taskId)).toMatchObject({ rootId: kept.id, previousId: 'dlv:second', version: 3 });
+  expect(app.deliverables.list().map(result => result.taskId).sort()).toEqual(['second', 'third']);
+  expect(all).not.toHaveBeenCalledWith('task');
+});

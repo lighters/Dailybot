@@ -33,6 +33,10 @@ export class DeliverableService {
     return this.store.get<Deliverable>('deliverable', deliverableId(taskId));
   }
 
+  forTasks(taskIds: readonly string[]): Deliverable[] {
+    return this.store.listByIds<Deliverable>('deliverable', taskIds.map(deliverableId));
+  }
+
   get(id: string): Deliverable | undefined {
     return this.store.get<Deliverable>('deliverable', id);
   }
