@@ -1,3 +1,4 @@
+import { APP_RESOURCE_LIMIT } from '../../../contracts/app-source.js';
 import { asArray, asRecord, asString, ConnectorError, type ConnectorPlugin, type ConnectorResource } from '../../framework/contract.js';
 import { giteeReadTools } from './read-tools.js';
 import { GITEE_WEB, parseRepoPath } from './shared.js';
@@ -17,7 +18,7 @@ const REPO_LINK = /^https:\/\/gitee\.com\/([^/?#]+\/[^/?#]+)(\/(?:issues\/I[A-Z0
 function repository(value: unknown): ConnectorResource | undefined {
   const repo = asRecord(value);
   const id = asString(repo.full_name);
-  if (!parseRepoPath(id)) return undefined;
+  if (id.length > APP_RESOURCE_LIMIT || !parseRepoPath(id)) return undefined;
   return { id, name: id, private: repo.private === true, url: `${GITEE_WEB}/${id}` };
 }
 
@@ -80,6 +81,7 @@ export const giteePlugin: ConnectorPlugin = {
     const id = link ? link[1].replace(/\.git$/u, '') : input;
     const path = parseRepoPath(id);
     if (!path) return undefined;
+    if (id.length > APP_RESOURCE_LIMIT) throw new ConnectorError('invalid', `仓库路径不能超过 ${APP_RESOURCE_LIMIT} 字。`);
     try {
       // Issue and PR URLs only identify their repository. A renamed or moved target needs a fresh link.
       const found = repository(await http.getJson(path.base));

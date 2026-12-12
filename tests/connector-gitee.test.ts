@@ -13,6 +13,7 @@ import {
 import { createConnectorHttp, type ConnectorFetch } from '../src/connectors/framework/http.js';
 import { ConnectorService } from '../src/connectors/framework/service.js';
 import { giteePlugin } from '../src/connectors/plugins/gitee/index.js';
+import { APP_RESOURCE_LIMIT } from '../src/contracts/app-source.js';
 import { FileCredentials } from '../src/models/credentials.js';
 import { ProductStore } from '../src/storage/product-store.js';
 
@@ -160,6 +161,19 @@ describe('Gitee repository picker', () => {
     }
   });
 
+  it('does not request or offer a repository id that cannot fit a saved grant', async () => {
+    const valid = REPO.padEnd(APP_RESOURCE_LIMIT, 'x');
+    const long = valid + 'x';
+    const { http, seen } = gitee({
+      'GET /user/repos': () => [{ full_name: long }, { full_name: valid }],
+      ['GET /repos/' + valid]: () => ({ full_name: valid }),
+    });
+    await expect(giteePlugin.checkResource?.(http, 'https://gitee.com/' + long)).rejects.toMatchObject({ kind: 'invalid' });
+    expect(seen).toEqual([]);
+    expect((await giteePlugin.checkResource?.(http, valid))?.id).toBe(valid);
+    expect((await giteePlugin.listResources(http, 1)).items.map(item => item.id)).toEqual([valid]);
+  });
+
   it('distinguishes a missing repository from denied access, an expired token and outages', async () => {
     const check = (status: number) => giteePlugin.checkResource?.(gitee({ [route]: { status } }).http, target + '?ref=private');
     expect(await check(404)).toBeUndefined();
@@ -175,7 +189,6 @@ describe('Gitee repository picker', () => {
     let available = true;
     const { fetch, seen } = gitee({
       'GET /user': () => fixture('user'),
-      'GET /user/repos': () => [],
       [route]: () => available ? fixture('repo') : { full_name: 'acme/other' },
     });
     const service = new ConnectorService(store, new FileCredentials(join(dir, 'fake.json')), [giteePlugin], fetch);
@@ -190,6 +203,7 @@ describe('Gitee repository picker', () => {
       available = true;
       await service.setGrant('bot-1', 'gitee', [picked.id]);
       expect(service.grantView('bot-1', 'gitee')).toEqual({ resources: [REPO], titles: { [REPO]: REPO }, writable: [REPO] });
+      expect(seen.map(request => request.url.pathname)).toEqual(['/api/v5/user', ...Array(3).fill('/api/v5/repos/acme/widgets')]);
       expect(seen.every(request => request.method === 'GET' && !request.url.href.includes('private'))).toBe(true);
       seen.length = 0;
       expect(await service.setGrant('bot-1', 'gitee', [])).toEqual([]);
