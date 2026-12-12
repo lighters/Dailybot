@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DeliveryComparison } from '../../src/contracts/deliverable';
-import type { GoalProgressRun } from '../../src/contracts/goals';
+import type { GoalProgress, GoalProgressRun } from '../../src/contracts/goals';
 import { pageVersionLabel } from '../../src/contracts/page-facts';
 import type { PageDetail } from '../../src/contracts/pages';
 import { PeriodChanges, readDelivery, type Edition } from './PeriodChanges';
@@ -38,12 +38,33 @@ type LinkProps = {
   botId: string;
   current: Edition;
   comparison?: DeliveryComparison;
+  recheck: () => Promise<GoalProgress | undefined>;
   reader: ReturnType<typeof useDeliveryReader>;
   restore?: GoalBookmark;
 };
 
-export function GoalDeliveryLinks({ botId, current, comparison, reader, restore }: LinkProps) {
-  const [expanded, setExpanded] = useState(Boolean(comparison && restore?.compareWith === comparison.previous.id));
+type View = { phase: 'checking' | 'failed' } | { phase: 'ready'; previous: string };
+
+export function GoalDeliveryLinks({ botId, current, comparison, reader, restore, recheck }: LinkProps) {
+  const [view, setView] = useState<View | undefined>(() =>
+    restore?.compareWith ? { phase: 'ready', previous: restore.compareWith } : undefined);
+  const expanded = !!view && !!comparison && (view.phase !== 'ready' || view.previous === comparison.previous.id);
+  useEffect(() => {
+    if (view && !expanded) setView(undefined);
+  }, [view, expanded]);
+  // A missed event may have restored a closer delivery while both cached editions are still readable.
+  async function compare() {
+    const request = { phase: 'checking' } as const;
+    setView(request);
+    const progress = await recheck();
+    const row = progress?.runs.find(run => run.taskId === current.taskId && run.deliverable?.id === current.id);
+    const previous = row?.comparison?.previous.id;
+    setView(value => {
+      if (value !== request) return value; // Collapsed or reopened during this read.
+      if (!progress) return { phase: 'failed' };
+      return previous ? { phase: 'ready', previous } : undefined;
+    });
+  }
   const link = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!restore) return;
@@ -64,7 +85,8 @@ export function GoalDeliveryLinks({ botId, current, comparison, reader, restore 
           <Icon name="file" /><span>{title}</span>
         </button>
         {comparison && (
-          <button type="button" className="goal-compare-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          <button type="button" className="goal-compare-toggle" aria-expanded={expanded}
+            onClick={() => expanded ? setView(undefined) : void compare()}>
             {expanded ? '收起对比' : '对比上期'}
           </button>
         )}
@@ -76,8 +98,15 @@ export function GoalDeliveryLinks({ botId, current, comparison, reader, restore 
           <button type="button" onClick={() => reader.open(failure)}>重试打开</button>
         </div>
       )}
-      {expanded && comparison && (
-        <PeriodChanges botId={botId} current={current} comparison={comparison} open={open} />
+      {expanded && view.phase === 'checking' && <small role="status">正在核对上期交付…</small>}
+      {expanded && view.phase === 'failed' && (
+        <div className="goal-delivery-error" role="alert">
+          暂时无法核对上期交付。
+          <button type="button" onClick={() => void compare()}>重试对比</button>
+        </div>
+      )}
+      {expanded && comparison && view.phase === 'ready' && (
+        <PeriodChanges botId={botId} current={current} comparison={comparison} open={open} onRetry={() => void compare()} />
       )}
     </div>
   );

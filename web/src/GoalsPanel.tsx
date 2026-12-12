@@ -4,6 +4,7 @@ import {
   GOAL_PROGRESS_RUNS, type Goal, type GoalAction, type GoalProgress, type GoalProgressRun, type GoalStatus,
 } from '../../src/contracts/goals';
 import { Icon } from './icons';
+import { ApiError } from './api';
 import { GoalActiveRuns } from './GoalActiveRuns';
 import { GoalDeliveryLinks, useDeliveryReader, type GoalBookmark, type OpenGoalPage } from './GoalDeliveryLinks';
 import { shanghaiTime } from './shanghai-time';
@@ -142,7 +143,7 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun, onOpenPage, bookmark }:
 }) {
   const [progress, setProgress] = useState<GoalProgress>();
   const runs = progress?.runs;
-  const reloadNow = useRef<() => void>(() => {});
+  const reloadNow = useRef<(comparing?: boolean) => Promise<GoalProgress | undefined>>(async () => undefined);
   const [restore, setRestore] = useState(bookmark);
   useEffect(() => {
     if (runs) setRestore(undefined);
@@ -153,21 +154,29 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun, onOpenPage, bookmark }:
     let active = true;
     let asked = 0;
     let shown = 0;
+    let latest: GoalProgress | undefined;
     let timer: number | undefined;
     setProgress(undefined);
     setError('');
-    const read = async () => {
+    const read = async (comparing = false) => {
       if (!active) return;
       const sequence = ++asked;
       try {
         const progress = await loadProgress(goal.goalId);
-        if (!active || sequence <= shown) return;
+        if (!active) return;
+        if (sequence <= shown) return latest;
         shown = sequence;
+        latest = progress;
         setProgress(progress);
         setError('');
+        return progress;
       } catch (e) {
-        if (!active || sequence <= shown) return;
+        if (!active) return;
+        if (sequence <= shown) return latest;
         shown = sequence;
+        latest = undefined;
+        // Keep the retry control on transient errors, never verify a period from a stale progress response.
+        if (comparing && !(e instanceof ApiError && [403, 404, 409].includes(e.status))) return;
         setProgress(undefined);
         setError((e as Error).message);
       }
@@ -178,8 +187,8 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun, onOpenPage, bookmark }:
         if (!document.hidden) void read();
       }, connected ? CONNECTED_POLL_MS : DISCONNECTED_POLL_MS);
     };
-    const reload = coalesced(read);
-    reloadNow.current = () => { void read(); };
+    const reload = coalesced(async () => { await read(); });
+    reloadNow.current = read;
     void read();
     resetTimer(false);
     const unsubscribe = subscribeProductEvents({
@@ -224,10 +233,11 @@ function GoalRecentRuns({ goal, loadProgress, onOpenRun, onOpenPage, bookmark }:
                     <button className="settings-button" onClick={() => onOpenRun(goal.botId, run.taskId)}>查看记录</button>
                     {run.deliverable && onOpenPage && (
                       <GoalDeliveryLinks
-                        key={`${run.deliverable.id}:${run.comparison?.previous.id ?? ''}`}
+                        key={run.deliverable.id}
                         botId={goal.botId}
                         current={{ ...run.deliverable, taskId: run.taskId }}
                         comparison={run.comparison}
+                        recheck={() => reloadNow.current(true)}
                         reader={reader}
                         restore={restore?.row === run.taskId ? restore : undefined}
                       />

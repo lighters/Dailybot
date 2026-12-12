@@ -12,7 +12,7 @@ type PeriodProps = {
   current: Edition;
   comparison: DeliveryComparison;
   open: (target: Edition) => void;
-  onRetry?: () => void;
+  onRetry: () => void;
 };
 
 export async function readDelivery(botId: string, target: Edition): Promise<PageDetail> {
@@ -26,7 +26,6 @@ export async function readDelivery(botId: string, target: Edition): Promise<Page
 }
 
 export function PeriodChanges({ botId, current, comparison, open, onRetry }: PeriodProps) {
-  const [attempt, setAttempt] = useState(0);
   const [pair, setPair] = useState<[PageDetail, PageDetail]>();
   const [failed, setFailed] = useState(false);
   const { previous, startedAt } = comparison;
@@ -40,7 +39,7 @@ export function PeriodChanges({ botId, current, comparison, open, onRetry }: Per
       if (active) setFailed(true);
     });
     return () => { active = false; };
-  }, [botId, previous.id, current.id, attempt]);
+  }, [botId, previous.id, current.id]);
 
   const source = (which: string, target: Edition, time: string, detail: PageDetail) => {
     const notices = pageNotices(detail);
@@ -60,7 +59,7 @@ export function PeriodChanges({ botId, current, comparison, open, onRetry }: Per
       {failed ? (
         <div className="goal-delivery-error" role="alert">
           这次没能读到两份原文。
-          <button type="button" onClick={onRetry ?? (() => setAttempt(value => value + 1))}>重试对比</button>
+          <button type="button" onClick={onRetry}>重试对比</button>
         </div>
       ) : !pair ? <p role="status">正在读取两期交付…</p> : (
         <>

@@ -59,7 +59,75 @@ async function race(page, one, two) {
   await stale;
   await inspect(page, two, /改到下周二/u, /负责人待定/u);
 }
+async function missedEvents() {
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
+  page.setDefaultTimeout(8_000);
+  page.on('pageerror', e => report.errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('dailybot.onboarding.completed', 'true'));
+  await page.route('**/api/events*', request => request.abort());
+  const url = `${base}/api/tasks/${seed.second.taskId}/deliverable`;
+  const progress = `/api/goals/${seed.goalId}/progress`;
+  const save = async saved => {
+    const response = await page.request.post(url, { data: { saved } });
+    assert.equal(response.status(), 200);
+  };
+  await save(false);
+  try {
+    await page.goto(base);
+    await page.locator('#chat-composer').waitFor();
+    await openGoal(page);
+    const last = row(page, seed.last);
+    const toggle = button(last, '对比上期');
+    const source = last.locator('.goal-compare-source').first();
+    await toggle.waitFor();
+    assert.equal((await read(progress)).runs[0].comparison.previous.id, seed.revised.id);
+    await save(true);
+    await toggle.click();
+    assert.match(await source.innerText(), /上期.*11\/9 /u, 'revalidate before comparing after a missed restoration');
+    await last.getByText('没有文字变化。').waitFor();
+    await button(last, '收起对比').click();
+
+    await page.route(route(seed.second), fault, { times: 1 });
+    await toggle.click();
+    await button(last, '重试对比').waitFor();
+    await save(false);
+    await button(last, '重试对比').click();
+    assert.match(await source.innerText(), /上期.*11\/2 .*第 2 版/u, 'retry must also check which prior period still exists');
+    await source.click();
+    await inspect(page, seed.revised, /林宁负责验收/u, /改到下周二/u);
+    await button(last, '收起对比').click();
+    await page.route(base + progress, fault, { times: 1 });
+    await toggle.click();
+    await last.getByRole('alert').filter({ hasText: '暂时无法核对上期交付' }).waitFor();
+    assert.equal(await source.count(), 0, 'never display an outdated comparison after failing to verify progress');
+    await button(last, '重试对比').click();
+    await last.locator('.result-diff').waitFor();
+    await button(last, '收起对比').click();
+    const gate = Promise.withResolvers();
+    await page.route(base + progress, async route => {
+      const response = await route.fetch();
+      await gate.promise;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    const response = page.waitForResponse(base + progress);
+    try {
+      await toggle.click();
+      await last.getByText('正在核对上期交付…').waitFor();
+      await button(last, '收起对比').click();
+    } finally {
+      gate.resolve();
+    }
+    await (await response).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'a slow verification cannot reopen a collapsed row');
+    report.recheckedOnRetry = true;
+  } finally {
+    await save(true);
+    await page.close();
+  }
+}
 try {
+  await missedEvents();
   for (const width of [1280, 375, 1920]) {
     const colorScheme = width === 375 ? 'dark' : 'light';
     const viewport = { width, height: width === 375 ? 812 : 960 };
