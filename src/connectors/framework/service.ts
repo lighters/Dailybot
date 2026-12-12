@@ -4,7 +4,7 @@ import { chmod, mkdir, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import type { Credential } from '@earendil-works/pi-ai';
 import type { BotRoutine } from '../../bots/workspace.js';
-import type { AppSource } from '../../contracts/app-source.js';
+import { APP_RESOURCE_LIMIT, type AppSource, MAX_GRANTED_RESOURCES, sendOnly } from '../../contracts/app-source.js';
 import { AppError, DISCONNECT_PENDING, WECOM_CLI_SETUP_REQUIRED, type ActionProposal } from '../../contracts/domain.js';
 import type { FileCredentials } from '../../models/credentials.js';
 import type { ProductStore } from '../../storage/product-store.js';
@@ -58,7 +58,7 @@ const CONNECTOR_CHANGE = 'connector-change';
 const generationKey = (id: string, generation?: string, revision?: number) => `${id}:${generation}:${revision}`;
 /** How many resource pages a grant check reads before giving up on finding a repository. */
 const GRANT_CHECK_PAGES = 10;
-export const MAX_GRANTED_RESOURCES = 50;
+export { MAX_GRANTED_RESOURCES };
 /** A granted resource's title, kept for display only; longer names are cut. */
 export const GRANT_TITLE_CHARACTERS = 100;
 /** An exchanged app token is replaced this long before it expires, so no request goes out with a dying token. */
@@ -249,6 +249,9 @@ function named<T extends { name: string }>(tools: readonly T[], name: string): T
 export function frozenConnectorGrants(
   store: ProductStore, botId: string, source?: AppSource,
 ): { connectorId: string; resources: string[]; principalKey?: string; connectionRevision?: number }[] {
+  if (source && sendOnly(source.connectorId, source.resource)) {
+    throw new AppError('企业微信会话只用于确认后发送消息，不能读取历史消息。请选择文档、表格或会议。');
+  }
   const grants = store.listWhere<ConnectorGrant>(CONNECTOR_GRANT, { botId }).flatMap(grant => {
     if (!grant.resources.length || (source && grant.connectorId !== source.connectorId)) return [];
     const install = store.get<ConnectorInstall>(CONNECTOR_INSTALL, grant.connectorId);
@@ -1191,6 +1194,7 @@ export class ConnectorService {
     if (!resource || !qualified(plugin, resource.id)) {
       throw new AppError(`访问不到这个${kind.label}：链接或 ID 不对，或这个连接没有权限`);
     }
+    if (resource.id.length > APP_RESOURCE_LIMIT) throw new AppError(`${kind.label}标识超过 ${APP_RESOURCE_LIMIT} 字，无法保存授权`);
     return resource;
   }
 

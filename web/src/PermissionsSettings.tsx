@@ -3,6 +3,7 @@ import type { BotPermissions, PermissionOverview } from '../../src/bots/permissi
 import type { ConnectorGrantView } from '../../src/connectors/framework/service';
 import { api, ApiError } from './api';
 import { grantTitle, grantVerb } from './BotConnectors';
+import { sendOnly } from './connector-catalog';
 import { MODE_LABELS } from './ComputerSettings';
 import { ConfirmDialog } from './ConfirmDialog';
 import { SettingsButton } from './SettingsButton';
@@ -84,6 +85,7 @@ const KIND_PREFIX = /^\S+ · /u;
 // Per item: a connector that sends to chats may still only read its documents. 发送前先确认 is said here on purpose:
 // this page lists grants without the chat around them, so it restates that a write waits for a confirmation card.
 function writeNote(connector: ConnectorGrantView, resource: string): string {
+  if (sendOnly(connector.connectorId, resource)) return '仅可发送，发送前先确认';
   const writable = connector.writable.includes(resource);
   const verb = `${grantVerb(writable)}${writable ? '，发送前先确认' : ''}`;
   const named = Object.hasOwn(connector.titles, resource) && KIND_PREFIX.test(connector.titles[resource]);

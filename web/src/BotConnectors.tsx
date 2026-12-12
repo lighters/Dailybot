@@ -1,29 +1,19 @@
-import { PanelRow } from './PanelRow';
-import { SettingsButton } from './SettingsButton';
-import { SettingsNotice } from './SettingsGroup';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { RESOURCE_INPUT_CHARACTERS, type ConnectorResource } from '../../src/connectors/framework/contract';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ConnectorCatalogEntry, GrantedResources } from '../../src/connectors/framework/service';
 import { DISCONNECT_PENDING } from '../../src/contracts/domain';
-import { api } from './api';
+import { connectorUsable, EMPTY_GRANT, grantTitle, loadCatalog, sendOnly } from './connector-catalog';
+import { PanelRow } from './PanelRow';
+import { ResourcePicker } from './ResourcePicker';
+import { SettingsButton } from './SettingsButton';
+import { SettingsNotice } from './SettingsGroup';
 import { settingsHash } from './settings-hash';
+
+export { connectorUsable, grantTitle };
+export { emptyListNote, pickerRows, ResourcePicker } from './ResourcePicker';
 
 /** One word for what a grant allows, used by 助手详情 → 连接 and 设置 → 权限 alike. */
 export function grantVerb(writable: boolean): string {
   return writable ? '可读写' : '可读取';
-}
-
-/**
- * A granted id's saved title; grants saved before titles were kept show the id itself. Ids can be free text (a
- * group name such as "constructor"), so only the map's own entries count.
- */
-export function grantTitle(titles: Readonly<Record<string, string>>, id: string): string {
-  return Object.hasOwn(titles, id) ? titles[id] : id;
-}
-
-/** Connected and not being disconnected: only then can resources be picked; otherwise the row links to 连接. */
-export function connectorUsable(entry: ConnectorCatalogEntry): boolean {
-  return entry.install?.status === 'connected' && !entry.install.disconnectPending;
 }
 
 /**
@@ -38,169 +28,19 @@ export function grantLine(entry: ConnectorCatalogEntry, { resources, titles, wri
   }
   if (!resources.length) return `未授权任何${entry.resourceLabel}`;
   const count = `${resources.length} 个${entry.resourceLabel}`;
-  const canWrite = (id: string) => writable.includes(id);
-  if (resources.every(canWrite) || !resources.some(canWrite)) {
-    const names = resources.map(id => grantTitle(titles, id));
-    return `${grantVerb(canWrite(resources[0]))} ${count}：${names.join('、')}`;
+  const verb = (id: string) => sendOnly(entry.id, id) ? '仅可发送' : grantVerb(writable.includes(id));
+  const groups = new Map<string, string[]>();
+  for (const id of resources) {
+    const label = verb(id);
+    const names = groups.get(label) ?? [];
+    names.push(grantTitle(titles, id));
+    groups.set(label, names);
   }
-  const group = (write: boolean) => {
-    const ids = resources.filter(id => canWrite(id) === write);
-    return `${grantVerb(write)} ${ids.length} 个：${ids.map(id => grantTitle(titles, id)).join('、')}`;
-  };
-  return `${group(true)}；${group(false)}`;
-}
-
-/** Some connectors list nothing (dayuan) or not everything (shared Feishu docs); none of this is about a token. */
-export function emptyListNote(entry: ConnectorCatalogEntry): string {
-  const note = `列表里没有可选的${entry.resourceLabel}`;
-  return entry.pastable ? `${note}，可以在下面填写后加入` : note;
-}
-
-/**
- * The picker's rows. A granted item the list cannot show (added by pasting, or a group dayuan cannot list) comes
- * first, in grant order, so it can be unticked; it shows the title saved with the grant, or a newer one a check in
- * this picker found, else its id.
- */
-export function pickerRows(
-  items: readonly ConnectorResource[],
-  granted: readonly string[],
-  titles: Readonly<Record<string, string>>
-): ConnectorResource[] {
-  const unlisted = granted.filter(id => !items.some(item => item.id === id));
-  return [...unlisted.map(id => ({ id, name: grantTitle(titles, id), private: false, url: '' })), ...items];
-}
-
-export function ResourcePicker({ botId, entry, granted, grantedTitles, onSaved, onCancel }: {
-  botId: string;
-  entry: ConnectorCatalogEntry;
-  granted: string[];
-  grantedTitles: Readonly<Record<string, string>>;
-  onSaved: (grant: GrantedResources) => void;
-  onCancel: () => void;
-}) {
-  const [items, setItems] = useState<ConnectorResource[]>([]);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [chosen, setChosen] = useState(new Set(granted));
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState('');
-  const [pasted, setPasted] = useState('');
-  const [checking, setChecking] = useState(false);
-  const [pasteError, setPasteError] = useState('');
-  const [titles, setTitles] = useState<Record<string, string>>({ ...grantedTitles });
-  const pasteErrorId = useId();
-
-  const load = useCallback(async (next: number) => {
-    setBusy(true);
-    try {
-      const result = await api<{ items: ConnectorResource[]; hasMore: boolean }>(`/api/connectors/${entry.id}/resources?page=${next}`);
-      setItems(current => (next === 1 ? result.items : [...current, ...result.items]));
-      setHasMore(result.hasMore);
-      setPage(next);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }, [entry.id]);
-  useEffect(() => {
-    void load(1);
-  }, [load]);
-
-  const toggle = (id: string) => {
-    const next = new Set(chosen);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setChosen(next);
-  };
-  // The host opens the pasted link with the connection first; only then is it listed and ticked, still unsaved.
-  const add = async () => {
-    setChecking(true);
-    setPasteError('');
-    try {
-      const { resource } = await api<{ resource: ConnectorResource }>(
-        `/api/connectors/${entry.id}/resources/check`,
-        { input: pasted },
-        'POST'
-      );
-      // An already granted item keeps its row and only gains the title the check found.
-      if (granted.includes(resource.id)) setTitles(current => ({ ...current, [resource.id]: resource.name }));
-      else setItems(current => (current.some(item => item.id === resource.id) ? current : [resource, ...current]));
-      setChosen(current => new Set(current).add(resource.id));
-      setPasted('');
-    } catch (e) {
-      setPasteError((e as Error).message);
-    } finally {
-      setChecking(false);
-    }
-  };
-  // Saving waits for the host: it checks each newly chosen repository against the token before granting it. It sends
-  // the grant this picker opened with, so a change made meanwhile elsewhere (Settings → 权限) is refused, not lost.
-  const save = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      const saved = await api<GrantedResources>(
-        `/api/bots/${botId}/connectors/${entry.id}`,
-        { resources: [...chosen], expected: granted },
-        'PUT'
-      );
-      onSaved(saved);
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
-  };
-
-  const shown = pickerRows(items, granted, titles);
-
-  return (
-    <div className="connector-picker" role="group" aria-label={`选择${entry.resourceLabel}`} tabIndex={-1}>
-      <div className="connector-picker-list">
-        {shown.map(item => (
-          <label key={item.id}>
-            <input type="checkbox" checked={chosen.has(item.id)} onChange={() => toggle(item.id)} />
-            <span>{item.name}</span>
-            {item.private && <small>私有</small>}
-          </label>
-        ))}
-        {!busy && shown.length === 0 && !error && <small>{emptyListNote(entry)}</small>}
-        {hasMore && (
-          <SettingsButton disabled={busy} onClick={() => void load(page + 1)}>加载更多</SettingsButton>
-        )}
-      </div>
-      <form
-        className="connector-picker-paste"
-        onSubmit={event => {
-          event.preventDefault();
-          void add();
-        }}
-      >
-        <input
-          aria-label={entry.pasteHint ?? `粘贴${entry.resourceLabel}的链接或 ID`}
-          placeholder={entry.pasteHint ?? '粘贴链接或 ID'}
-          value={pasted}
-          maxLength={RESOURCE_INPUT_CHARACTERS}
-          aria-describedby={pasteError ? pasteErrorId : undefined}
-          onChange={event => {
-            setPasted(event.target.value);
-            setPasteError('');
-          }}
-        />
-        <SettingsButton type="submit" disabled={checking || !pasted.trim()}>
-          {checking ? '检查中…' : '加入列表'}
-        </SettingsButton>
-      </form>
-      {pasteError && <p className="settings-notice error" id={pasteErrorId} role="alert">{pasteError}</p>}
-      {error && <SettingsNotice error>{error}</SettingsNotice>}
-      <div className="connector-form-actions">
-        <SettingsButton onClick={onCancel}>取消</SettingsButton>
-        <SettingsButton className="primary" disabled={busy || checking} onClick={() => void save()}>
-          保存
-        </SettingsButton>
-      </div>
-    </div>
-  );
+  if (groups.size === 1) return `${verb(resources[0])} ${count}：${resources.map(id => grantTitle(titles, id)).join('、')}`;
+  return ['仅可发送', '可读写', '可读取'].flatMap(label => {
+    const names = groups.get(label);
+    return names ? [`${label} ${names.length} 个：${names.join('、')}`] : [];
+  }).join('；');
 }
 
 /** Bot details → 连接: the resources this assistant may use through each application. */
@@ -221,20 +61,19 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
     }
   }, [picking]);
 
-  const refresh = useCallback(async () => {
-    try {
-      const catalog = (await api<{ connectors: ConnectorCatalogEntry[] }>('/api/connectors')).connectors;
-      const pairs = await Promise.all(catalog.filter(c => c.install).map(async c =>
-        [c.id, await api<GrantedResources>(`/api/bots/${botId}/connectors/${c.id}`)] as const));
-      setConnectors(catalog);
-      setGrants(Object.fromEntries(pairs));
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, [botId]);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let active = true;
+    setError('');
+    setPicking(undefined);
+    setConnectors([]);
+    void loadCatalog(botId).then(catalog => {
+      if (!active) return;
+      setConnectors(catalog.connectors);
+      setGrants(catalog.grants);
+    }, (e: Error) => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [botId, attempt]);
 
   return (
     <section className="panel-group" ref={section}>
@@ -246,7 +85,7 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
       </div>
       <div className="panel-card">
         {connectors.map(entry => {
-          const grant = grants[entry.id] ?? { resources: [], titles: {}, writable: [] };
+          const grant = grants[entry.id] ?? EMPTY_GRANT;
           const usable = connectorUsable(entry);
           return (
             <PanelRow key={entry.id} className="connector-row" title={entry.name} note={grantLine(entry, grant)}>
@@ -261,6 +100,7 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
                   entry={entry}
                   granted={grant.resources}
                   grantedTitles={grant.titles}
+                  onReload={() => setAttempt(current => current + 1)}
                   onCancel={() => setPicking(undefined)}
                   onSaved={grant => {
                     setGrants(current => ({ ...current, [entry.id]: grant }));
@@ -272,7 +112,11 @@ export function BotConnectors({ botId, disabled }: { botId: string; disabled: bo
           );
         })}
         <p className="panel-card-note">要发送或新建内容时会先生成确认卡，你确认后才发送。</p>
-        {error && <SettingsNotice error>{error}</SettingsNotice>}
+        {error && (
+          <SettingsNotice error>
+            {error} <SettingsButton onClick={() => setAttempt(current => current + 1)}>重试</SettingsButton>
+          </SettingsNotice>
+        )}
       </div>
     </section>
   );

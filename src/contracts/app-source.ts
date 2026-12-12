@@ -8,6 +8,12 @@ export interface AppSource {
 
 export const APP_ID_LIMIT = 80;
 export const APP_RESOURCE_LIMIT = 200;
+export const MAX_GRANTED_RESOURCES = 50;
+
+/** Official WeCom robot sessions are destinations. The separate group-history plugin uses a different identity. */
+export function sendOnly(connectorId: string, resource: string): boolean {
+  return connectorId === 'wecom' && resource.startsWith('chat:');
+}
 
 export function isAppSource(value: unknown): value is AppSource {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;

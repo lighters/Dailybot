@@ -120,6 +120,7 @@ describe('connectors end to end', () => {
         connectorId: 'demo', principalKey: 'demo:octo', connectionRevision: 1, resources: ['acme/widgets'],
       }]);
       expect(results[0]).toContain('没有授权给当前助手');
+      expect(seen[0]).toContain('用户为本次任务限定了应用访问范围');
       expect(results[1]).toContain('登录页白屏');
       expect(service.requests.filter(r => r.path.endsWith('/issues')).map(r => r.path)).toEqual(['/repos/acme/widgets/issues']);
       const names = visibleToolNames(task, { live: true, searchAvailable: false }, ['demo_list_issues', 'demo_comment'],
@@ -143,6 +144,7 @@ describe('connectors end to end', () => {
       });
       const selected = { connectorId: 'demo', resource: 'acme/widgets', revision: 1 };
       expect((await send({})).statusCode).toBe(400);
+      expect((await send({ connectorId: 'wecom', resource: 'chat:c', revision: 1 })).statusCode).toBe(400);
       expect((await send({ ...selected, connectorId: 'other' })).statusCode).toBe(409);
       expect((await send({ ...selected, resource: 'acme/hidden' })).statusCode).toBe(409);
       await application.connectors.install('demo', { token: DEMO_TOKEN });

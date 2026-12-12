@@ -39,12 +39,12 @@ const VIEWPORTS = [
 
 // Synthetic Feishu connector responses only: real Feishu app credentials cannot be used in E2E.
 async function stub(page, checks) {
-  await page.route('**/api/connectors', async route => {
+  await page.route('**/api/bots/*/connectors', async route => {
     const real = await (await route.fetch()).json();
     const account = { login: 'ou_test', name: 'Dailybot 测试应用' };
     const install = { account, status: 'connected', installedAt: '2026-10-22T00:00:00Z' };
     const connectors = real.connectors.map(entry => (entry.id === 'feishu' ? { ...entry, install } : entry));
-    await route.fulfill({ json: { connectors } });
+    await route.fulfill({ json: { connectors, grants: { feishu: { resources: [], titles: {}, writable: [] } } } });
   });
   // Saving answers like routes.ts: the grant with the title stored next to each id, and which ids a write tool may
   // name (Feishu sends to chats only, so documents are read-only).

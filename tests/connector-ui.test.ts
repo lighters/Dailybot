@@ -324,13 +324,27 @@ describe('bot connector grants', () => {
 
   it('lets the picker take a pasted link or id, inside the same picker', () => {
     const html = renderToStaticMarkup(createElement(ResourcePicker, {
-      botId: 'b1', entry: connected, granted: [], grantedTitles: {}, onSaved: noop, onCancel: noop,
+      botId: 'b1', entry: { ...connected, pastable: true }, granted: [], grantedTitles: {}, onSaved: noop, onCancel: noop,
     }));
     expect(html.match(/class="connector-picker"/gu)).toHaveLength(1);
     expect(html).toContain('aria-label="粘贴仓库的链接或 ID"');
     expect(html).toContain('placeholder="粘贴链接或 ID"');
     expect(html).toContain('>加入列表</button>');
     expect(html).toContain('>保存</button>');
+  });
+
+  it('does not offer a paste operation on a list-only app', () => {
+    const html = renderToStaticMarkup(createElement(ResourcePicker, {
+      botId: 'b1', entry: connected, granted: [], grantedTitles: {}, onSaved: noop, onCancel: noop,
+    }));
+    expect(html).not.toContain('加入列表');
+    expect(html).not.toContain('粘贴');
+  });
+
+  it('shows official WeCom conversation grants as send-only, separate from document access', () => {
+    const entry = { ...wecom, install: connected.install };
+    const grant = { resources: ['chat:c', 'page:d'], titles: { 'chat:c': '项目群', 'page:d': '纪要' }, writable: ['chat:c'] };
+    expect(grantLine(entry, grant)).toBe('仅可发送 1 个：项目群；可读取 1 个：纪要');
   });
 });
 

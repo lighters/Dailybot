@@ -271,7 +271,7 @@ test('connector rules cover chats, pages and mailboxes, not only repositories', 
   const connectors = [{ name: '飞书', resources: ['chat:oc_1'], canWrite: true }];
   const text = buildConversationInstructions({ ...BASE, task, connectors, toolNames: [] });
   for (const word of ['群', '页面', '邮箱', '仓库']) expect(text).toContain(word);
-  expect(text).toContain('助手详情 → 能力');
+  expect(text).toContain('插件市场或助手详情 → 外部应用与服务');
   expect(text).not.toContain('别的仓库读不到');
   expect(text).not.toContain('新建 issue 或评论时');
 });

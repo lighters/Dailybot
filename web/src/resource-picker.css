@@ -1,0 +1,88 @@
+/* The same picker fits either a settings panel or the assistant's narrower details pane. */
+.connector-picker {
+  min-width:0;
+  max-width:100%;
+  container-type:inline-size;
+  color:var(--text);
+  font-size:var(--font-body);
+}
+.connector-picker .resource-note, .connector-picker .settings-notice {
+  margin:0;
+  color:var(--text-2);
+  line-height:var(--leading-reading);
+  font-size:var(--font-footnote);
+  overflow-wrap:anywhere;
+}
+.connector-picker .resource-warning { color:var(--warn-text); }
+.connector-picker .settings-notice.error { color:var(--danger-text); }
+.connector-picker .connector-picker-list {
+  gap:0;
+  min-width:0;
+  max-height:clamp(144px,31vh,280px);
+  overscroll-behavior:contain;
+  scrollbar-gutter:stable;
+  border:1px solid var(--line);
+  border-radius:var(--radius-m);
+  padding:4px;
+  background:var(--bg);
+}
+.connector-picker .connector-picker-list label {
+  flex:none;
+  min-height:44px;
+  border-radius:var(--radius-s);
+  padding:6px 8px;
+  cursor:pointer;
+  line-height:var(--leading-ui);
+  text-align:start;
+}
+.connector-picker-list label:hover { background:var(--surface); }
+.connector-picker-list label:has(:checked) { background:var(--accent-soft); }
+.connector-picker-list label:focus-within { outline:2px solid var(--accent-text); outline-offset:-2px; }
+.connector-picker-list label input[type=checkbox] {
+  flex:none;
+  width:18px;
+  height:18px;
+  accent-color:var(--accent-text);
+  margin:0;
+}
+.connector-picker-list label span { flex:1; overflow-wrap:anywhere; min-width:0; }
+.connector-picker-list label small { flex:none; font-size:var(--font-caption); }
+.connector-picker-list > :is(small,p) { padding:10px; }
+.connector-picker-list > .settings-button { align-self:center; }
+.resource-filters, .resource-filters label { display:flex; gap:8px; align-items:center; }
+.resource-filters label, .connector-picker .connector-picker-paste input {
+  min-height:44px;
+  flex:1;
+  min-width:0;
+  padding:8px 12px;
+  border:1px solid var(--line-strong);
+  border-radius:var(--radius-m);
+  background:var(--bg);
+}
+.resource-filters label:focus-within, .connector-picker-paste input:focus {
+  outline:2px solid var(--accent-text);
+  outline-offset:2px;
+}
+.resource-filters label svg { width:18px; flex:none; color:var(--text-3); }
+.resource-filters input {
+  flex:1;
+  min-width:0;
+  font:inherit;
+  font-size:var(--font-footnote);
+  background:transparent;
+  color:var(--text);
+  outline:none;
+  padding:0;
+  border:0;
+}
+.resource-filters [aria-pressed=true] { color:var(--accent-text); background:var(--accent-soft); }
+.connector-picker .connector-form-actions { flex-wrap:wrap; align-items:center; }
+.connector-picker .connector-form-actions > span { margin-right:auto; color:var(--text-2); font-size:var(--font-footnote); }
+@container (max-width:360px) {
+  .connector-picker-paste { flex-direction:column; }
+  .connector-picker-paste .settings-button { align-self:flex-end; }
+  .connector-picker .connector-form-actions > span { flex-basis:100%; }
+}
+@media (max-width:800px) {
+  .resource-filters input { font-size:16px; }
+}
