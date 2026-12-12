@@ -1,0 +1,46 @@
+import { expect, test } from 'vitest';
+import { clearSentDraft, readChatDraft, writeChatDraft } from '../web/src/chat-draft';
+
+function storage() {
+  const data = new Map<string, string>();
+  return {
+    getItem(key: string) { return data.get(key) ?? null; },
+    setItem(key: string, value: string) { data.set(key, value); },
+    removeItem(key: string) { data.delete(key); },
+  };
+}
+
+test('draft text remains compatible and explicit note scopes follow only their own assistant', () => {
+  const store = storage();
+  store.setItem('dailybot.draft.a', '已存在的草稿');
+  expect(readChatDraft(store, 'a')).toEqual({ text: '已存在的草稿', noteIds: undefined });
+  writeChatDraft(store, 'a', '已存在的草稿', []);
+  writeChatDraft(store, 'b', '另一份草稿', ['note-3']);
+  expect(store.getItem('dailybot.draft.b')).toBe('另一份草稿');
+  expect(readChatDraft(store, 'a').noteIds).toEqual([]);
+  clearSentDraft(store, 'a', '已存在的草稿', []);
+  expect(readChatDraft(store, 'a')).toEqual({ text: '', noteIds: undefined });
+  expect(readChatDraft(store, 'b')).toEqual({ text: '另一份草稿', noteIds: ['note-3'] });
+});
+
+test('a late receipt does not remove a newer draft with the same text but different access', () => {
+  const store = storage();
+  writeChatDraft(store, 'a', '相同正文', ['one']);
+  writeChatDraft(store, 'a', '相同正文', []);
+  clearSentDraft(store, 'a', '相同正文', ['one']);
+  clearSentDraft(store, 'a', '相同正文');
+  expect(readChatDraft(store, 'a')).toEqual({ text: '相同正文', noteIds: [] });
+  writeChatDraft(store, 'a', '更新正文', []);
+  clearSentDraft(store, 'a', '相同正文', []);
+  expect(readChatDraft(store, 'a')).toEqual({ text: '更新正文', noteIds: [] });
+});
+
+test('a damaged explicit scope cannot restore automatic access to the library', () => {
+  const store = storage();
+  for (const value of ['[', 'null', '[""]', '[123]', JSON.stringify(Array(7).fill('note'))]) {
+    store.setItem('dailybot.draftNotes.a', value);
+    expect(readChatDraft(store, 'a').noteIds).toEqual([]);
+  }
+  writeChatDraft(store, 'a', '新任务');
+  expect(readChatDraft(store, 'a').noteIds).toBeUndefined();
+});

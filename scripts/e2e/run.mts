@@ -122,6 +122,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-goal-pending-ui.mjs': { selfHosted: true, noSeed: true, outOnly: true },
   'e2e-goal-progress.mjs': { seeds: ['seed-goal-progress.mts'] },
   'e2e-goal-deliveries.mjs': { noSeed: true, seeds: ['seed-goal-deliveries.mts'] },
+  'e2e-draft-materials.mjs': { noSeed: true, seeds: ['seed-goal-deliveries.mts'] },
   'e2e-result-periods.mjs': { noSeed: true, seeds: ['seed-goal-deliveries.mts'] },
   'e2e-goal-active.mjs': { noSeed: true, seeds: ['seed-goal-active.mts'], slow: ['18000'] },
   'e2e-goal-progress-ui.mjs': { outOnly: true, noSeed: true, selfHosted: true },

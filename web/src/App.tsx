@@ -17,6 +17,7 @@ import {
 } from './api';
 import { draftAlreadySent, readPendingSend, resendRequest, type ChatRequest } from './chat-send';
 import { pendingFresh } from './pending-send';
+import { clearSentDraft, readChatDraft, writeChatDraft } from './chat-draft';
 import { BotCreate } from './BotCreate';
 import { BotProfile } from './BotProfile';
 import type { RailAction } from './bot-list';
@@ -809,7 +810,9 @@ export function App() {
     if (requestedPage?.conversation === selected) void hydratePage(requestedPage.page, selected, false, requestedPage.detail);
     setDelegationOpen(false);
     setReplyTo(undefined);
-    setDraft(localStorage.getItem(`dailybot.draft.${selected}`) ?? '');
+    const saved = readChatDraft(localStorage, selected);
+    setDraft(saved.text);
+    setSelectedNoteIds(saved.noteIds);
     // An assistant's page has no place beside a group, nor a group's page beside an assistant.
     const isGroup = groupIdOf(selected) !== undefined;
     setPanel(previous => (isGroup ? previous === 'assistant' : previous === 'group') ? undefined : previous);
@@ -887,7 +890,7 @@ export function App() {
   }, [chat?.messages.length, runningCount, deltas, taskSteps, scrollToLatest]);
   useEffect(() => {
     following.current = true; setStartersOpen(false); setLibrary([]); setWebEnabled(true);
-    setSelectedNoteIds(undefined); setChooserOpen(false); setAttachments([]);
+    setChooserOpen(false); setAttachments([]);
     setRevision(previous => previous?.botId === selected ? previous : undefined);
   }, [selected]);
   useEffect(() => {
@@ -1018,7 +1021,11 @@ export function App() {
       generation: ++openGeneration.current,
     });
   }
-  function updateDraft(value: string) { setDraft(value); localStorage.setItem(`dailybot.draft.${selected}`, value); }
+  function updateDraft(value: string, noteIds = selectedNoteIds) {
+    setDraft(value);
+    setSelectedNoteIds(noteIds);
+    writeChatDraft(localStorage, selected, value, noteIds);
+  }
   // Starters and 编辑后重发 hand over a draft; select its first 【…】 so typing or pasting replaces it.
   function insertDraft(value: string) {
     updateDraft(value);
@@ -1370,7 +1377,6 @@ export function App() {
     if (!value.trim() || sending || !current || firstPlaceholder(value)) return false;
     const id = current.botId; const content = value.trim();
     const visit = contextVisit.current.sequence;
-    const draftKey = `dailybot.draft.${id}`;
     // The same text with a different material choice or quote is a different request, so it must not replay the first one.
     const attachmentIds = attachments.map(a => a.id);
     const fingerprint =
@@ -1408,7 +1414,7 @@ export function App() {
           setAttachments(previous => previous.filter(item => !consumed.has(item.id)));
         }
         if (same && currentContextVisit(id, visit)) {
-          if (localStorage.getItem(draftKey) === value) localStorage.removeItem(draftKey);
+          clearSentDraft(localStorage, id, value, selectedNoteIds);
           setDraft('');
           setSelectedNoteIds(undefined);
           setChooserOpen(false);
@@ -1455,7 +1461,7 @@ export function App() {
       }
       if (readPendingSend(localStorage.getItem(key))?.id === body.requestId) localStorage.removeItem(key);
       if (currentContextVisit(id, visit)) {
-        if (localStorage.getItem(draftKey) === value) localStorage.removeItem(draftKey);
+        clearSentDraft(localStorage, id, value, selectedNoteIds);
         invalidateContextReads();
         const consumed = new Set((result.libraryContext ?? []).filter(note => note.attachment).map(note => note.id));
         setAttachments(previous => previous.filter(item => !consumed.has(item.id)));
@@ -2151,7 +2157,7 @@ export function App() {
             notes={library}
             selected={contextNotesForNextMessage.map(note => note.id)}
             limit={LIBRARY_CONTEXT_NOTES - attachments.length}
-            onChange={setSelectedNoteIds}
+            onChange={noteIds => updateDraft(draft, noteIds)}
             onClose={() => setChooserOpen(false)}
           />
         )}
