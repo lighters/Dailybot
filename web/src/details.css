@@ -71,6 +71,7 @@
 .routine-goal,.routine-goal label,.routine-goal select{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .routine-goal select{text-overflow:ellipsis;padding-right:20px}
 .routine-goal .details-caption{margin:6px 0 0}
+.routine-author{display:block;color:var(--text);font-size:var(--font-body);font-weight:600;overflow-wrap:anywhere;margin-bottom:4px}
 .routine-goal span{display:block}
 .routine-goal span+span{margin-top:4px}
 .routine-receipt{

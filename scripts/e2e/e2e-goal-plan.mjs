@@ -51,6 +51,14 @@ try {
     await rail(page, group ? `.group-item[aria-label^="打开群聊 ${seed.groupName}"]` : `.bot-item[data-bot-id="${seed.other}"]`);
     const chat = page.locator(group ? '.group-heading' : '.bot-heading');
     await chat.waitFor();
+    if (!group) {
+      await page.locator('.library-context-adjust').click();
+      const checked = page.locator('.library-chooser input:checked');
+      assert.equal(await checked.count(), 6);
+      for (let n = 0; n < 6; n++) await checked.first().uncheck();
+      await button(page.locator('.library-chooser'), '完成').click();
+      assert.match(await page.locator('.library-context-line').innerText(), /这次不附带资料/u);
+    }
     await page.locator('#chat-composer').fill('原会话的工作草稿');
     await rail(page, '.rail-goals');
     for (const inactive of [seed.hold, seed.settled]) {
@@ -65,7 +73,6 @@ try {
     await start(page).click();
     const form = page.locator('.details-form');
     await form.waitFor();
-    assert.equal(await page.locator('.bot-heading strong').textContent(), seed.ownerName);
     assert((await form.innerText()).includes(`由「${seed.ownerName}」执行`));
     assert.equal(await form.getByLabel('名称', { exact: true }).inputValue(), selected.title);
     assert.equal(await form.getByLabel('任务内容').inputValue(), selected.deliverable);
@@ -84,6 +91,16 @@ try {
     await button(page, '关闭面板').click();
     await chat.waitFor();
     await page.waitForFunction(() => document.querySelector('#chat-composer')?.value === '原会话的工作草稿');
+    if (!group) {
+      const sent = page.waitForResponse(r => r.request().method() === 'POST' && r.url() === `${base}/api/bots/${seed.other}/messages`);
+      await page.locator('#chat-composer').press('Enter');
+      const result = await sent;
+      assert.equal(result.status(), 202);
+      assert.deepEqual(result.request().postDataJSON().noteIds, [], 'cancelling a plan must not widen an explicit empty selection');
+      const task = await result.json();
+      assert.equal(task.libraryContext?.length ?? 0, 0);
+      assert.equal(task.librarySnapshot?.length ?? 0, 0);
+    }
     assert.equal((await plans()).length, initial.length);
     assert.deepEqual(writes, []);
     await rail(page, '.rail-goals');
@@ -111,9 +128,8 @@ try {
     const after = await goals();
     assert(after.find(g => g.goalId === selected.goalId).routineIds.includes(plan.id));
     assert.equal(after.find(g => g.goalId === seed.twin.goalId).routineIds, undefined);
-    await button(page, '关闭面板').click();
-    await rail(page, '.rail-goals');
-    await openGoal(page, seed.deliverable);
+    await button(page, '返回目标').click();
+    await start(page).waitFor();
     const row = page.locator('.goal-plan', { hasText: name });
     await row.waitFor();
     assert.equal(await row.getByRole('switch').getAttribute('aria-checked'), 'true');

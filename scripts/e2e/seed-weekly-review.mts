@@ -20,6 +20,7 @@ try {
   });
   for (let i = 1; i <= 8; i++) {
     app.workspace.addLibrary(owner.botId, { title: `评审记录 ${i}`, content: `第 ${i} 项决定`, requestId: `record-${i}` });
+    app.workspace.addLibrary(other.botId, { title: `草稿资料 ${i}`, content: `仅原助手使用 ${i}`, requestId: `other-note-${i}` });
   }
   const publish = (key: string, title: string, content: string, previous?: Deliverable) => {
     const prompt = previous ? '请修改这份会议纪要，写明负责人' : '请生成一份会议纪要，先写决定，再列下一步';

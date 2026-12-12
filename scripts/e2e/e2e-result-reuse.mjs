@@ -61,6 +61,14 @@ try {
     const startInGroup = width === 375;
     await rail(page, startInGroup ? `.group-item[aria-label^="打开群聊 ${seed.groupName}"]` : `.bot-item[data-bot-id="${seed.other}"]`);
     await page.locator(startInGroup ? '.group-heading' : '.bot-heading').waitFor();
+    const originalChat = await page.evaluate(() => localStorage.getItem('dailybot.selected'));
+    if (!startInGroup) {
+      await page.locator('.library-context-adjust').click();
+      const checked = page.locator('.library-chooser input:checked');
+      assert.equal(await checked.count(), 6);
+      for (let n = 0; n < 6; n++) await checked.first().uncheck();
+      await button(page.locator('.library-chooser'), '完成').click();
+    }
     await page.locator('#chat-composer').fill('原会话未发出的草稿');
     const before = await plans(seed.owner);
     await rail(page, '.rail-results');
@@ -73,8 +81,8 @@ try {
     await button(history, '按此方式定时做').click();
     const form = page.locator('.details-form').filter({ has: page.locator('.routine-source-choice') });
     await form.waitFor();
-    assert.equal(await page.locator('.bot-heading strong').textContent(), seed.ownerName);
-    await form.getByText(`由「${seed.ownerName}」执行`, { exact: false }).waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem('dailybot.selected')), originalChat);
+    await form.getByText(`由「${seed.ownerName}」执行`, { exact: true }).waitFor();
     assert.equal(await form.locator('input[maxlength="60"]').inputValue(), seed.first.title);
     assert.equal(await form.locator('textarea').inputValue(), source.prompt);
     assert.equal(await form.getByRole('radio', { name: /固定当时/u }).isChecked(), true);
@@ -102,13 +110,21 @@ try {
       assert.equal(response.status(), 201);
       const plan = await response.json();
       assert.deepEqual(plan.source, { taskId: seed.first.taskId, title: seed.first.title, materials: 'latest' });
+      await page.locator('.routine-receipt', { hasText: seed.first.title }).waitFor();
+      await button(page, '返回成果历史').click();
     } else {
       await button(form, '取消').click();
     }
     await form.waitFor({ state: 'hidden' });
+    await button(history, '打开第 1 版').waitFor();
+    assert.equal(await history.getByLabel('选择版本').inputValue(), seed.first.id);
     assert.equal((await plans(seed.owner)).length, before.length + Number(width === 1280));
     assert.equal((await plans(seed.other)).length, 0);
     await button(page, '关闭面板').click();
+    assert.equal(await page.locator('#chat-composer').inputValue(), '原会话未发出的草稿');
+    if (!startInGroup) assert.match(await page.locator('.library-context-line').innerText(), /这次不附带资料/u);
+    await rail(page, `.bot-item[data-bot-id="${seed.owner}"]`);
+    await page.waitForFunction(name => document.querySelector('.bot-heading strong')?.textContent === name, seed.ownerName);
     assert.equal(await page.locator('#chat-composer').inputValue(), '');
     await button(page, '打开' + seed.amended.title).last().click();
     const reader = page.locator('.page-document');

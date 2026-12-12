@@ -462,7 +462,7 @@ export function App() {
   const returnSummaryBot = useRef<string | undefined>(undefined);
   const notificationOpenedBot = useRef<string | undefined>(undefined);
   const [webEnabled, setWebEnabled] = useState(true);
-  const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { returnChat?: string }>();
+  const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { fromResult?: Deliverable }>();
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
@@ -966,6 +966,10 @@ export function App() {
     input.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, Math.max(COMPOSER_MIN_HEIGHT, input.scrollHeight))}px`;
   }, [draft]);
   const current = bots.find(b => b.botId === selected);
+  // The plan editor can belong to a different assistant. Do not move the chat or reset its next-message inputs.
+  const draftOwner = routineDraft?.goal?.botId ?? routineDraft?.fromResult?.botId;
+  const detailsBot = draftOwner ? bots.find(bot => bot.botId === draftOwner) : current;
+  const separateDraft = Boolean(routineDraft && (routineDraft.goal || draftOwner !== selected));
   const selectedGroupId = groupIdOf(selected);
   const selectedGroup = selectedGroupId ? groups.find(item => item.group.groupId === selectedGroupId) : undefined;
   const modalOpen = Boolean(
@@ -1041,10 +1045,9 @@ export function App() {
       return;
     }
     const name = result.title.slice(0, PLAN_NAME_MAX).replace(/[\uD800-\uDBFF]$/u, '').trim();
-    switchBot(task.botId);
     openPanel('assistant');
     setRoutineDraft({
-      name, prompt: task.prompt,
+      name, prompt: task.prompt, fromResult: result,
       source: {
         taskId: task.taskId, title: name, createdAt: result.createdAt, version: result.version,
         snapshotNotes: task.librarySnapshot?.length ?? task.libraryContext?.length ?? 0,
@@ -1053,20 +1056,17 @@ export function App() {
   }
   function scheduleGoal(goal: Goal) {
     if (goal.status !== 'active' || !bots.some(bot => bot.botId === goal.botId && bot.status === 'active')) return;
-    const returnChat = selectedRef.current;
-    switchBot(goal.botId);
     openPanel('assistant');
-    setRoutineDraft({ name: goal.title, prompt: goal.deliverable, goal, returnChat });
+    setRoutineDraft({ name: goal.title, prompt: goal.deliverable, goal });
   }
-  function cancelGoalDraft() {
-    if (!routineDraft?.goal) return;
-    const { returnChat, goal } = routineDraft;
-    if (returnChat && (bots.some(bot => bot.botId === returnChat && bot.status === 'active')
-      || groups.some(item => item.group.groupId === groupIdOf(returnChat) && item.group.status === 'active'))) {
-      switchBot(returnChat);
+  function returnFromPlan() {
+    if (routineDraft?.goal) {
+      openPanel('goals');
+      setPageReturn({ goalId: routineDraft.goal.goalId });
+    } else {
+      openPanel('results');
+      setReviewResult(routineDraft?.fromResult);
     }
-    openPanel('goals');
-    setPageReturn({ goalId: goal.goalId });
   }
   // A file given in the chat is for the next message only; 保存为资料 moves it into the Library afterwards.
   async function addLibraryFile(file: File) {
@@ -2240,7 +2240,7 @@ export function App() {
         section={panel}
         onClose={closePanel}
         notice={errorBanner}
-        actions={panel === 'assistant' && current ? (
+        actions={panel === 'assistant' && current && !separateDraft ? (
           <button className="panel-round" aria-label="编辑助手" disabled={current.status !== 'active'} onClick={() => setEditing(true)}>
             <Icon name="pen"/>
           </button>
@@ -2346,23 +2346,26 @@ export function App() {
               void loadInbox();
             }}
           />
-          </>) : current ? (
+          </>) : detailsBot ? (
           <Suspense fallback={null}>
             <BotDetails
-              key={`${current.botId}:${routineDraft?.source?.taskId ?? routineDraft?.goal?.goalId ?? ''}`}
-              bot={current}
+              key={`${detailsBot.botId}:${routineDraft?.source?.taskId ?? routineDraft?.goal?.goalId ?? ''}`}
+              bot={detailsBot}
               goals={goals}
               onRefreshGoals={() => void refreshActivity()}
-              tasks={chat?.bot.botId === current.botId ? chat.tasks : []}
+              tasks={chat?.bot.botId === detailsBot.botId ? chat.tasks : []}
               routineDraft={routineDraft}
-              onCancelGoalDraft={cancelGoalDraft}
+              draftNavigation={separateDraft ? {
+                back: returnFromPlan,
+                showPlans: () => { switchBot(detailsBot.botId); openPanel('assistant'); },
+              } : undefined}
               onOpenTask={openTask}
               onCancelTask={id => void cancelTask(id)}
               onRetryTask={id => void retryReply(id)}
               retryingTaskId={retryingTaskId}
             />
           </Suspense>
-        ) : null}
+        ) : routineDraft ? <p role="alert">负责助手已不可用，请先恢复助手。</p> : null}
       </SidePanel>
     )}
     </div>

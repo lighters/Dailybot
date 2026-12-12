@@ -299,7 +299,7 @@ type BotDetailsProps = {
   onRetryTask?: (id: string) => void;
   retryingTaskId?: string;
   routineDraft?: RoutineDraft;
-  onCancelGoalDraft?: () => void;
+  draftNavigation?: { back: () => void; showPlans: () => void };
 };
 
 type PlanRequest = { name: string; prompt: string; requestId: string; goal?: RoutineGoalChoice };
@@ -316,7 +316,8 @@ export function BotDetails(props: BotDetailsProps) {
     for (const id of goal.routineIds ?? []) goalByPlan.set(id, label);
   }
   const [goalChoice, setGoalChoice] = useState(routineDraft?.goal);
-  const [draftGoal, setDraftGoal] = useState(routineDraft?.goal);
+  const draftGoal = routineDraft?.goal;
+  const draftBack = draftGoal ? '返回目标' : '返回成果历史';
   const [unconfirmed, setUnconfirmed] = useState<PlanSubmission>();
   const [created, setCreated] = useState<{ id: string; name: string; goal?: Goal }>();
   const receipt = useRef<HTMLDivElement>(null);
@@ -612,14 +613,13 @@ export function BotDetails(props: BotDetailsProps) {
   const active = bot.status === 'active';
   const running = tasks.filter(task => ['queued', 'running'].includes(task.status)).length;
   function closeRoutine() {
-    setDraftGoal(undefined);
     setUnconfirmed(undefined);
     setAddingRoutine(false);
     setEditingRoutine(undefined);
     setError('');
   }
   function cancelRoutine() {
-    if (draftGoal && props.onCancelGoalDraft) props.onCancelGoalDraft();
+    if (props.draftNavigation) props.draftNavigation.back();
     else closeRoutine();
   }
   async function finishRoutine() {
@@ -704,7 +704,30 @@ export function BotDetails(props: BotDetailsProps) {
           <button className="details-primary" disabled={busy} onClick={() => void mutate(() => createPlan(unconfirmed))}>
             重试添加
           </button>
-          <button disabled={busy} onClick={closeRoutine}>返回计划列表</button>
+          <button disabled={busy} onClick={props.draftNavigation?.showPlans ?? closeRoutine}>返回计划列表</button>
+        </div>
+      </div>
+    );
+  }
+  const creationReceipt = created && (
+    <div className="routine-receipt" ref={receipt} tabIndex={-1} role="status">
+      <span>
+        已添加计划「{created.name}」。
+        {created.goal && <>创建时关联了目标「{created.goal.title}」，每次交付「{created.goal.deliverable}」。</>}
+      </span>
+      {!props.draftNavigation && (
+        <button type="button" aria-label="关闭添加回执" onClick={() => setCreated(undefined)}><Icon name="close" /></button>
+      )}
+    </div>
+  );
+  if (props.draftNavigation && creationReceipt) {
+    return (
+      <div className="panel-form">
+        {creationReceipt}
+        <p className="details-caption">负责助手 · {bot.name}</p>
+        <div className="routine-form-actions">
+          <button type="button" className="details-primary" onClick={props.draftNavigation.back}>{draftBack}</button>
+          <button type="button" onClick={props.draftNavigation.showPlans}>查看助手计划</button>
         </div>
       </div>
     );
@@ -715,7 +738,7 @@ export function BotDetails(props: BotDetailsProps) {
     return (
       <>
         <div className="panel-subhead">
-          <button className="panel-round" aria-label={draftGoal ? '返回目标' : '返回详情'} disabled={busy} onClick={cancelRoutine}>
+          <button className="panel-round" aria-label={props.draftNavigation ? draftBack : '返回详情'} disabled={busy} onClick={cancelRoutine}>
             <Icon name="back"/>
           </button>
           <strong className="panel-top-title">{editingRoutine ? '编辑计划' : '添加计划'}</strong>
@@ -781,7 +804,7 @@ export function BotDetails(props: BotDetailsProps) {
               aria-busy={busy}
               onSubmit={e => {
                 e.preventDefault();
-                if (busy || !scheduleMode) return;
+                if (busy || !active || !scheduleMode) return;
                 void mutate(async () => {
                   const released = editingRoutine?.source && !source;
                   const sourcePatch = source ? { source } : released ? { source: null } : {};
@@ -815,17 +838,15 @@ export function BotDetails(props: BotDetailsProps) {
                 });
               }}
             >
-              {draftGoal && (
+              {(draftGoal || draftSource) && (
                 <p className="details-caption">
-                  由「{bot.name}」执行。已填入目标「{draftGoal.title}」的每次交付，请核对任务内容并选择执行时间。
+                  <strong className="routine-author">由「{bot.name}」执行</strong>
+                  {draftGoal ? `已填入目标「${draftGoal.title}」的每次交付，请核对任务内容并选择执行时间。`
+                    : (draftSource?.version ?? 1) > 1
+                      ? '下方是修订时的请求，请改成每次要做的事。' : '请核对每次要做的事和时间。'}
                 </p>
               )}
-              {draftSource && (
-                <p className="details-caption">
-                  由「{bot.name}」执行。{(draftSource.version ?? 1) > 1
-                    ? '下方是修订时的请求，请改成每次要做的事。' : '请核对每次要做的事和时间。'}
-                </p>
-              )}
+              {!active && <p role="alert">负责助手已不可用，请先恢复助手。</p>}
               <label>
                 名称
                 <input disabled={busy} value={routineName} maxLength={PLAN_NAME_MAX} required
@@ -1033,7 +1054,7 @@ export function BotDetails(props: BotDetailsProps) {
               <div className="routine-form-actions">
                 <button
                   className="details-primary"
-                  disabled={busy || !scheduleMode || staleChoice(goals, goalChoice)
+                  disabled={!active || busy || !scheduleMode || staleChoice(goals, goalChoice)
                     || (scheduleMode === 'mail' && (mailFoldersFailed || !mailFolders?.length))}
                 >
                   {editingRoutine ? '保存计划' : '添加计划'}
@@ -1161,15 +1182,7 @@ export function BotDetails(props: BotDetailsProps) {
   const recentTasks = [...tasks].reverse().slice(0, RECENT_ROWS);
   return (
     <>
-      {created && (
-        <div className="routine-receipt" ref={receipt} tabIndex={-1} role="status">
-          <span>
-            已添加计划「{created.name}」。
-            {created.goal && <>创建时关联了目标「{created.goal.title}」，每次交付「{created.goal.deliverable}」。</>}
-          </span>
-          <button type="button" aria-label="关闭添加回执" onClick={() => setCreated(undefined)}><Icon name="close" /></button>
-        </div>
-      )}
+      {creationReceipt}
       {errorBox}
       {readNote}
       <section className="panel-profile">
