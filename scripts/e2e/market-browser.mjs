@@ -35,7 +35,7 @@ export async function capture(page, name) {
   await page.screenshot({ path: join(out, name + '.png') });
   const overflow = await page.evaluate(() => {
     const containers = [document.documentElement, ...document.querySelectorAll(
-      '.work-preview,.settings-pane,.plugin-market,.market-skills,.connector-form,.connector-picker,.app-source-chip'
+      '.work-preview,.settings-pane,.plugin-market,.market-skills,.connector-form,.connector-picker,.app-source-chip,.composer-sources'
     )];
     return containers.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className || el.tagName);
   });

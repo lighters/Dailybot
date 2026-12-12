@@ -1,0 +1,63 @@
+@import './app-mark.css';
+
+.composer-shell:has(> .composer-sources) { position:relative; }
+.composer-sources {
+  position:absolute;
+  inset-inline-start:0;
+  bottom:calc(100% + 10px);
+  width:min(100%,440px);
+  max-height:min(48dvh,400px);
+  z-index:4;
+  display:flex;
+  flex-direction:column;
+  padding:4px 6px;
+  color:var(--text);
+  background:var(--bg);
+  border:1px solid var(--line);
+  border-radius:var(--radius-l);
+  box-shadow:var(--shadow-pop);
+  font-size:var(--font-body);
+}
+.composer-sources [role="listbox"] { overflow:auto; overscroll-behavior:contain; min-height:0; }
+.composer-sources button,.source-heading,.source-footer { display:flex; align-items:center; gap:10px; min-height:40px; }
+.source-heading,.source-footer { padding:0 6px 0 10px; }
+.source-heading span,.source-footer,.composer-sources small,.composer-sources p {
+  color:var(--text-2);
+  font-size:var(--font-caption);
+}
+.composer-sources p { margin:8px 12px 16px; }
+.source-heading button,.source-footer button { margin-inline-start:auto; padding:0 8px; }
+.source-heading svg,.source-footer svg { height:16px; width:16px; }
+.source-footer { border-top:1px solid var(--line); }
+.source-footer button { font-size:var(--font-footnote); color:var(--accent-text); gap:2px; }
+.composer-sources input {
+  margin:0 6px 6px;
+  padding:9px 12px;
+  background:var(--surface-2);
+  border:1px solid var(--line);
+  border-radius:var(--radius-m);
+  color:var(--text);
+}
+.composer-sources [role="option"] {
+  width:100%;
+  padding:8px 10px;
+  text-align:start;
+  border-radius:var(--radius-m);
+  font-size:var(--font-footnote);
+}
+.composer-sources [role="option"][aria-selected="true"] { background:var(--accent-soft); }
+.composer-sources button:hover { background:var(--surface-2); border-radius:var(--radius-m); }
+.composer-sources [role="option"] > small { color:var(--accent-text); flex:none; }
+.composer-sources .app-mark { width:32px; height:32px; border-radius:9px; }
+.source-copy { min-width:0; flex:1; display:grid; gap:2px; }
+.source-copy bdi { font-weight:550; overflow-wrap:anywhere; }
+.source-copy small { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+@media (max-width:540px) {
+  .composer-sources input { font-size:16px; }
+  .composer-sources button { min-height:44px; }
+  .source-footer > span { display:none; }
+}
+@media (max-height:470px) {
+  .composer-sources { max-height:62dvh; }
+  .composer-sources .source-heading { display:none; }
+}

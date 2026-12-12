@@ -11,6 +11,7 @@ type ComposerMenuProps = {
   onToggle: () => void;
   onClose: () => void;
   onAddFile: () => void;
+  onSources?: () => void;
   onStarters: () => void;
   onDelegate: () => void;
 };
@@ -40,7 +41,9 @@ export function ComposerMenu(props: ComposerMenuProps) {
         ref={props.plusRef}
         type="button"
         className="composer-plus"
-        aria-label="添加资料、常用任务或交给助手"
+        aria-label={props.onSources
+          ? props.isMain ? '添加资料、常用任务或交给助手，也可引用应用资料' : '添加资料、常用任务或引用应用资料'
+          : '添加资料、常用任务或交给助手'}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={props.disabled}
@@ -51,6 +54,9 @@ export function ComposerMenu(props: ComposerMenuProps) {
       {open && (
         <div className="composer-menu-list" role="menu">
           <MenuItem icon="plus" label="添加资料" hint="PDF、Word 或文本" onClick={choose(props.onAddFile)}/>
+          {props.onSources && (
+            <MenuItem icon="link" label="引用应用资料" hint="输入 @ 选择仓库、群或文档" onClick={choose(props.onSources)}/>
+          )}
           <MenuItem icon="spark" label="常用任务" hint="按这个助手的职责起步" onClick={choose(props.onStarters)}/>
           {props.isMain && <MenuItem icon="bot" label="交给助手" hint="让专业助手负责一部分" onClick={choose(props.onDelegate)}/>}
         </div>

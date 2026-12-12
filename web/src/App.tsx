@@ -60,6 +60,7 @@ import { LIBRARY_CONTEXT_NOTES, selectContextNotes } from '../../src/contracts/l
 import { LibraryChooser } from './LibraryChooser';
 import { AttachmentChips } from './AttachmentChips';
 import { ComposerMenu } from './ComposerMenu';
+import { useComposerSources } from './ComposerSources';
 import { ComposerQuote, RecallDialog } from './MessageActions';
 import { ChatFind } from './ChatFind';
 import { applyTheme, readAppearance, readTheme, saveAppearance, saveTheme } from './theme';
@@ -475,7 +476,7 @@ export function App() {
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
-  const [marketApp, setMarketApp] = useState<string>();
+  const [marketEntry, setMarketEntry] = useState<{ appId?: string; botId: string; original: string; cleaned?: string }>();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   // Empty until /api/status answers, so neither connected nor unconfigured welcome flashes on a guess.
@@ -1863,7 +1864,7 @@ export function App() {
       const opened = botFromOpenHash(location.hash);
       if (!opened) {
         const next = settingsSectionFromHash(location.hash);
-        if (next !== 'connections') setMarketApp(undefined);
+        if (next !== 'connections') setMarketEntry(undefined);
         settingsRef.current = next;
         if (next !== 'models') {
           pendingConnectReturnRef.current = undefined;
@@ -1943,30 +1944,45 @@ export function App() {
     }
     location.hash = settingsHash(section);
   }
-  function openMarket(id?: string) {
-    setMarketApp(id);
+  function openMarket(appId?: string, cleaned?: string) {
+    setMarketEntry({ appId, botId: selected, original: draft, cleaned });
     openSettings('connections');
   }
+  const sources = useComposerSources({
+    botId: current?.status === 'active' && !sending && !settings ? current.botId : undefined,
+    input: composerInput, draft, source: appSource,
+    onMarket: openMarket,
+    onChoose(source, text, caret) {
+      applyDraft(text, selectedNoteIds, source);
+      setDelegationOpen(false);
+      requestAnimationFrame(() => {
+        if (selectedRef.current !== selected || settingsRef.current) return;
+        composerInput.current?.focus();
+        composerInput.current?.setSelectionRange(caret, caret);
+      });
+    },
+  });
+  const marketDraft = marketEntry?.botId === selected && marketEntry.original === draft ? marketEntry.cleaned ?? draft : draft;
   const closeSettings = useCallback(() => {
     pendingConnectReturnRef.current = undefined;
     settingsRef.current = undefined;
     setPendingConnectReturn(undefined);
     history.replaceState(null, '', location.pathname + location.search);
-    setMarketApp(undefined);
+    setMarketEntry(undefined);
     setSettings(undefined);
   }, []);
   const settingsHooks: SettingsHooks = {
-    marketApp,
+    marketApp: marketEntry?.appId,
     marketAssistant: current?.status === 'active' && !sending ? {
       botId: current.botId,
       name: current.name,
-      hasDraft: Boolean(draft.trim()),
+      hasDraft: Boolean(marketDraft.trim()),
       onPrepare(prompt, source) {
         if (selectedRef.current !== current.botId || settingsRef.current !== 'connections') return;
         closeSettings();
         if (window.innerWidth <= MOBILE_MAX_WIDTH) setPanel(undefined);
         // Attaching an app keeps an existing request verbatim. Skills add instructions after the draft.
-        if (source) insertDraft(draft.trim() ? draft : prompt, source);
+        if (source) insertDraft(marketDraft.trim() ? marketDraft : prompt, source);
         else addDraft(prompt);
       },
     } : undefined,
@@ -2225,7 +2241,7 @@ export function App() {
             botId={selected}
             source={appSource}
             disabled={sending}
-            onChoose={() => openMarket(appSource?.connectorId)}
+            onChoose={sources.open}
             onClear={() => applyDraft(draft, selectedNoteIds, undefined)}
           />
         )}
@@ -2276,6 +2292,7 @@ export function App() {
             此 Bot 已归档，聊天记录仍保留。<button onClick={() => setEditing(true)}>恢复 Bot</button>
           </div>
         ) : <div className="composer-shell">
+          {sources.menu}
           {replyTo && (
             <ComposerQuote
               author={replyTo.role === 'user' ? '你' : current?.name ?? '助手'}
@@ -2289,9 +2306,14 @@ export function App() {
               isMain={Boolean(current?.isMain && appSource === undefined)}
               open={plusOpen}
               disabled={sending || importing}
-              onToggle={() => setPlusOpen(!plusOpen)}
+              onToggle={() => { sources.dismiss(); setPlusOpen(!plusOpen); }}
               onClose={closePlus}
               onAddFile={() => libraryInput.current?.click()}
+              onSources={() => {
+                setStartersOpen(false);
+                setDelegationOpen(false);
+                sources.open(composerPlus.current);
+              }}
               onStarters={() => { setStartersOpen(true); setDelegationOpen(false); }}
               onDelegate={() => { setDelegationOpen(true); setStartersOpen(false); }}
             />
@@ -2300,18 +2322,28 @@ export function App() {
             id="chat-composer"
             data-focus-fallback="pointer"
             aria-label="交代任务"
-            placeholder={current ? `给${current.name}交代一件事…` : '交代一件事…'}
+            placeholder={appSource ? '对这份资料有什么要求？' : current ? `给${current.name}交代一件事…` : '交代一件事…'}
+            {...sources.aria}
             value={draft}
             maxLength={MESSAGE_MAX}
-            onChange={e => updateDraft(e.target.value)}
+            onChange={e => {
+              updateDraft(e.target.value);
+              sources.edit(e.currentTarget, e.nativeEvent);
+            }}
+            onClick={sources.dismiss}
             disabled={sending}
             onKeyDown={e => {
+              if (sources.key(e)) return;
               // Enter while an input method is composing confirms the candidate, it must not send.
-              if (e.key === 'Enter' && !e.shiftKey && !composing(e.nativeEvent)) { e.preventDefault(); void send(e); }
+              if (e.key === 'Enter' && !e.shiftKey && !composing(e.nativeEvent)) {
+                e.preventDefault();
+                if (!sources.visible) void send(e);
+              }
             }}
           />
           <div className="composer-bottom">
-            <button type="submit" aria-label="发送消息" disabled={sending || appSource === null || !draft.trim() || !current || unfilled}>
+            <button type="submit" aria-label="发送消息"
+              disabled={sending || sources.visible || appSource === null || !draft.trim() || !current || unfilled}>
               {sending ? <span className="send-loading">…</span> : <Icon name="arrow"/>}
             </button>
           </div>

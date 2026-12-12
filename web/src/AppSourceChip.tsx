@@ -9,7 +9,7 @@ type Props = {
   botId: string;
   source: AppSource | null;
   disabled: boolean;
-  onChoose: () => void;
+  onChoose: (trigger: HTMLButtonElement) => void;
   onClear: () => void;
 };
 
@@ -45,7 +45,7 @@ export function AppSourceChip({ botId, source, disabled, onChoose, onClear }: Pr
       <div className="app-source-label" role="status">
         {message || <>本次只读 · <bdi title={label}>{label ?? '正在核对应用资料…'}</bdi></>}
       </div>
-      <button type="button" onClick={onChoose} disabled={disabled}>更换</button>
+      <button type="button" onClick={e => onChoose(e.currentTarget)} disabled={disabled}>更换</button>
       <button type="button" onClick={onClear} disabled={disabled} title="取消本次限定，恢复助手原有的应用权限">恢复常规权限</button>
     </div>
   );
