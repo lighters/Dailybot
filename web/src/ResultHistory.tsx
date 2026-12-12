@@ -1,9 +1,11 @@
 import { pageFacts, pageNotices, pageVersionLabel, type PageFacts } from '../../src/contracts/page-facts';
-import { useEffect, useState } from 'react';
-import type { Deliverable } from '../../src/contracts/deliverable';
+import { useEffect, useRef, useState } from 'react';
+import type { Deliverable, DeliveryComparison, DeliveryPeriod } from '../../src/contracts/deliverable';
 import type { TaskRecord } from '../../src/contracts/domain';
+import type { PageDetail } from '../../src/contracts/pages';
 import { api } from './api';
 import { ResultChanges } from './ResultChanges';
+import { PeriodChanges, readDelivery, type Edition } from './PeriodChanges';
 import { versionLabels } from './ResultsPanel';
 import { shanghaiTime } from './shanghai-time';
 import { SettingsButton } from './SettingsButton';
@@ -14,30 +16,38 @@ export type ResultHistoryDetail = {
   versions: Deliverable[];
   facts?: PageFacts;
   response: string;
+  period?: DeliveryPeriod;
   task?: TaskRecord;
   comparison?: { id: string; response: string };
 };
+export type HistoryBookmark = { result: Deliverable; compareWith: string };
 type Props = {
   result: Deliverable;
   onBack: () => void;
   onOpen: (result: Deliverable) => void;
+  onOpenPeriod?: (detail: PageDetail, bookmark: HistoryBookmark) => void;
+  restorePrevious?: string;
   onChanged: () => void;
   onSchedule?: (task: TaskRecord, result: Deliverable) => void;
   /** Hydrated detail is displayed immediately; mounting still refreshes it from the host. */
   initialDetail?: ResultHistoryDetail;
 };
 const SCHEDULE_NOTE = '只打开计划草稿，保存后才执行；保存成果不会自动创建计划或目标。';
+const PRIOR_PERIOD = 'prior-period';
 
 export function ResultHistory(props: Props) {
   return <HistoryPage key={props.result.id} {...props} />;
 }
 
-function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDetail }: Props) {
+function HistoryPage({ result, onBack, onOpen, onOpenPeriod, restorePrevious, onChanged, onSchedule, initialDetail }: Props) {
   const seed = initialDetail?.deliverable.id === result.id ? initialDetail : undefined;
   const [selectedId, setSelectedId] = useState(result.id);
   const [detail, setDetail] = useState(seed);
   const [task, setTask] = useState(seed?.task);
   const [comparisonId, setComparisonId] = useState(seed?.deliverable.previousId ?? '');
+  const [compareWith, setCompareWith] = useState(restorePrevious);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const restoring = useRef(!!restorePrevious);
   const [before, setBefore] = useState(seed?.comparison);
   const [error, setError] = useState('');
   const [taskError, setTaskError] = useState('');
@@ -48,7 +58,17 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
   const [attempt, setAttempt] = useState(0);
   const current = detail?.deliverable.id === selectedId ? detail : undefined;
   const selected = current?.deliverable;
+  const period = current?.period;
+  const comparingPeriods = !!compareWith && compareWith === period?.previous?.id;
   const currentTask = task && task.taskId === selected?.taskId && task.botId === selected.botId ? task : undefined;
+
+  useEffect(() => {
+    if (!restoring.current || !current) return;
+    restoring.current = false;
+    if (!comparingPeriods) return;
+    toggle.current?.focus({ preventScroll: true });
+    toggle.current?.scrollIntoView({ block: 'start' });
+  }, [current, comparingPeriods]);
 
   useEffect(() => {
     let active = true;
@@ -85,7 +105,7 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
   useEffect(() => {
     let active = true;
     setComparisonError('');
-    if (comparisonId) {
+    if (comparisonId && !comparingPeriods) {
       void api<ResultHistoryDetail>(`/api/deliverables/${encodeURIComponent(comparisonId)}`).then(value => {
         if (active) setBefore({ id: comparisonId, response: value.response });
       }).catch(() => {
@@ -95,9 +115,9 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
       });
     }
     return () => { active = false; };
-  }, [comparisonId, attempt]);
+  }, [comparisonId, comparingPeriods, attempt]);
 
-  const comparison = comparisonId && before?.id === comparisonId ? before : undefined;
+  const comparison = !comparingPeriods && comparisonId && before?.id === comparisonId ? before : undefined;
   const labels = versionLabels(detail?.versions ?? []);
   const notices = selected ? pageNotices(current?.facts ?? pageFacts(selected, currentTask)) : [];
   const group = Boolean(selected?.groupId || currentTask?.groupId);
@@ -110,10 +130,11 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
     setBusy(true);
     setActionError('');
     try {
-      const receipt = await api<{ deliverable: Deliverable }>(
+      const receipt = await api<{ deliverable: Deliverable; period?: DeliveryPeriod }>(
         `/api/tasks/${encodeURIComponent(current.deliverable.taskId)}/deliverable`, { saved },
       );
-      setDetail({ ...current, deliverable: receipt.deliverable });
+      setCompareWith(undefined);
+      setDetail({ ...current, deliverable: receipt.deliverable, period: receipt.period });
       onChanged();
     } catch {
       setActionError('成果保存状态未能更新，请重试。');
@@ -160,6 +181,7 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
                 disabled={busy}
                 onChange={event => {
                   setSelectedId(event.target.value);
+                  setCompareWith(undefined);
                   setComparisonId('');
                   setBefore(undefined);
                 }}
@@ -172,17 +194,47 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
             <SettingsButton type="button" onClick={() => onOpen(selected)}>
               {Number.isSafeInteger(selected.version) && selected.version > 0 ? `打开${pageVersionLabel(selected.version)}` : '打开此版本'}
             </SettingsButton>
-            <label>对比版本
-              <select value={comparisonId} onChange={event => setComparisonId(event.target.value)}>
-                <option value="">不对比</option>
-                {current.versions.filter(version => version.id !== selectedId).map(version => (
-                  <option key={version.id} value={version.id}>{labels.get(version.id)}</option>
-                ))}
-              </select>
-            </label>
+            {(!period || current.versions.length > 1) && (
+              <label>对比版本
+                <select
+                  value={comparingPeriods ? PRIOR_PERIOD : comparisonId}
+                  onChange={event => {
+                    const id = event.target.value;
+                    setCompareWith(id === PRIOR_PERIOD ? period?.previous?.id : undefined);
+                    if (id !== PRIOR_PERIOD) setComparisonId(id);
+                  }}
+                >
+                  <option value="">不对比</option>
+                  {period?.previous && <option value={PRIOR_PERIOD}>上期交付</option>}
+                  {current.versions.filter(version => version.id !== selectedId).map(version => (
+                    <option key={version.id} value={version.id}>{labels.get(version.id)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
-          {comparisonError && <p role="alert">{comparisonError}</p>}
-          {comparisonId && !comparison && !comparisonError && <p role="status">正在读取对比版本…</p>}
+          {period && (
+            <div className="result-period">
+              <span>计划 · {period.routineName} · {shanghaiTime(period.startedAt, true)}</span>
+              {period.previous && (
+                <button type="button" className="goal-compare-toggle" aria-expanded={comparingPeriods} ref={toggle}
+                  onClick={() => setCompareWith(comparingPeriods ? undefined : period.previous?.id)}>
+                  {comparingPeriods ? '收起对比' : '对比上期'}
+                </button>
+              )}
+            </div>
+          )}
+          {comparingPeriods && period?.previous && (
+            <HistoryComparison
+              key={`${selected.id}:${period.previous.id}`}
+              result={selected}
+              comparison={{ ...period, previous: period.previous }}
+              onOpen={onOpen}
+              onOpenPeriod={onOpenPeriod}
+            />
+          )}
+          {!comparingPeriods && comparisonError && <p role="alert">{comparisonError}</p>}
+          {!comparingPeriods && comparisonId && !comparison && !comparisonError && <p role="status">正在读取对比版本…</p>}
           {comparison && <ResultChanges before={comparison.response} after={current.response} />}
           <div className="task-artifact-actions">
             <CopyResultButton text={current.response} />
@@ -218,5 +270,40 @@ function HistoryPage({ result, onBack, onOpen, onChanged, onSchedule, initialDet
         <SettingsButton type="button" onClick={() => setAttempt(value => value + 1)}>重试加载</SettingsButton>
       )}
     </section>
+  );
+}
+
+// Recheck the source at the moment of opening. Switching editions or closing the panel invalidates a pending read.
+function HistoryComparison({ result, comparison, onOpen, onOpenPeriod }: Pick<Props, 'result' | 'onOpen' | 'onOpenPeriod'> & {
+  comparison: DeliveryComparison;
+}) {
+  const [target, setTarget] = useState<Edition>();
+  const [failed, setFailed] = useState<Edition>();
+  const compareWith = comparison.previous.id;
+  const fallback = onOpenPeriod ? undefined : onOpen;
+  useEffect(() => {
+    if (!target) return;
+    let active = true;
+    setFailed(undefined);
+    void readDelivery(result.botId, target).then(detail => {
+      if (!active) return;
+      if (onOpenPeriod) onOpenPeriod(detail, { result, compareWith });
+      else fallback?.(detail.deliverable);
+    }).catch(() => {
+      if (active) { setTarget(undefined); setFailed(target); }
+    });
+    return () => { active = false; };
+  }, [target, result, compareWith, onOpenPeriod, fallback]);
+  return (
+    <>
+      {target && <p role="status">正在打开交付…</p>}
+      {failed && (
+        <div className="goal-delivery-error" role="alert">
+          无法打开这份成果，请检查它是否仍可查看。
+          <button type="button" onClick={() => setTarget(failed)}>重试打开</button>
+        </div>
+      )}
+      <PeriodChanges botId={result.botId} current={result} comparison={comparison} open={setTarget} />
+    </>
   );
 }

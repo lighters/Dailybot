@@ -389,6 +389,11 @@ button.panel-link{width:100%}
 .goal-run>.settings-button{flex-shrink:0;white-space:nowrap}
 .goal-delivery{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
 .goal-delivery-actions{display:flex;align-items:center;gap:12px}
+.result-period{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  color:var(--text-2);font-size:var(--font-caption);line-height:1.55;margin-bottom:6px;
+}
+.result-period span,.goal-comparison{overflow-wrap:anywhere}
 .goal-delivery-link,.goal-compare-toggle,.goal-delivery-error button{
   min-height:40px;font-size:var(--font-caption);line-height:1.55;color:var(--accent-text);text-align:left;
 }

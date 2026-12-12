@@ -1,26 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import type { GoalComparison, GoalDelivery, GoalProgressRun } from '../../src/contracts/goals';
-import { pageNotices, pageVersionLabel } from '../../src/contracts/page-facts';
+import type { DeliveryComparison } from '../../src/contracts/deliverable';
+import type { GoalProgressRun } from '../../src/contracts/goals';
+import { pageVersionLabel } from '../../src/contracts/page-facts';
 import type { PageDetail } from '../../src/contracts/pages';
-import { api } from './api';
+import { PeriodChanges, readDelivery, type Edition } from './PeriodChanges';
 import { Icon } from './icons';
-import { ResultChanges } from './ResultChanges';
-import { shanghaiTime } from './shanghai-time';
 
-type Edition = GoalDelivery & { taskId: string };
 export type GoalBookmark = { goalId: string; row: string; compareWith?: string };
 export type OpenGoalPage = (detail: PageDetail, bookmark: GoalBookmark) => void;
 type Request = { row: string; target: Edition; compareWith?: string; open?: OpenGoalPage };
-
-export async function readGoalDelivery(botId: string, target: Edition): Promise<PageDetail> {
-  const detail = await api<PageDetail>(`/api/pages/${encodeURIComponent(target.id)}`);
-  const page = detail.deliverable;
-  if (page.botId !== botId || page.groupId || page.taskId !== target.taskId || page.id !== target.id
-    || page.rootId !== target.rootId || page.version !== target.version || page.excluded || (!page.page && page.excluded !== false)) {
-    throw new Error('交付记录已变化');
-  }
-  return detail;
-}
 
 // Only the newest request can leave this goal. Closing it or losing access to the selected row invalidates the read.
 export function useDeliveryReader(goalId: string, botId: string, runs: GoalProgressRun[] | undefined, onOpen?: OpenGoalPage) {
@@ -34,7 +22,7 @@ export function useDeliveryReader(goalId: string, botId: string, runs: GoalProgr
     if (!available) { setRequest(undefined); return; }
     let active = true;
     setFailed(undefined);
-    void readGoalDelivery(botId, request.target).then(detail => {
+    void readDelivery(botId, request.target).then(detail => {
       if (active) onOpen?.(detail, { goalId, row: request.row, compareWith: request.compareWith });
     }).catch(() => {
       if (active) setFailed(request);
@@ -49,7 +37,7 @@ export function useDeliveryReader(goalId: string, botId: string, runs: GoalProgr
 type LinkProps = {
   botId: string;
   current: Edition;
-  comparison?: GoalComparison;
+  comparison?: DeliveryComparison;
   reader: ReturnType<typeof useDeliveryReader>;
   restore?: GoalBookmark;
 };
@@ -92,55 +80,5 @@ export function GoalDeliveryLinks({ botId, current, comparison, reader, restore 
         <PeriodChanges botId={botId} current={current} comparison={comparison} open={open} />
       )}
     </div>
-  );
-}
-
-type PeriodProps = Omit<LinkProps, 'reader' | 'comparison'> & { comparison: GoalComparison; open: (target: Edition) => void };
-
-function PeriodChanges({ botId, current, comparison, open }: PeriodProps) {
-  const [attempt, setAttempt] = useState(0);
-  const [pair, setPair] = useState<[PageDetail, PageDetail]>();
-  const [failed, setFailed] = useState(false);
-  const { previous, startedAt } = comparison;
-  // A progress refresh creates new objects for the same immutable editions. Only fetch again on explicit retry or remount.
-  useEffect(() => {
-    let active = true;
-    setFailed(false);
-    void Promise.all([readGoalDelivery(botId, previous), readGoalDelivery(botId, current)]).then(value => {
-      if (active) setPair(value);
-    }).catch(() => {
-      if (active) setFailed(true);
-    });
-    return () => { active = false; };
-  }, [botId, previous.id, current.id, attempt]);
-
-  const source = (which: string, target: Edition, time: string, detail: PageDetail) => {
-    const notices = pageNotices(detail);
-    return (
-      <button type="button" className="goal-compare-source" onClick={() => open(target)}>
-        <span>{which} · {shanghaiTime(time, true)} · {pageVersionLabel(target.version)}</span>
-        <strong>{target.title}</strong>
-        {notices.length > 0 && <small>{notices.join(' · ')}</small>}
-      </button>
-    );
-  };
-
-  return (
-    <section className="goal-comparison" aria-label="交付对比">
-      <h4>{comparison.routineName}</h4>
-      <p>按计划运行时间排序，跳过没有交付的运行。点击标题可读原文。</p>
-      {failed ? (
-        <div className="goal-delivery-error" role="alert">
-          这次没能读到两份原文。
-          <button type="button" onClick={() => setAttempt(value => value + 1)}>重试对比</button>
-        </div>
-      ) : !pair ? <p role="status">正在读取两期交付…</p> : (
-        <>
-          {source('上期', previous, previous.startedAt, pair[0])}
-          {source('本期', current, startedAt, pair[1])}
-          <ResultChanges before={pair[0].content} after={pair[1].content} periods />
-        </>
-      )}
-    </section>
   );
 }

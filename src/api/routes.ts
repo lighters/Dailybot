@@ -902,7 +902,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     if (task.botId !== deliverable.botId || task.messageRecalledAt) throw new AppError('成果不存在', 404);
     if (deliverable.page || deliverable.excluded === false) app.pages.readBody(deliverable.id);
     return {
-      deliverable, facts: pageFacts(deliverable, task),
+      deliverable, facts: pageFacts(deliverable, task), period: app.deliverables.period(task),
       versions: app.deliverables.versions(deliverable.id).filter(visibleDeliverable(owner)),
       response: deliverable.page?.content ?? withDigest(task.response ?? '', task.digest),
     };
@@ -1091,7 +1091,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['saved'], properties: { saved: { type: 'boolean' } },
     } },
-  }, async request => ({ deliverable: app.deliverables.setSaved(ownedTask(request.params.id), request.body.saved) }));
+  }, async request => {
+    const task = ownedTask(request.params.id);
+    const deliverable = app.deliverables.setSaved(task, request.body.saved);
+    return { deliverable, period: request.body.saved ? app.deliverables.period(task) : undefined };
+  });
   // 下载 Markdown is the deliverable itself; the reply plus input snapshots is the separate work record.
   server.get<{ Params: { id: string } }>('/api/tasks/:id/artifact', async (request, reply) => {
     const task = ownedTask(request.params.id);

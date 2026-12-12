@@ -4,7 +4,7 @@ import {
   GOAL_FIELD_MAX, GOAL_KIND, GOAL_PROGRESS_RUNS, GOAL_TITLE_MAX, type Goal, type GoalAction, type GoalAssignment,
   type GoalActiveRun, type GoalProgress, type GoalProgressRun, type GoalStatus,
 } from '../contracts/goals.js';
-import { goalDeliveries } from './deliveries.js';
+import { deliveryEntries, inDeliveryScope } from '../tasks/delivery-periods.js';
 import type { ProductStore } from '../storage/product-store.js';
 import type { BotService } from '../bots/service.js';
 import type { BotRoutine, WorkspaceService } from '../bots/workspace.js';
@@ -59,18 +59,16 @@ export class GoalService {
     if (owner.status !== 'active') throw new AppError('请先恢复归档 Bot', 409);
     // Current plan links are for future admissions. They cannot prove ownership of any past task.
     const tasks = this.store.listWhere<TaskRecord>('task', { botId: goal.botId, topLevel: true }).reverse()
-      .filter((task): task is Assigned =>
-        task.goalAssignment?.goalId === goalId && !task.messageRecalledAt && task.origin !== 'reply'
-        && !task.groupId && task.botId === goal.botId && task.botSnapshot.ownerId === owner.ownerId
-        && !task.replyRetryOf && !task.simulationRetryOf)
+      .filter((task): task is Assigned => inDeliveryScope(task, goal.botId, owner.ownerId, goalId))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    const deliveries = goalDeliveries(this.store, tasks);
+    const recent = tasks.slice(0, GOAL_PROGRESS_RUNS);
+    const deliveries = deliveryEntries(this.store, tasks, recent);
     const activeRuns: GoalActiveRun[] = [];
     for (const task of tasks) {
       const status = task.cancellationPending ? 'stopping' : task.status;
       if (status === 'queued' || status === 'running' || status === 'stopping') activeRuns.push({ ...runIdentity(task), status });
     }
-    const runs = tasks.slice(0, GOAL_PROGRESS_RUNS).map((task): GoalProgressRun => {
+    const runs = recent.map((task): GoalProgressRun => {
       const question = task.questionId ? this.store.get<UserQuestion>(QUESTION_KIND, task.questionId) : undefined;
       const ownQuestion = question?.questionId === task.questionId && question?.taskId === task.taskId
         && question.botId === task.botId && question.groupId === task.groupId

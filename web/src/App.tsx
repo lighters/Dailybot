@@ -30,7 +30,7 @@ import { SidePanel } from './SidePanel';
 import type { PanelSection } from './panel';
 import type { Deliverable, DeliverableListing } from '../../src/contracts/deliverable';
 import { ResultsPanel, type ResultFilters } from './ResultsPanel';
-import { ResultHistory } from './ResultHistory';
+import { ResultHistory, type HistoryBookmark } from './ResultHistory';
 import { PageStage } from './PageStage';
 import { rememberPageRevision, selectPageRevision, type PageRevisionTurn } from './page-live-version';
 import type { PageDetail } from '../../src/contracts/pages';
@@ -241,7 +241,7 @@ export function App() {
   const pageRevisionTurn = useRef<PageRevisionTurn | undefined>(undefined);
   const pageRequest = useRef(0);
   const pendingPage = useRef<{ page: Deliverable; conversation: string; detail?: PageDetail } | undefined>(undefined);
-  const [returnToGoal, setReturnToGoal] = useState<GoalBookmark>();
+  const [pageReturn, setPageReturn] = useState<GoalBookmark | HistoryBookmark>();
   const pageOpener = useRef<HTMLElement | null>(null);
   const pageScroll = useRef(0);
   const conversationBox = useRef<HTMLElement>(null);
@@ -291,13 +291,13 @@ export function App() {
     }
   }
   function openChatPage(page: Deliverable) {
-    setReturnToGoal(undefined);
+    setPageReturn(undefined);
     pageOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     pageScroll.current = messagesBox.current?.scrollTop ?? 0;
     void hydratePage(page);
   }
   async function openPage(page: Deliverable) {
-    setReturnToGoal(undefined);
+    setPageReturn(undefined);
     const request = ++pageRequest.current;
     if (!page.page && page.excluded !== false) {
       openResult(page);
@@ -330,8 +330,8 @@ export function App() {
   const updateOpenPage = useCallback((page: Deliverable) => {
     void hydratePage(page, selectedRef.current, true);
   }, []);
-  // Goal rows identify a specific, already verified edition. An old chat card can point to a newer revision.
-  const openGoalPage = useCallback((detail: PageDetail, bookmark: GoalBookmark) => {
+  // Goal rows and comparisons identify a specific, already verified edition. An old chat card can point to a newer revision.
+  const openDeliveryPage = useCallback((detail: PageDetail, bookmark: GoalBookmark | HistoryBookmark) => {
     if (selected !== selectedRef.current) return;
     const page = detail.deliverable;
     const conversation = page.botId;
@@ -344,7 +344,7 @@ export function App() {
     } else {
       void hydratePage(page, conversation, false, detail);
     }
-    setReturnToGoal(bookmark);
+    setPageReturn(bookmark);
   }, [selected]);
   function closePage() {
     pageRequest.current += 1;
@@ -352,7 +352,11 @@ export function App() {
     admittedPageTask.current = undefined;
     activePageRef.current = undefined;
     setActivePage(undefined);
-    if (returnToGoal) setPanel('goals');
+    if (pageReturn && 'goalId' in pageReturn) setPanel('goals');
+    else if (pageReturn) {
+      setReviewResult(pageReturn.result);
+      setPanel('results');
+    }
     requestAnimationFrame(() => {
       messagesBox.current?.scrollTo({ top: pageScroll.current, behavior: 'instant' });
       if (resultControls.current.panel) return;
@@ -1109,7 +1113,7 @@ export function App() {
   function switchBot(id: string) {
     if (id !== selectedRef.current) {
       setRoutineDraft(undefined);
-      setReturnToGoal(undefined);
+      setPageReturn(undefined);
       leaveContextVisit();
       invalidateChatReads();
       chatVisit.current += 1;
@@ -1227,7 +1231,7 @@ export function App() {
     setRoutineDraft(undefined);
     if (activePage) closePage();
     else pageRequest.current += 1;
-    setReturnToGoal(undefined);
+    setPageReturn(undefined);
     setReviewResult(undefined);
     setPanel(section);
     if (section === 'results') {
@@ -2266,8 +2270,8 @@ export function App() {
             loadPlans={loadGoalPlans}
             loadProgress={loadGoalProgress}
             onOpenRun={(botId, taskId) => openResult({ botId, taskId })}
-            onOpenPage={openGoalPage}
-            returnToGoal={returnToGoal}
+            onOpenPage={openDeliveryPage}
+            returnToGoal={pageReturn && 'goalId' in pageReturn ? pageReturn : undefined}
             onLink={async (goal, routineId, linked) => {
               setGoalBusy(true);
               try {
@@ -2286,7 +2290,9 @@ export function App() {
         ) : panel === 'results' ? (reviewResult ? (
           <ResultHistory
             result={reviewResult}
-            onBack={() => setReviewResult(undefined)}
+            onBack={() => { setReviewResult(undefined); setPageReturn(undefined); }}
+            onOpenPeriod={openDeliveryPage}
+            restorePrevious={pageReturn && 'result' in pageReturn ? pageReturn.compareWith : undefined}
             onOpen={openPage}
             onChanged={() => {
               const latest = resultControls.current;

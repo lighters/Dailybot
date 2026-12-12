@@ -1,4 +1,5 @@
 import type { TaskStatus } from './domain.js';
+import type { DeliveryComparison, DeliveryEdition } from './deliverable.js';
 
 /** A goal (R7-01): something the user asked an assistant to keep pushing, created only from a card the user confirms. */
 export const GOAL_KIND = 'goal';
@@ -40,20 +41,6 @@ export interface GoalAssignment {
 export type RoutineGoalChoice = { goalId: string; expectedRevision: number };
 
 export const GOAL_PROGRESS_RUNS = 10;
-export interface GoalDelivery {
-  id: string;
-  title: string;
-  rootId: string;
-  version: number;
-}
-
-export interface GoalComparison {
-  routineId: string;
-  routineName: string;
-  /** Periods are ordered by original admission. A later edit never creates a new period. */
-  startedAt: string;
-  previous: GoalDelivery & { taskId: string; startedAt: string };
-}
 
 export interface GoalProgressRun {
   taskId: string;
@@ -67,8 +54,8 @@ export interface GoalProgressRun {
   /** A still-actionable original card; Task status remains the actual execution result. */
   pendingQuestion?: { questionId: string; title: string; prompts: string[] };
   /** Only a published Page or a selected result, never an automatic candidate. */
-  deliverable?: GoalDelivery;
-  comparison?: GoalComparison;
+  deliverable?: DeliveryEdition;
+  comparison?: DeliveryComparison;
 }
 
 export type GoalActiveRun = Pick<GoalProgressRun, 'taskId' | 'createdAt' | 'goalRevision' | 'live' | 'kind' | 'routine'> & {

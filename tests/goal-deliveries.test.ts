@@ -46,6 +46,59 @@ function revise(previous: Deliverable, id: string) {
 }
 const progress = () => app.goals.progress(goal.goalId);
 const item = (page: Deliverable) => progress().runs.find(run => run.taskId === page.taskId)!;
+const period = (page: Deliverable) => app.deliverables.period(app.tasks.get(page.taskId));
+
+test('result history compares the selected admission, even without a goal or after it left the recent runs', () => {
+  const plan = makePlan('standalone');
+  const first = deliver('first', plan);
+  const sameName = deliver('unrelated', makePlan('different-id'));
+  const second = deliver('second', plan);
+  const late = revise(first, 'first-revised');
+  const edit = revise(second, 'second-revised');
+  const last = deliver('third', plan);
+  for (let i = 0; i < GOAL_PROGRESS_RUNS; i++) deliver(`later-${i}`, plan);
+  const earlier = period(first);
+  expect(earlier).toEqual({ routineId: plan.id, routineName: plan.name, startedAt: app.tasks.get(first.taskId).createdAt });
+  expect(period(sameName)?.previous).toBeUndefined();
+  for (const version of [second, edit]) {
+    expect(period(version)).toMatchObject({
+      routineId: plan.id, startedAt: app.tasks.get(second.taskId).createdAt,
+      previous: { id: late.id, taskId: late.taskId, version: 2, startedAt: earlier!.startedAt },
+    });
+  }
+  expect(period(last)?.previous?.id).toBe(edit.id);
+  expect(JSON.stringify(period(edit))).not.toContain('修订内容');
+  app.deliverables.setSaved(app.tasks.get(late.taskId), false);
+  expect(period(late)).toBeUndefined();
+  expect(period(second)?.previous?.id).toBe(first.id);
+  app.tasks.patch(first.taskId, { messageRecalledAt: new Date().toISOString() });
+  expect(period(second)?.previous).toBeUndefined();
+});
+
+test('history keeps linked and unassigned periods separate across relinks and only includes private visible results', () => {
+  const assigned = deliver('linked');
+  goal = app.goals.link(goal.goalId, goal.revision, routine.id, false);
+  const unassigned = deliver('unassigned');
+  expect(period(unassigned)?.previous).toBeUndefined();
+  const off = app.workspace.updateRoutine(owner, routine.id, { saveResults: false }, routine.revision);
+  const candidate = deliver('candidate', off);
+  expect(period(candidate)).toBeUndefined();
+  app.deliverables.setSaved(app.tasks.get(candidate.taskId), true);
+  expect(period(candidate)?.previous?.id).toBe(unassigned.id);
+  app.workspace.updateRoutine(owner, routine.id, { saveResults: true }, off.revision);
+  goal = app.goals.link(goal.goalId, goal.revision, routine.id, true);
+  const current = deliver('relinked');
+  expect(period(current)).toEqual(item(current).comparison);
+  expect(period(current)?.previous?.id).toBe(assigned.id);
+  const task = app.tasks.get(assigned.taskId);
+  app.tasks.patch(task.taskId, { botSnapshot: { ...task.botSnapshot, ownerId: 'elsewhere' } });
+  expect(period(current)?.previous).toBeUndefined();
+  expect(app.deliverables.period({ ...task, groupId: 'some-group' })).toBeUndefined();
+  expect(app.deliverables.period({ ...task, parentTaskId: 'parent' })).toBeUndefined();
+  const chat = app.tasks.send(owner, '普通回复', 'ordinary');
+  app.tasks.finish(chat.taskId, 'succeeded', '# 普通结果');
+  expect(period(app.deliverables.setSaved(app.tasks.get(chat.taskId), true))).toBeUndefined();
+});
 
 test('each edition compares to the previous distinct run of this plan, using the latest visible revision', () => {
   const a = deliver('period-one');

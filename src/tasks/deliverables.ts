@@ -6,6 +6,7 @@ import {
 } from '../contracts/deliverable.js';
 import type { ProductStore } from '../storage/product-store.js';
 import { unchangedRun } from '../notifications/service.js';
+import { deliveryPeriod } from './delivery-periods.js';
 
 const DELIVERABLE_MISSING = '成果不存在或不属于这个助手';
 const SHANGHAI_OFFSET = '+08:00';
@@ -34,6 +35,10 @@ export class DeliverableService {
 
   get(id: string): Deliverable | undefined {
     return this.store.get<Deliverable>('deliverable', id);
+  }
+
+  period(task: TaskRecord) {
+    return deliveryPeriod(this.store, task);
   }
 
   /** The result a message continues from; it must belong to the same Bot. */

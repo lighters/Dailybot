@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import type { BotActivity, ChatMessage, LiveOutcome } from '../contracts/domain.js';
+import type { BotActivity, ChatMessage, LiveOutcome, TaskRecord } from '../contracts/domain.js';
 import { AppError } from '../contracts/domain.js';
 import type { ProductEvent, ProductEventType } from '../contracts/events.js';
 import { QUESTION_KIND } from '../contracts/questions.js';
@@ -253,6 +253,16 @@ export class ProductStore {
       result.reverse();
     }
     return result;
+  }
+
+  /** Start with the bot's delivery index. Loading one period must not materialize the entire chat's task snapshots. */
+  deliveryTasks(botId: string, routineId: string): TaskRecord[] {
+    const rows = this.db.prepare(`SELECT t.data FROM records d
+      JOIN records t ON t.kind='task' AND t.id=json_extract(d.data, '$.taskId')
+      WHERE d.kind='deliverable' AND d.bot_id=? AND t.bot_id=? AND t.parent_task_id IS NULL
+        AND (json_extract(d.data, '$.version')>1 OR json_extract(t.data, '$.routineExecution.routineId')=?)
+      ORDER BY t.rowid DESC`).all(botId, botId, routineId) as { data: string }[];
+    return rows.map(row => JSON.parse(row.data) as TaskRecord);
   }
 
   /** Which of these records belong to a group, read in one query instead of one record at a time. */

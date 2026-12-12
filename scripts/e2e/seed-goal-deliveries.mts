@@ -51,12 +51,31 @@ try {
   app.tasks.finish(failure.taskId, 'failed', undefined, '没有取得新材料');
   const unrelated = issue(12, '同名计划内的另一项决定。', other);
   const last = issue(16, '改到下周二。\n林宁负责验收。');
+  const standalone = app.workspace.createRoutine(botId, {
+    name: '每周更新验收进展', requestId: 'standalone', intervalMinutes: 60, prompt: '总结本周项目验收进展', saveResults: true,
+  });
+  const weekly = (day: number, heading: string, progress: string) => {
+    const task = app.workspace.runRoutineNow(botId, standalone.id, `weekly-${day}`);
+    app.tasks.patch(task.taskId, { createdAt: new Date(Date.UTC(2026, 10, day, 1)).toISOString() });
+    app.tasks.finish(task.taskId, 'succeeded', `# ${heading}\n\n## 项目验收\n\n${progress}\n\n王珂负责汇总。`);
+    assert.equal(task.goalAssignment, undefined);
+    return app.deliverables.forTask(task.taskId)!;
+  };
+  const prior = weekly(13, '验收周报', '已确认 8 项，待核对 4 项。');
+  const current = weekly(20, '验收周报', '已确认 11 项，待核对 1 项。');
+  const extra = app.tasks.send(botId, prompt, 'revise-this', { pageReference: { id: current.id, version: current.version } });
+  const update = app.pages.publish(extra.taskId, {
+    instruction: prompt, title: '验收周报 · 更新', content: '# 验收周报\n\n## 项目验收\n\n12 项全部确认。\n\n王珂负责汇总。',
+  });
+  app.tasks.finish(extra.taskId, 'succeeded', '已更新验收周报。');
+  app.deliverables.setSaved(app.tasks.get(extra.taskId), true);
   app.store.transaction(() => {
     for (let i = 0; i <= CHAT_PAGE_MAX; i++) app.store.message(botId, 'assistant', `无关旧消息 ${i}`);
   });
   console.log(JSON.stringify({
     botId, owner: owner.name, groupName: group.name, goalTitle: goal.title, goalId: goal.goalId,
     first, revised, second, last, unrelated, failed: failure.taskId, limit: CHAT_PAGE_MAX,
+    standalone: standalone.name, prior, current, update,
   }));
 } finally {
   await app.close();

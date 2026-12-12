@@ -1,9 +1,17 @@
-import { deliverableId, type Deliverable } from '../contracts/deliverable.js';
+import {
+  deliverableId, type Deliverable, type DeliveryComparison, type DeliveryEdition, type DeliveryPeriod,
+} from '../contracts/deliverable.js';
 import type { TaskRecord } from '../contracts/domain.js';
-import { GOAL_PROGRESS_RUNS, type GoalComparison, type GoalDelivery } from '../contracts/goals.js';
 import type { ProductStore } from '../storage/product-store.js';
 
-type Entry = { deliverable: GoalDelivery; comparison?: GoalComparison };
+type Entry = { deliverable: DeliveryEdition; comparison?: DeliveryComparison };
+
+/** The absence of a goal is a separate scope. Re-linking a plan does not reassign past deliveries. */
+export function inDeliveryScope(task: TaskRecord, botId: string, ownerId: string, goalId?: string): boolean {
+  return task.goalAssignment?.goalId === goalId && !task.messageRecalledAt && task.origin !== 'reply'
+    && !task.groupId && !task.parentTaskId && task.botId === botId && task.botSnapshot.ownerId === ownerId
+    && !task.replyRetryOf && !task.simulationRetryOf;
+}
 
 function record(store: ProductStore, task: TaskRecord): Deliverable | undefined {
   const id = deliverableId(task.taskId);
@@ -17,7 +25,7 @@ function record(store: ProductStore, task: TaskRecord): Deliverable | undefined 
   return item.previousId && item.previousId === (reference?.id ?? task.revisionOf) ? item : undefined;
 }
 
-function visibleDelivery(store: ProductStore, task: TaskRecord): GoalDelivery | undefined {
+function visibleDelivery(store: ProductStore, task: TaskRecord): DeliveryEdition | undefined {
   const item = record(store, task);
   if (!item || item.excluded) return undefined;
   // A Page survives failure of its final chat receipt. A regular result requires an actual saved, completed reply.
@@ -25,11 +33,28 @@ function visibleDelivery(store: ProductStore, task: TaskRecord): GoalDelivery | 
   return { id: item.id, rootId: item.rootId, title: item.title, version: item.version };
 }
 
-/** The caller supplies one goal's exact assignments, newest admissions first. No document body enters progress. */
-export function goalDeliveries(store: ProductStore, tasks: readonly TaskRecord[]): Map<string, Entry> {
+/** A selected result can predate the goal timeline or belong to a plan that never had a goal. */
+export function deliveryPeriod(store: ProductStore, task: TaskRecord): DeliveryPeriod | undefined {
+  if (!task.routineExecution && !task.revisionOf && task.pageReference?.action !== 'revise') return undefined;
+  const matches = (candidate: TaskRecord) => inDeliveryScope(candidate, task.botId, task.botSnapshot.ownerId, task.goalAssignment?.goalId);
+  if (!matches(task)) return undefined;
+  const selected = visibleDelivery(store, task);
+  if (!selected) return undefined;
+  const root = store.get<Deliverable>('deliverable', selected.rootId);
+  const original = root && store.get<TaskRecord>('task', root.taskId);
+  if (!original?.routineExecution || !matches(original) || record(store, original)?.id !== selected.rootId || root?.version !== 1) {
+    return undefined;
+  }
+  const { routineId, routineName } = original.routineExecution;
+  const tasks = store.deliveryTasks(task.botId, routineId).filter(matches).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return deliveryEntries(store, tasks, [task]).get(task.taskId)?.comparison ?? { routineId, routineName, startedAt: original.createdAt };
+}
+
+/** The caller supplies one scope's exact assignments, newest admissions first. No document body enters progress. */
+export function deliveryEntries(store: ProductStore, tasks: readonly TaskRecord[], shown: readonly TaskRecord[]): Map<string, Entry> {
   const results = new Map<string, Entry>();
   const periods = new Map<string, Entry[]>();
-  for (const task of tasks.slice(0, GOAL_PROGRESS_RUNS)) {
+  for (const task of shown) {
     const deliverable = visibleDelivery(store, task);
     if (!deliverable) continue;
     const entry = { deliverable };
@@ -40,7 +65,7 @@ export function goalDeliveries(store: ProductStore, tasks: readonly TaskRecord[]
   }
 
   // A revision may arrive after several later periods. Find its original run before deciding which period precedes it.
-  const revisions = new Map<string, GoalDelivery & { taskId: string }>();
+  const revisions = new Map<string, DeliveryEdition & { taskId: string }>();
   const waiting = new Map<string, { entries: Entry[]; name: string; startedAt: string }>();
   for (const task of tasks) {
     if (!periods.size && !waiting.size) break;
