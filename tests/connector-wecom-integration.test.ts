@@ -432,6 +432,36 @@ describe('WeCom connector end to end', () => {
     }
   });
 
+  it('distinguishes missing meeting and calendar details from duplicate requests without sending coverage to the model', async () => {
+    const handle = fake();
+    const meetings = 'account:meetings';
+    const calendar = 'account:calendar';
+    // The fake CLI returns one meeting and one schedule for every detail request.
+    handle.appendResponses([
+      call('wecom_get_meetings', { account: meetings, meeting_ids: ['mt1', 'mt2'] }), say('会议'),
+      call('wecom_get_schedules', { account: calendar, schedule_ids: ['s1', 's2'] }), say('日程'),
+      call('wecom_get_schedules', { account: calendar, schedule_ids: ['s1', 's1'] }), say('同一项'),
+    ]);
+    const { application, server, main } = await open(handle);
+    try {
+      expect((await installWecom(server)).statusCode).toBe(200);
+      await application.connectors.setGrant(main.botId, 'wecom', [meetings, calendar]);
+      const read = (resource: string) => readProofs(application, main.botId, resource);
+      const meeting = await read(meetings);
+      const schedule = await read(calendar);
+      const repeated = await read(calendar);
+      expect([...meeting, ...schedule, ...repeated]).toEqual([
+        { status: 'read', target: '会议详情', count: 1, truncated: true },
+        { status: 'read', target: '日程详情', count: 1, truncated: true },
+        { status: 'read', target: '日程详情', count: 1 },
+      ]);
+      expect(results).toHaveLength(3);
+      for (const result of results) expect(JSON.parse(result)).not.toHaveProperty('coverage');
+    } finally {
+      await server.close();
+    }
+  });
+
   it('requires confirmation before one verified download and continues to the QR without another start', async () => {
     const fixture = await managedWecomFixture(dir);
     const { application, server, stateDir } = await open(fake(), {

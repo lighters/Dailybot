@@ -88,6 +88,13 @@ function people(value: unknown) {
   return { attendees: all.slice(0, CONNECTOR_LIST_LIMIT), ...(all.length > CONNECTOR_LIST_LIMIT ? { attendee_total: all.length } : {}) };
 }
 
+/** Host-only evidence: a capped attendee list or fewer details than distinct ids. An empty result stays empty. */
+function coverage(items: readonly Record<string, unknown>[], ids?: readonly string[]) {
+  const partial = items.some(item => item.attendee_total !== undefined)
+    || (ids && items.length > 0 && items.length < new Set(ids).size);
+  return partial ? { coverage: { partial: true } } : {};
+}
+
 function when(record: Record<string, unknown>) {
   return { begin_time: field(record.begin_time), end_time: field(record.end_time) };
 }
@@ -187,7 +194,7 @@ const getMeetings: ConnectorReadTool<typeof getMeetingsParameters, { process: Co
       }
       items.push(item);
     }
-    return { items, urls: [], truncated: dropped || clips.cut };
+    return { items, urls: [], truncated: dropped || clips.cut, ...coverage(items, args.meeting_ids) };
   },
 };
 
@@ -222,7 +229,7 @@ const listSchedules: ConnectorReadTool<typeof listSchedulesParameters, { process
     const data = await readCli(program, ['calendar', 'schedules', 'list'], window(args));
     const all = asArray(data.schedule_list);
     const items = all.slice(0, CONNECTOR_LIST_LIMIT).map(value => scheduleRow(value));
-    return { items, urls: [], truncated: all.length > items.length };
+    return { items, urls: [], truncated: all.length > items.length, ...coverage(items) };
   },
 };
 
@@ -240,7 +247,7 @@ const getSchedules: ConnectorReadTool<typeof getSchedulesParameters, { process: 
     const data = await readCli(program, ['calendar', 'schedules', 'get'], { schedule_ids: args.schedule_ids });
     const clips = clipper();
     const items = asArray(data.schedule_list).slice(0, WECOM_DETAIL_IDS).map(value => scheduleRow(value, clips));
-    return { items, urls: [], truncated: clips.cut };
+    return { items, urls: [], truncated: clips.cut, ...coverage(items, args.schedule_ids) };
   },
 };
 

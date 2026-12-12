@@ -226,6 +226,13 @@ describe('WeCom meetings, calendar and contacts', () => {
     expect(read.truncated).toBe(true);
   });
 
+  it('leaves an empty meeting lookup distinct from a partially read batch', async () => {
+    await scenario({ responses: { 'meeting get': { meetings: [] } } });
+    const args = { account: MEETINGS, meeting_ids: ['mt1', 'mt2'] };
+    const result = await tool('wecom_get_meetings').execute(args, context(MEETINGS));
+    expect(result).toEqual({ items: [], urls: [], truncated: false });
+  });
+
   it('clips long fields and caps attendee lists', async () => {
     const long = '长'.repeat(WECOM_FIELD_CHARACTERS + 20);
     const attendees = Array.from({ length: CONNECTOR_LIST_LIMIT + 4 }, (_, i) => ({ name: `人${i}` }));
@@ -235,5 +242,6 @@ describe('WeCom meetings, calendar and contacts', () => {
     expect(Array.from(asString(row.subject))).toHaveLength(WECOM_FIELD_CHARACTERS + 1);
     expect(asArray(row.attendees)).toHaveLength(CONNECTOR_LIST_LIMIT);
     expect(row.attendee_total).toBe(CONNECTOR_LIST_LIMIT + 4);
+    expect(result.coverage?.partial).toBe(true);
   });
 });
