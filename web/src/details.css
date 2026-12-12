@@ -250,6 +250,9 @@
 .side-panel .panel-scroll{padding:0 24px 32px;scrollbar-width:thin;scrollbar-color:var(--fill-muted) transparent}
 .side-panel .panel-notice{padding:0 24px;flex-shrink:0}
 .side-panel .panel-notice .error-banner button{flex-shrink:0;white-space:nowrap}
+.panel-read-notice{max-height:30%;overflow:auto;flex-shrink:0}
+.panel-read-notice .details-error{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:4px 24px}
+.panel-read-notice .details-error button{margin:0 0 0 auto}
 .side-panel p{text-wrap:pretty}
 .side-panel .task-panel{padding:8px 0 0}
 .side-panel .panel-title{font-size:var(--font-workspace-section);line-height:var(--leading-ui)}
@@ -440,6 +443,7 @@ button.panel-link{width:100%}
 @media(max-width:500px){
   .side-panel .panel-scroll{padding:0 20px calc(32px + env(safe-area-inset-bottom))}
   .side-panel .panel-notice{padding:0 20px}
+  .panel-read-notice .details-error{padding-inline:20px}
   .panel-top{padding:16px 20px}
   .panel-row{flex-wrap:wrap}
   .panel-row-main{flex:1 1 150px}

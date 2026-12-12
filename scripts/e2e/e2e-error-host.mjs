@@ -47,6 +47,8 @@ try {
       localStorage.setItem('dailybot.onboarding.completed', 'true');
       localStorage.setItem('dailybot.selected', id);
     }, panel === 'group' ? `group:${seed.groupId}` : seed.botId);
+    // Exercise a late 404 after the user has had a chance to scroll, independently of host timing.
+    const detailsGate = Promise.withResolvers();
     let armed = false;
     await page.route(/\/api\/events(?:\?|$)/u, r => r.fulfill({ status: 503, json: { error: '合成断线，使用正常轮询' } }));
     await page.route(/\/api\/goals$/u, route => {
@@ -61,6 +63,7 @@ try {
       if (!armed || mode !== 'local404')
         return r.fallback();
       const response = await r.fetch({ url: base + '/api/bots/no-such-synthetic-bot/details' });
+      await detailsGate.promise;
       assert.equal(response.status(), 404);
       return r.fulfill({ response });
     });
@@ -79,6 +82,7 @@ try {
     }
     if (hasPanel)
       await page.locator('.side-panel').waitFor();
+    if (mode === 'local404') await page.locator('.panel-scroll .panel-profile').waitFor();
     if (panel === 'goals') {
       await page.locator('.side-panel .result-open').filter({ hasText: seed.goalTitle }).click();
       await page.locator('.goal-page').waitFor();
@@ -99,6 +103,10 @@ try {
     });
     const focusBefore = await page.evaluate(() => document.activeElement?.className ?? '');
     armed = true;
+    if (mode === 'local404') {
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      detailsGate.resolve();
+    }
     if (mode === 'results-read') {
       const local = page.locator('.results-read-error');
       await local.waitFor({ state: 'visible' });
@@ -156,6 +164,9 @@ try {
         const box = node.getBoundingClientRect();
         return style.visibility === 'visible' && style.display !== 'none' && box.width > 0 && box.height > 0;
       };
+      const retry = local?.querySelector('button');
+      const box = rect(retry);
+      const retryHit = box && retry.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
       const b = rect(banner);
       const x = b && b.x + b.width / 2, y = b && b.y + b.height / 2;
       const hit = x !== null && y !== null && x >= 0 && x < innerWidth && y >= 0 && y < innerHeight
@@ -164,7 +175,7 @@ try {
         globalBannerCount: document.querySelectorAll('.error-banner').length,
         globalText: banner?.textContent ?? null, globalVisible: visible(banner), globalRect: b,
         globalInsidePanel: Boolean(banner && panelNode?.contains(banner)),
-        localVisible: visible(local), localText: local?.textContent ?? null,
+        retryHit, localVisible: visible(local), localText: local?.textContent ?? null,
         globalCenterHit: hit?.className ?? null, globalCenterHitInsideBanner: Boolean(banner && hit && banner.contains(hit)),
         panelRect: rect(panelNode), focusAfter: document.activeElement?.className ?? '',
         panelScrollTop: document.querySelector('.panel-scroll')?.scrollTop,
@@ -191,7 +202,8 @@ try {
       report.failures.push(`${panel}-${width}-${mode}:host`);
     if (!result.arrivalFocusKept || result.overflow > 0 || before.scrollTop !== (result.panelScrollTop ?? 0))
       report.failures.push(`${panel}-${width}-${mode}:arrival`);
-    if (mode === 'local404' && !result.localVisible)
+    if (mode === 'local404' && (!result.localVisible || !result.localText.includes('找不到这个助手')
+      || !result.retryHit || before.scrollTop === 0))
       report.failures.push(`${panel}-${width}-${mode}:local`);
     if (!hasPanel) {
       await page.locator(panel === 'group' ? '.group-heading' : '.bot-heading').click();
@@ -224,6 +236,18 @@ try {
       if (mode === 'local404' && !await page.locator('.details-error').isVisible())
         report.failures.push(`${panel}-${width}-${mode}:local-cleared`);
       result.focusAfterDismiss = await page.evaluate(() => document.activeElement?.tagName ?? '');
+      if (mode === 'local404') {
+        const reloaded = page.waitForResponse(r => r.url() === base + '/api/bots/' + seed.botId + '/details' && r.ok());
+        const retry = page.locator('.side-panel .details-error').getByRole('button', { name: '重新加载' });
+        if (width === 375) await retry.click();
+        else {
+          await retry.focus();
+          await page.keyboard.press('Enter');
+        }
+        await reloaded;
+        await page.locator('.side-panel .details-error').waitFor({ state: 'detached' });
+        assert(await page.evaluate(() => Boolean(document.activeElement?.closest('.side-panel'))));
+      }
     }
     report.cases.push(result);
     await page.close();

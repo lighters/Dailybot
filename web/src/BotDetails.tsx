@@ -6,7 +6,7 @@ import { issueChangeLabel, issueInDraft, issueNumber, issueSummary } from './iss
 import { marketChanged } from './market-changes';
 import { SettingsSwitch } from './SettingsSwitch';
 import { PanelRow, PanelRowText } from './PanelRow';
-import { PanelIdentityActions } from './SidePanel';
+import { PanelIdentityActions, PanelReadNotice } from './SidePanel';
 import { newRequestId } from './request-id';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -434,7 +434,8 @@ export function BotDetails(props: BotDetailsProps) {
     } catch (error) {
       if (currentBot.current !== id || request !== detailsRequest.current) return;
       setDetailsRead(previous => ({
-        botId: id, status: 'unavailable', error: (error as Error).message,
+        botId: id, status: 'unavailable',
+        error: error instanceof ApiError && error.status === 404 ? '找不到这个助手。' : (error as Error).message,
         ...(previous.botId === id ? { data: previous.data } : {}),
       }));
     }
@@ -737,7 +738,13 @@ export function BotDetails(props: BotDetailsProps) {
     <div className="details-error" role="alert">
       {error && <div>{errorMessage(error)}</div>}
       {readError && <div>{errorMessage(readError)}</div>}
-      <SettingsButton onClick={() => void reloadDetails()}>重新加载</SettingsButton>
+      <SettingsButton busy={busy} onClick={event => {
+        // On success the retry button will disappear. Keep keyboard navigation in this panel.
+        if (document.activeElement === event.currentTarget) {
+          event.currentTarget.closest<HTMLElement>('.side-panel')?.focus({ preventScroll: true });
+        }
+        void reloadDetails();
+      }}>{busy ? '加载中…' : '重新加载'}</SettingsButton>
     </div>
   );
   const readNote = data && read.status !== 'ready' && <p className="details-caption" role="status">{DETAILS_STALE}</p>;
@@ -1304,7 +1311,7 @@ export function BotDetails(props: BotDetailsProps) {
   return (
     <>
       {creationReceipt}
-      {errorBox}
+      {!data && readError ? <PanelReadNotice>{errorBox}</PanelReadNotice> : errorBox}
       {readNote}
       <section className="panel-profile">
           <div
