@@ -933,7 +933,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   server.get<{ Params: { id: string } }>('/api/pages/:id', async request => {
     const detail = app.pages.read(request.params.id);
-    ownedTask(detail.deliverable.taskId);
+    const task = ownedTask(detail.deliverable.taskId);
+    if (detail.appSource) {
+      const steps = app.store.chatSteps(task.botId, [task.taskId]).filter(step => step.appRead);
+      if (steps.length) return { ...detail, appReadSteps: steps };
+    }
     return detail;
   });
   server.get<{ Params: { id: string }; Querystring: { format?: string } }>('/api/pages/:id/download', async (request, reply) => {

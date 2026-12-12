@@ -425,6 +425,8 @@
 }
 .page-document-byline button { min-height: 36px; font: inherit; color: var(--accent-text); }
 .page-document-byline button:hover { text-decoration: underline; }
+.page-app-reads { margin:-12px 0 16px; }
+.page-document .app-read-link { color:var(--accent-text); }
 
 .page-document ::selection {
   background: var(--accent-soft);

@@ -251,6 +251,7 @@ export function App() {
   activePageRef.current = activePage;
   const pageRevisionTurn = useRef<PageRevisionTurn | undefined>(undefined);
   const pageRequest = useRef(0);
+  const loadingPage = useRef<{ taskId: string; request: number } | undefined>(undefined);
   const pendingPage = useRef<{ page: Deliverable; conversation: string; detail?: PageDetail } | undefined>(undefined);
   const [pageReturn, setPageReturn] = useState<GoalBookmark | HistoryBookmark>();
   const pageOpener = useRef<HTMLElement | null>(null);
@@ -277,6 +278,7 @@ export function App() {
       admittedPageTask.current = undefined;
     }
     const request = ++pageRequest.current;
+    loadingPage.current = { taskId: page.taskId, request };
     cancelPendingOpen();
     setPanel(undefined);
     setFinding(false);
@@ -299,6 +301,8 @@ export function App() {
       setActivePage(detail);
     } catch (e) {
       if (request === pageRequest.current) setError((e as Error).message);
+    } finally {
+      if (loadingPage.current?.request === request) loadingPage.current = undefined;
     }
   }
   function openChatPage(page: Deliverable) {
@@ -741,7 +745,10 @@ export function App() {
           if (e.taskId && (e.type === 'step.updated' || e.type === 'task.updated')) {
             stepReads.current.delete(e.taskId);
           }
-          if (e.type === 'message.recalled' && typeof e.data.messageId === 'string') dropQuoteOf(e.data.messageId);
+          if (e.type === 'message.recalled') {
+            if (typeof e.data.messageId === 'string') dropQuoteOf(e.data.messageId);
+            if (e.taskId) discardRecalledSource(e.taskId);
+          }
           const settled = e.type === 'task.updated' && ['succeeded', 'failed', 'cancelled'].includes(String(e.data?.status));
           // Saving or unsaving a result elsewhere arrives as a task update that carries the deliverable.
           const resultSaved = e.type === 'task.updated' && typeof e.data?.deliverableId === 'string';
@@ -805,13 +812,25 @@ export function App() {
 
   useEffect(() => {
     if (!chat || chat.bot.botId !== selected) return;
-    // Only replies on this page and active runs show timelines. Loading them never delays rendering the messages.
-    const replies = new Set(chat.messages.filter(message => message.role === 'assistant').map(message => message.taskId));
+    // A scoped read can succeed before a model fails. Its original message still needs the receipt.
+    const visible = new Set<string>();
+    for (const message of chat.messages) {
+      if (!message.taskId) continue;
+      if (message.role === 'assistant') visible.add(message.taskId);
+    }
+    const stopped = chat.tasks.filter(task => task.appSource && !task.messageRecalledAt
+      && (task.status === 'failed' || task.status === 'cancelled'));
+    if (stopped.length) {
+      const ids = new Set(stopped.map(task => task.taskId));
+      for (const message of chat.messages) {
+        if (message.taskId && !message.recalledAt && ids.has(message.taskId)) visible.add(message.taskId);
+      }
+    }
     let batch: StepRead[] = [];
     let query = '';
     for (const { taskId, status } of chat.tasks) {
       const active = status === 'queued' || status === 'running';
-      if (!active && !replies.has(taskId)) continue;
+      if (!active && !visible.has(taskId)) continue;
       if (stepReads.current.get(taskId)?.active === active) continue;
       const parameter = `taskId=${encodeURIComponent(taskId)}`;
       if (batch.length === CHAT_PAGE || query.length + parameter.length + 1 > STEP_QUERY_LIMIT) {
@@ -999,6 +1018,27 @@ export function App() {
   const dropQuoteOf = useCallback((messageId: string) => {
     setReplyTo(previous => (previous?.id === messageId ? undefined : previous));
   }, []);
+  // A recall on another client can race a Page request or a batch of running step updates.
+  function discardRecalledSource(taskId: string) {
+    stepReads.current.delete(taskId);
+    setTaskSteps(previous => {
+      if (!previous[taskId]) return previous;
+      const next = { ...previous };
+      delete next[taskId];
+      return next;
+    });
+    setRevision(previous => previous?.taskId === taskId ? undefined : previous);
+    if (pendingPage.current?.page.taskId === taskId) pendingPage.current = undefined;
+    const loading = loadingPage.current;
+    if (loading?.taskId === taskId && loading.request === pageRequest.current) pageRequest.current++;
+    if (activePageRef.current?.deliverable.taskId !== taskId) return;
+    pageRevisionTurn.current = undefined;
+    admittedPageTask.current = undefined;
+    activePageRef.current = undefined;
+    setActivePage(undefined);
+    setPageReturn(undefined);
+    setError('原消息已撤回，文档已关闭。');
+  }
   async function cancelTask(id: string) {
     if (cancellingTaskId) return;
     setCancellingTaskId(id);

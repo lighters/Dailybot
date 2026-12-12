@@ -550,7 +550,8 @@ const MessageHistory = memo(function MessageHistory({ taskSteps, ...props }: His
         {...props}
         message={message}
         time={time}
-        steps={message.role === 'assistant' && message.taskId !== undefined ? taskSteps[message.taskId] : undefined}
+        steps={message.taskId && (message.role === 'assistant' || !props.index.replies.has(message.taskId))
+          ? taskSteps[message.taskId] : undefined}
       />
     </Fragment>
   ));
@@ -626,7 +627,7 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
       )}
       {isAssistantTask && (
         <>
-          <TaskSteps steps={props.steps} />
+          <TaskSteps steps={props.steps} task={record} />
           <TaskCommands {...props} taskId={record.taskId} botName={bot.name} />
         </>
       )}
@@ -675,6 +676,9 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
           .map(q => (
             <QuestionCard key={q.questionId} question={q} onSettled={props.onQuestionSettled ?? noQuestionReload} />
           ))}
+      {isUserTask && record.appSource && !record.messageRecalledAt && !index.replies.has(record.taskId)
+        && (record.status === 'failed' || record.status === 'cancelled') && props.steps?.some(step => step.appRead) &&
+          <TaskSteps steps={props.steps} task={record} />}
       {isUserTask && record.status === 'failed' && !record.routineResult && !index.replies.has(record.taskId)
         && !pages.length && (
         sideEffectSaved(record)
@@ -794,7 +798,7 @@ function RunningTask({ task, bot, steps, partialText, cancellingTaskId, onCancel
       </div>
       <p className="running-task-note">本次输入与资料已冻结；追加消息会作为新的任务排队。</p>
       <ModelUsageBadge usage={task.modelUsage} />
-      <TaskSteps steps={steps} />
+      <TaskSteps steps={steps} task={task} />
       <TaskCommands {...commandProps} taskId={task.taskId} botName={bot.name} />
       {partialText && !recoveryStatusText(task) && (
         <article className="message assistant streaming-message">

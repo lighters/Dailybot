@@ -6,6 +6,7 @@ import { documentSections, MessageContent } from './MessageContent';
 import { useFocusReturn } from './modal';
 import { useDismiss } from './popover';
 import { PageGlyph } from './PageCard';
+import { TaskSteps } from './TaskSteps';
 import './page.css';
 
 export interface PageStageProps {
@@ -120,6 +121,12 @@ export function PageStage({ detail, onClose, onExport, onReview }: PageStageProp
             })].join(' · ')}</span>
             {onReview && <button type="button" onClick={() => onReview(deliverable)}>历史与管理</button>}
           </p>
+          {detail.appSource && !!detail.appReadSteps?.length &&
+            <aside className="page-app-reads" aria-label="本版任务的读取记录">
+              <TaskSteps task={{
+                taskId: deliverable.taskId, appSource: detail.appSource, appSourceReceipt: detail.appSourceReceipt,
+              }} steps={detail.appReadSteps}/>
+            </aside>}
           <MessageContent content={body} documentId={documentId} showContents={false} />
         </article>
         </div>

@@ -1,0 +1,31 @@
+.app-read-timeline {
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+  max-width:100%;
+  margin:3px 0 6px;
+  color:var(--text-2);
+  font-size:var(--font-footnote);
+}
+.app-read-timeline .task-steps-timeline { min-width:0; margin:0; padding:0; }
+.app-read-timeline .task-steps-summary { gap:6px; text-align:start; }
+.app-read-timeline .task-steps-summary::before { flex:none; }
+.app-read-label { overflow-wrap:anywhere; line-height:1.6; }
+.app-read-label bdi { color:var(--text); font-weight:550; }
+.app-read-timeline .task-step-item[data-app-read] { display:flex; flex-wrap:wrap; white-space:normal; }
+.app-read-timeline .step-label { overflow-wrap:anywhere; }
+.app-read-timeline .task-step-item[data-app-read=failed] .step-label { color:var(--warn-text); }
+.app-read-link {
+  display:inline-flex;
+  align-items:center;
+  flex:none;
+  gap:3px;
+  min-height:44px;
+  color:var(--accent-text);
+  font-size:var(--font-footnote);
+  font-weight:550;
+  white-space:nowrap;
+  text-decoration:none;
+}
+.app-read-link:hover,.app-read-link:focus-visible { text-decoration:underline; }
+.app-read-missing { display:block; color:var(--text-3); font-size:var(--font-footnote); margin:6px 0; }

@@ -1,5 +1,6 @@
 import type { Deliverable } from './deliverable.js';
 import type { AppSource, AppSourceReceipt } from './app-source.js';
+import type { TaskStep } from './events.js';
 
 export const PAGE_TITLE_MAX = 120;
 export const PAGE_BODY_MAX = 60000;
@@ -19,6 +20,8 @@ export interface PageDetail {
   /** The author's personal view only. The reference sent to the model omits the host's display receipt. */
   appSource?: AppSource;
   appSourceReceipt?: AppSourceReceipt;
+  /** Read evidence for this edition's task only. Never part of the document or its export. */
+  appReadSteps?: TaskStep[];
   content: string;
   simulated: boolean | null;
   /** Older detail responses kept this flag only on the deliverable. */
