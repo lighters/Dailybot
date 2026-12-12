@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 const out = process.argv[2];
@@ -19,6 +20,16 @@ export async function api(path, method = 'GET', body) {
 
 export const button = (where, name) => where.getByRole('button', { name, exact: typeof name === 'string' });
 export const row = (page, app) => page.locator(`[data-market-app="${app}"]`);
+/** Complete the fake CLI's pending scan in this run's temporary host only. */
+export function confirmFixtureScan() {
+  const dir = realpathSync(process.env.DAILYBOT_E2E_DATA_DIR);
+  assert.equal(dirname(dir), realpathSync(tmpdir()));
+  assert(basename(dir).startsWith('dailybot-e2e-'));
+  const generations = join(dir, 'connector-state', 'wecom', 'generations');
+  const waiting = readdirSync(generations).map(id => join(generations, id)).filter(path => existsSync(join(path, 'login-qr.png')));
+  assert.equal(waiting.length, 1);
+  writeFileSync(join(waiting[0], 'auth', 'scanned'), '');
+}
 export async function closeSettings(page) {
   await page.locator('.settings-close').click();
   await page.locator('.settings-close').waitFor({ state: 'hidden' });

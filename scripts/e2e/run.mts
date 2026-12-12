@@ -42,6 +42,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-form-styles.mjs': { outOnly: true, noSeed: true, selfHosted: true },
   'e2e-workspace-visual.mjs': { outOnly: true, noSeed: true, production: true },
   'e2e-workspace-native.mjs': { outOnly: true },
+  'e2e-market-native.mjs': { outOnly: true, noSeed: true, host: 'market-host.mts', dataDir: true },
   'e2e-workspace-models.mjs': { outOnly: true, noSeed: true, host: 'connect-model-host.mts' },
   'e2e-public-release-ui.mjs': { selfHosted: true, noSeed: true, outOnly: true },
   'e2e-ui-sdk-settings.mjs': { selfHosted: true, noSeed: true, outOnly: true },

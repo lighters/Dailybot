@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { api, button, capture, closeSettings, row, runBrowser } from './market-browser.mjs';
+import { api, button, capture, closeSettings, confirmFixtureScan, row, runBrowser } from './market-browser.mjs';
 
 const main = (await api('/api/bots')).bots.find(bot => bot.isMain);
 const state = () => api('/__e2e/state');
@@ -239,10 +237,7 @@ async function wecom(page) {
   assert.equal((await state()).downloads, 0);
   await button(dialog, '安装并继续').click();
   await area.getByRole('img', { name: /登录二维码/ }).waitFor({ timeout: 20000 });
-  const generations = join(process.env.DAILYBOT_E2E_DATA_DIR, 'connector-state', 'wecom', 'generations');
-  const waiting = readdirSync(generations).map(id => join(generations, id)).filter(dir => existsSync(join(dir, 'login-qr.png')));
-  assert.equal(waiting.length, 1);
-  writeFileSync(join(waiting[0], 'auth', 'scanned'), '');
+  confirmFixtureScan();
   await area.getByText('已连接 · 张三').waitFor({ timeout: 15000 });
   await review(page, 'wecom', url, '周报');
   await accept(page, 'wecom', 'page:doc_1', text);
