@@ -1196,8 +1196,10 @@ export class ConnectorService {
     const connection = await this.connection(id).catch(toAppError);
     this.checkRevision(id, version, stale);
     const result = await read(connection).catch(error => {
-      this.checkRevision(id, version, stale);
-      if (error instanceof ConnectorError && error.kind === 'needs_reauth') this.markNeedsReauth(id);
+      if (error instanceof ConnectorError && error.kind === 'needs_reauth') {
+        this.checkRevision(id, version, stale);
+        this.markNeedsReauth(id);
+      }
       return toAppError(error);
     });
     this.checkRevision(id, version, stale);
