@@ -43,11 +43,11 @@ async function create(page) {
   assert(await toggle(page).isChecked());
   assert(await editor.locator('option[value=once]').evaluate(option => option.disabled));
   assert(await button(page, '更换资料').isDisabled());
-  assert(await button(page, '添加计划').isDisabled());
+  assert(await button(page, '核对并添加').isDisabled());
   await editor.getByLabel('执行计划').selectOption('interval');
   await editor.locator('input[type=number]').fill('120');
   await number(page).fill(issue.replace('widgets', 'docs'));
-  assert(await button(page, '添加计划').isDisabled());
+  assert(await button(page, '核对并添加').isDisabled());
   await editor.getByText(/请填写大写 I/u).waitFor();
   await number(page).fill(issue + '?from=share#fragment');
   await editor.getByText('acme/widgets #I987').waitFor();
@@ -59,11 +59,29 @@ async function create(page) {
   await number(page).scrollIntoViewIfNeeded();
   await capture(page, 'watch-plan');
   assert.deepEqual(await checks(), []);
-  const saved = await submit(page, '添加计划', path, 'POST', 201);
+  const checkOnSave = editor.getByRole('checkbox', { name: /添加时先核对一次/u });
+  assert(await checkOnSave.isChecked());
+  await checkOnSave.uncheck();
+  assert(await button(page, '添加计划').isEnabled());
+  await editor.getByText(/首次到点才记录状态/u).waitFor();
+  await checkOnSave.check();
+  await api('/__e2e/gitee-next/503', 'POST', {});
+  await submit(page, '核对并添加', path, 'POST', 409);
+  const warning = editor.getByRole('alert').filter({ hasText: '未添加计划' });
+  await warning.waitFor();
+  assert(await warning.evaluate(el => el.getBoundingClientRect().top >= el.closest('.panel-form').getBoundingClientRect().top));
+  assert(await button(page, '核对并添加').evaluate(el => el.getBoundingClientRect().bottom <= window.innerHeight));
+  assert.equal(await number(page).inputValue(), 'I987');
+  assert.equal(await editor.getByLabel('任务内容').inputValue(), prompt);
+  assert.deepEqual(await plans(), []);
+  await capture(page, 'watch-failed');
+  const saved = await submit(page, '核对并添加', path, 'POST', 201);
   assert.deepEqual(saved.issueWatch, { number: 'I987' });
   assert.deepEqual(saved.appSource, source);
-  assert(!saved.issueWatchStatus && !saved.lastTaskId);
-  await checkStatus(page).getByText(/等待首次核对/u).waitFor();
+  assert.equal(saved.issueWatchStatus.baseline, 'open');
+  assert(!saved.lastTaskId);
+  await page.getByText(/首次定时核对/u).waitFor();
+  await checkStatus(page).getByText(/#I987 · 待处理/u).waitFor();
   await capture(page, 'watch-ready');
   const observed = await submit(page, '立即核对', path + '/' + saved.id + '/issue-watch/check', 'POST');
   assert.equal(observed.issueWatchStatus.baseline, 'open');
@@ -76,7 +94,7 @@ async function create(page) {
   assert(Date.parse(unchanged.nextRunAt) > Date.parse(observed.nextRunAt));
   assert(!unchanged.lastTaskId);
   assert.equal((await state()).models.length, 0);
-  assert.deepEqual(await checks(), Array(2).fill('/repos/acme/widgets/issues/I987'));
+  assert.deepEqual(await checks(), Array(4).fill('/repos/acme/widgets/issues/I987'));
 }
 
 async function changed(page) {
@@ -161,10 +179,41 @@ async function verify(page) {
   }
 }
 
+async function deferred(page) {
+  const before = await checks();
+  const count = (await plans()).length;
+  await page.locator('#chat-composer').fill(prompt);
+  await button(page, '只读引用').click();
+  await button(page, '跟进状态').click();
+  const editor = form(page);
+  await editor.getByLabel('名称').fill('到点再核对');
+  await editor.getByLabel('执行计划').selectOption('interval');
+  await editor.locator('input[type=number]').fill('120');
+  await editor.getByRole('checkbox', { name: /添加时先核对一次/u }).uncheck();
+  await page.route('**' + path, async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const saved = await route.fetch();
+    assert.equal(saved.status(), 201);
+    return route.abort('connectionreset');
+  }, { times: 1 });
+  await button(page, '添加计划').click();
+  const saved = await submit(page, '重试添加', path, 'POST', 201);
+  assert(!saved.issueWatchStatus && !saved.lastTaskId);
+  assert.equal((await plans()).length, count + 1);
+  await checkStatus(page).getByText(/等待首次核对/u).waitFor();
+  await capture(page, 'watch-deferred');
+  assert.deepEqual(await checks(), before);
+  const manual = await submit(page, '立即核对', path + '/' + saved.id + '/issue-watch/check', 'POST');
+  assert.equal(manual.issueWatchStatus.baseline, 'closed');
+  assert.equal(manual.nextRunAt, saved.nextRunAt);
+  assert.equal((await state()).models.length, 1);
+}
+
 await api('/api/connectors/gitee/install', 'POST', { fields: { token: 'test-market-access' } });
 await grant([project], []);
 await runBrowser([
   ['create', 1280, 840, 'light', create],
   ['changed', 375, 667, 'dark', changed],
   ['verify', 1440, 900, 'light', verify],
+  ['deferred', 375, 812, 'light', deferred],
 ]);

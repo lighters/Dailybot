@@ -189,6 +189,11 @@ type RoutinePatch = {
   /** `null` returns a mail-triggered plan to a schedule, which the patch must then carry. */
   trigger?: unknown;
 };
+type RoutineCreate = {
+  name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string; source?: RoutineSource;
+  until?: string; notifyOnlyOnChange?: boolean; saveResults?: boolean; skillId?: string; skillName?: string; trigger?: unknown;
+  goal?: RoutineGoalChoice; appSource?: AppSource; issueWatch?: IssueWatch;
+};
 /** Product schedule/knowledge ownership stays outside Pi; admitted runs recover through Pi. */
 export class WorkspaceService {
   lastTickAt: Date | null = null;
@@ -311,7 +316,7 @@ export class WorkspaceService {
     const { appSourceReceipt } = this.tasks.freezeConnectorContext(botId, appSource);
     return { appSource, appSourceReceipt, ...(inherited ? { inheritedAppSource: true as const } : {}) };
   }
-  private createInternal(
+  private prepareRoutine(
     botId: string,
     input: {
       name: string; prompt: string; schedule?: RoutineSchedule; intervalMinutes?: number; source?: RoutineSource; until?: string;
@@ -341,17 +346,30 @@ export class WorkspaceService {
       ...(trigger ? { trigger } : { nextRunAt: nextOccurrence(schedule, Date.now()) }), createdAt: now, updatedAt: now,
       promptUpdatedAt: now };
     if (input.issueWatch !== undefined) record.issueWatch = validatedIssueWatch(input.issueWatch, record.appSource, schedule);
-    this.store.put('bot-routine', record.id, record); return record;
+    return record;
+  }
+  /** Only the explicit form can opt in to one state-only read before a new plan is saved. */
+  async createFromForm(botId: string, input: RoutineCreate & { checkOnSave?: boolean }) {
+    if (!input.checkOnSave) return this.createRoutine(botId, input);
+    text(input.requestId, '请求标识', 160);
+    if (this.store.onceResult(`routine:${input.requestId}`)) return this.saveRoutine(botId, input, undefined, 'replay');
+    if (!input.appSource || !input.issueWatch || !this.issueWatches) {
+      throw new AppError('首次核对需要选择一个 Gitee 仓库和 Issue。');
+    }
+    const draft = this.prepareRoutine(botId, input);
+    // No database transaction spans a network call. Save validates the form and its grants again.
+    return this.issueWatches.initial(input.requestId, draft, check => this.saveRoutine(botId, input, undefined, check));
   }
   createRoutine(
     botId: string,
-    input: {
-      name: string; prompt: string; intervalMinutes?: number; schedule?: RoutineSchedule; requestId: string; source?: RoutineSource;
-      until?: string; notifyOnlyOnChange?: boolean; saveResults?: boolean; skillId?: string; skillName?: string; trigger?: unknown;
-      goal?: RoutineGoalChoice; appSource?: AppSource; issueWatch?: IssueWatch;
-    },
+    input: RoutineCreate,
     /** Checked inside the once, so a replay of a plan already made returns it whatever changed since. */
     admit: () => void = () => undefined
+  ) {
+    return this.saveRoutine(botId, input, admit);
+  }
+  private saveRoutine(
+    botId: string, input: RoutineCreate, admit?: () => void, initial?: IssueCheck | 'replay',
   ) {
     text(input.requestId, '请求标识', 160);
     // Validation and wall-clock checks happen only for the original operation, never its replay.
@@ -359,6 +377,7 @@ export class WorkspaceService {
       botId, name: input.name, prompt: input.prompt, schedule: input.schedule, minutes: input.intervalMinutes, source: input.source,
       ...(input.appSource !== undefined ? { appSource: input.appSource } : {}),
       ...(input.issueWatch !== undefined ? { issueWatch: input.issueWatch } : {}),
+      ...(initial ? { checkOnSave: true } : {}),
       ...(input.trigger !== undefined ? { trigger: input.trigger } : {}),
       ...(input.until !== undefined ? { until: input.until } : {}),
       ...(input.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: input.notifyOnlyOnChange } : {}),
@@ -369,10 +388,16 @@ export class WorkspaceService {
     };
     // A name resolves inside the once: a replay after the skill was renamed or archived returns the plan it made.
     return this.store.once(`routine:${input.requestId}`, JSON.stringify(signature), () => {
-      admit();
+      if (initial === 'replay') throw new AppError('计划回执已变化，请先刷新计划列表。', 409);
+      admit?.();
       const skill = input.skillName !== undefined ? this.createSkill(input.skillName) : {};
-      const routine = this.createInternal(botId, { ...input, ...skill });
+      const routine = this.prepareRoutine(botId, { ...input, ...skill });
+      this.store.put('bot-routine', routine.id, routine);
       if (input.goal) this.linkNewRoutine(routine, input.goal);
+      if (initial) {
+        recordIssueCheck(this.store, routine.id, initial);
+        return withIssueStatus(this.store, routine);
+      }
       return routine;
     });
   }
@@ -703,11 +728,12 @@ export class WorkspaceService {
         receipt = { action: 'list', list, summary: list.length ? lines.join('\n') : '当前没有计划' };
       }
       else if (args.action === 'create') {
-        const routine = this.createInternal(bot.botId, {
+        const routine = this.prepareRoutine(bot.botId, {
           name: args.name!, prompt: args.prompt!, schedule: args.schedule, ...(args.until !== undefined ? { until: args.until } : {}),
           ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
           ...this.createSkill(args.skillName),
         });
+        this.store.put('bot-routine', routine.id, routine);
         receipt = {
           action: 'create', routineId: routine.id, routine,
           summary: `已创建「${routine.name}」：${describePlan(routine)}${this.planNote(routine)}`,

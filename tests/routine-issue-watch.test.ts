@@ -60,6 +60,72 @@ const due = () => Date.parse(current().nextRunAt!);
 const tick = () => app.workspace.tick(due());
 const call = `GET https://gitee.com${path}`;
 
+async function checkedForm() {
+  const api = server = await createHttpServer(app);
+  const url = `/api/bots/${botId}/routines`;
+  return (input: object = {}) => api.inject({ method: 'POST', url, payload: { ...plan, checkOnSave: true, ...input } });
+}
+
+test('an initial check commits the observed baseline and plan once, without spending a model request', async () => {
+  const create = await checkedForm();
+  const result = await create({ issueWatchStatus: { baseline: 'closed', state: 'closed' } });
+  expect(result.statusCode, result.body).toBe(201);
+  const saved = result.json<BotRoutine>();
+  expect(saved.issueWatchStatus).toEqual({ state: 'open', baseline: 'open', checkedAt: expect.any(String) });
+  expect(current().issueWatchStatus).toEqual(saved.issueWatchStatus);
+  expect(requests).toEqual([call]);
+  expect(app.tasks.list()).toHaveLength(0);
+  expect(app.store.calls()).toBe(0);
+  // Even if the first response was lost, retrying after an immediate upstream change cannot reset the baseline.
+  respond = () => Response.json({ ...issue, state: 'closed' });
+  expect((await create()).json()).toEqual(saved);
+  expect((await create({ checkOnSave: false })).statusCode).toBe(409);
+  expect((await create({ prompt: '另一个请求' })).statusCode).toBe(409);
+  expect(requests).toEqual([call]);
+  await tick();
+  const [task] = app.tasks.list();
+  expect(task.routineExecution?.issueChange).toMatchObject({ from: 'open', to: 'closed', number: issue.number });
+  expect(requests).toEqual([call, call]);
+});
+
+test('a failed initial check leaves no watch or receipt and the exact form can be retried', async () => {
+  const create = await checkedForm();
+  for (const input of [
+    { issueWatch: undefined }, { appSource: undefined }, { schedule: { kind: 'once', at: new Date(Date.now() + 60_000).toISOString() } },
+  ]) expect((await create(input)).statusCode).toBeGreaterThanOrEqual(400);
+  expect(requests).toEqual([]);
+  respond = () => new Response('', { status: 503 });
+  const unavailable = await create();
+  expect(unavailable.statusCode).toBe(409);
+  expect(unavailable.body).toContain('未添加计划');
+  respond = () => Response.json({ ...issue, id: undefined });
+  expect((await create()).statusCode).toBe(409);
+  expect(app.workspace.details(botId).routines).toHaveLength(0);
+  expect(app.tasks.list()).toHaveLength(0);
+  respond = () => Response.json(issue);
+  expect((await create()).statusCode).toBe(201);
+  expect(current().issueWatchStatus?.baseline).toBe('open');
+});
+
+test('a slow first read cannot create a routine or establish a baseline after revocation', async () => {
+  const create = await checkedForm();
+  const { entered, release } = holdCheck();
+  const first = create().then(result => result);
+  await entered;
+  try {
+    expect(app.workspace.details(botId).routines).toHaveLength(0);
+    expect((await create()).statusCode).toBe(409);
+    expect(requests).toEqual([call]);
+    await app.connectors.setGrant(botId, 'gitee', [other.resource]);
+  } finally {
+    release();
+  }
+  expect((await first).statusCode).toBe(409);
+  expect(app.workspace.details(botId).routines).toHaveLength(0);
+  expect(app.store.onceResult(`routine:${plan.requestId}`)).toBeUndefined();
+  expect(app.tasks.list()).toHaveLength(0);
+});
+
 test('only the form enables a scoped, recurring Issue check and a replay cannot change its target', async () => {
   const api = server = await createHttpServer(app);
   const url = `/api/bots/${botId}/routines`;

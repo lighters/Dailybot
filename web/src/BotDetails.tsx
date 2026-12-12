@@ -378,6 +378,11 @@ export function BotDetails(props: BotDetailsProps) {
   const [draftSource, setDraftSource] = useState(routineDraft?.source);
   const [planApp, setPlanApp] = useState(routineDraft?.appSource);
   const [watchInput, setWatchInput] = useState(routineDraft?.issueWatch?.number);
+  const [checkOnSave, setCheckOnSave] = useState(true);
+  const createActions = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (error && !busy) createActions.current?.scrollIntoView({ block: 'end', behavior: 'instant' });
+  }, [error, busy]);
   const [selectingApp, setSelectingApp] = useState(false);
   const [interval, setIntervalMinutes] = useState(1440);
   const [editingRoutine, setEditingRoutine] = useState<Routine>();
@@ -589,6 +594,7 @@ export function BotDetails(props: BotDetailsProps) {
     setSource(r?.source);
     setPlanApp(r?.appSource);
     setWatchInput(r?.issueWatch?.number);
+    setCheckOnSave(true);
     setSelectingApp(false);
     setDraftSource(undefined);
     const schedule = r?.schedule;
@@ -759,6 +765,7 @@ export function BotDetails(props: BotDetailsProps) {
           {created.appSourceReceipt && <small>
             每次只读 · <bdi>{created.appSourceReceipt.service} · {created.appSourceReceipt.title}</bdi>
           </small>}
+          {created.issueWatch && created.nextRunAt && <small>首次定时核对 · {upcomingTime(created.nextRunAt)}（上海）</small>}
           {created.goal && <>创建时关联了目标「{created.goal.title}」，每次交付「{created.goal.deliverable}」。</>}
         </span>
         {!props.draftNavigation && (
@@ -788,6 +795,8 @@ export function BotDetails(props: BotDetailsProps) {
     const lockedApp = Boolean(source && (editingRoutine ? editingRoutine.inheritedAppSource : routineDraft?.appSource));
     const scopeChanged = editingRoutine && !sameAppSource(planApp, editingRoutine.appSource);
     const watching = watchInput !== undefined;
+    const newWatch = watching && !editingRoutine;
+    const initialCheck = newWatch && checkOnSave;
     const canWatch = planApp?.connectorId === 'gitee' && scheduleMode !== 'once' && scheduleMode !== 'mail';
     const number = watching && canWatch ? issueNumber(watchInput, planApp.resource) : undefined;
     const invalidWatch = watching && !number;
@@ -809,7 +818,7 @@ export function BotDetails(props: BotDetailsProps) {
           <strong className="panel-top-title">{editingRoutine ? '编辑计划' : '添加计划'}</strong>
         </div>
         <div className="panel-form">
-          {errorBox}
+          {(!newWatch || !error || readError) && errorBox}
           {readNote}
           {editingRoutine && (
             <div className="routine-last-run">
@@ -905,7 +914,7 @@ export function BotDetails(props: BotDetailsProps) {
                     await finishRoutine();
                   } else {
                     const goal = goalChoice && { goalId: goalChoice.goalId, expectedRevision: goalChoice.revision };
-                    const input = { ...body, ...(goal ? { goal } : {}) };
+                    const input = { ...body, ...(goal ? { goal } : {}), ...(initialCheck ? { checkOnSave: true } : {}) };
                     await createPlan({
                       request: { ...input, requestId: requestId(routineIntent, JSON.stringify(input)) },
                       reviewedGoal: goalChoice,
@@ -1153,13 +1162,23 @@ export function BotDetails(props: BotDetailsProps) {
                 </fieldset>
               )}
               <p className="details-caption">{ROUTINES_RUN_HERE}</p>
-              <div className="routine-form-actions">
+              {newWatch && <label className="routine-option">
+                <input type="checkbox" checked={checkOnSave} disabled={busy}
+                  onChange={event => { setCheckOnSave(event.target.checked); setError(''); }}/>
+                <span>添加时先核对一次
+                  <small>{checkOnSave
+                    ? '读取当前状态作为比较起点，不调用模型。核对失败时不添加计划。'
+                    : '首次到点才记录状态，此前的变化不会触发任务。'}</small>
+                </span>
+              </label>}
+              {newWatch && error && !readError && <p role="alert" className="details-error">{errorMessage(error)}</p>}
+              <div className="routine-form-actions" ref={newWatch && !readError ? createActions : undefined}>
                 <button
                   className="details-primary"
                   disabled={!active || busy || !scheduleMode || selectingApp || invalidWatch || staleChoice(goals, goalChoice)
                     || (scheduleMode === 'mail' && (mailFoldersFailed || !mailFolders?.length))}
                 >
-                  {editingRoutine ? '保存计划' : '添加计划'}
+                  {editingRoutine ? '保存计划' : initialCheck ? (busy ? '正在核对…' : '核对并添加') : '添加计划'}
                 </button>
                 <button type="button" disabled={busy} onClick={cancelRoutine}>
                   取消

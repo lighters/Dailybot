@@ -980,13 +980,15 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       response: deliverable.page?.content ?? withDigest(task.response ?? '', task.digest),
     };
   });
-  server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createRoutine']>[1] }>('/api/bots/:id/routines', { schema: { body: {
+  server.post<{ Params: { id: string }; Body: Parameters<Application['workspace']['createFromForm']>[1] }>(
+    '/api/bots/:id/routines', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['name', 'prompt', 'requestId'], properties: {
       name: { type: 'string', minLength: 1, maxLength: PLAN_NAME_MAX },
       prompt: { type: 'string', minLength: 1, maxLength: PLAN_PROMPT_MAX },
       intervalMinutes: { type: 'integer', minimum: 5, maximum: 43200 }, schedule:{type:'object'}, requestId,
       source: routineSourceSchema, appSource: appSourceSchema, until: ROUTINE_UNTIL_SCHEMA, notifyOnlyOnChange: { type: 'boolean' },
       issueWatch: issueWatchSchema,
+      checkOnSave: { type: 'boolean' },
       saveResults: { type: 'boolean' },
       goal: {
         type: 'object', additionalProperties: false, required: ['goalId', 'expectedRevision'],
@@ -994,7 +996,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       },
       skillId: { type: 'string', minLength: 1, maxLength: SKILL_ID_MAX }, trigger: mailTriggerSchema,
     },
-  } } }, async (request, reply) => reply.code(201).send(app.workspace.createRoutine(request.params.id, request.body)));
+  } } }, async (request, reply) => reply.code(201).send(await app.workspace.createFromForm(request.params.id, request.body)));
   // Matches the folder's latest mails against the plan's filters; no task, no model request, no saved state.
   server.post<{ Params: { id: string; routineId: string } }>('/api/bots/:id/routines/:routineId/dry-run', async request =>
     app.workspace.dryRunRoutine(request.params.id, request.params.routineId));

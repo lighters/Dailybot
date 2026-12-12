@@ -70,7 +70,7 @@ export function settleIssueCheck(store: ProductStore, task: TaskRecord) {
 
 /** One read per due time, using exactly the grant that a new plan run would freeze. */
 export class IssueWatchService {
-  private pending = new Map<string, Promise<void>>();
+  private pending = new Map<string, Promise<unknown>>();
   private closed = false;
 
   constructor(private store: ProductStore, private tasks: TaskService, private connectors: ConnectorService) {}
@@ -103,9 +103,26 @@ export class IssueWatchService {
     return job;
   }
 
-  private async read(routine: BotRoutine) {
+  /** Read before admission. There is no row to run until both the plan and the baseline can commit. */
+  initial<T>(requestId: string, draft: BotRoutine, save: (check: IssueCheck) => T) {
+    const key = `new:${requestId}`;
+    if (!this.available(key)) throw new AppError('正在核对 Gitee Issue，请稍后再试。', 409);
+    const job = this.read(draft, true).then(observation => {
+      if (this.closed) throw new AppError(CHANGED, 409);
+      return save({ ...observation, baseline: observation.state, checkedAt: new Date().toISOString() });
+    }, error => {
+      // Unlike a lost response from the save, a failed probe is known not to have created anything.
+      if (error instanceof AppError) throw new AppError(`未添加计划。首次核对失败。${error.message}`, 409);
+      throw error;
+    }).finally(() => this.pending.delete(key));
+    this.pending.set(key, job);
+    return job;
+  }
+
+  private async read(routine: BotRoutine, draft = false) {
     const { botId, appSource, issueWatch } = routine;
-    if (!this.current(routine) || !appSource || !issueWatch || routine.trigger) throw new AppError(CHANGED, 409);
+    const current = () => !this.closed && (draft || !!this.current(routine));
+    if (!current() || !appSource || !issueWatch || routine.trigger) throw new AppError(CHANGED, 409);
     const { number } = validatedIssueWatch(issueWatch, appSource, routine.schedule!);
     const repo = appSource.resource;
     const grant = this.tasks.freezeConnectorContext(botId, appSource).connectorGrants![0];
@@ -119,7 +136,7 @@ export class IssueWatchService {
       return { issueId: item.id, state };
     } catch (error) {
       if (!(error instanceof ConnectorError)) throw error;
-      if (error.kind === 'needs_reauth' && this.current(routine) && this.connectors.matchesBinding('gitee', grant)) {
+      if (error.kind === 'needs_reauth' && current() && this.connectors.matchesBinding('gitee', grant)) {
         this.connectors.markNeedsReauth('gitee');
       }
       const transient = error.kind === 'rate_limited' || error.kind === 'unavailable';
