@@ -73,6 +73,7 @@ try {
     const form = page.locator('.details-form');
     const name = `项目周会 · ${width}`;
     await form.locator('input[maxlength="60"]').fill(name);
+    if (width === 1920) await form.getByLabel('任务内容').fill('请整理本周验收进度与负责人。');
     await form.getByLabel('执行计划', { exact: false }).selectOption('interval');
     await form.locator('input[type=number]').fill('60');
     const choice = form.getByRole('checkbox', { name: /自动保存每次交付/u });
@@ -99,12 +100,46 @@ try {
     assert.equal(document.deliverable.savedByRoutine, true);
     assert.equal(document.deliverable.rootId, result.deliverable.id);
     assert.equal(document.content, actual.response);
+    const planPath = `${plans}/${created.id}`;
+    const patchRequest = () => page.waitForRequest(r => r.method() === 'PATCH' && r.url() === base + planPath);
+    const materials = form.getByRole('radio', { name: '每次读取这个助手的最新资料' });
+    if (width === 1920) {
+      // Recall the source on another client after the editor opened. An unchanged binding must survive.
+      const chat = await read(`/api/bots/${seed.owner}/chat`);
+      const original = chat.messages.find(message => message.role === 'user' && message.taskId === seed.first.taskId);
+      assert(original);
+      const recalled = await page.request.post(`${base}/api/bots/${seed.owner}/messages/${original.id}/recall`, { data: {} });
+      assert.equal(recalled.status(), 200);
+      assert((await recalled.json()).message.recalledAt);
+      await materials.check();
+      await form.getByRole('radio', { name: '固定当时的资料快照' }).check();
+    }
     await choice.uncheck();
-    const off = await receipt(page, 'PATCH', `${plans}/${created.id}`, 200, button(form, '保存计划'));
+    const changing = patchRequest();
+    const off = await receipt(page, 'PATCH', planPath, 200, button(form, '保存计划'));
+    assert.equal(Object.hasOwn((await changing).postDataJSON().patch, 'source'), false);
+    assert.deepEqual(off.source, created.source);
+    assert.equal(Boolean(off.saveResults), false);
     assert.equal(off.nextRunAt, created.nextRunAt, 'changing automatic saving must not postpone the next run');
     await row.click();
     assert.equal(await choice.isChecked(), false);
-    await run(page, created.id, false);
+    const next = await run(page, created.id, false);
+    if (width === 1920) {
+      assert.equal(next.actual.sourceContext.prompt, '', 'a retained binding must not restore the recalled request');
+      await materials.check();
+      const rejected = await receipt(page, 'PATCH', planPath, 409, button(form, '保存计划'));
+      assert.match(rejected.error, /请求已撤回/u);
+      await button(form, '解除绑定，改为按当时的聊天执行').click();
+      const releasing = patchRequest();
+      const released = await receipt(page, 'PATCH', planPath, 200, button(form, '保存计划'));
+      assert.equal((await releasing).postDataJSON().patch.source, null);
+      assert.equal(released.source, undefined);
+      const { routines } = await read(`/api/bots/${seed.owner}/details`);
+      const stored = routines.find(plan => plan.id === created.id);
+      assert.equal(stored.source, undefined);
+      assert.equal(Boolean(stored.saveResults), false);
+      report.recalledSource = true;
+    }
     await button(page, '关闭面板').click();
     await rail(page, '.rail-results');
     const saved = page.locator('.results-panel > .result-entry').filter({ hasText: '计划自动保存' });

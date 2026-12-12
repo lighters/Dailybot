@@ -806,8 +806,11 @@ export function BotDetails(props: BotDetailsProps) {
                 e.preventDefault();
                 if (busy || !active || !scheduleMode) return;
                 void mutate(async () => {
-                  const released = editingRoutine?.source && !source;
-                  const sourcePatch = source ? { source } : released ? { source: null } : {};
+                  // Resending a binding requires a fresh, unrecalled source even for unrelated edits.
+                  const original = editingRoutine?.source;
+                  const sourceChanged = source?.taskId !== original?.taskId || source?.materials !== original?.materials
+                    || source?.title !== original?.title;
+                  const sourcePatch = sourceChanged ? { source: source ?? null } : {};
                   // A once-only plan has no end date; clearing the field on an edit removes the date.
                   const untilPatch = scheduleMode !== 'once' && until ? { until } : editingRoutine?.until ? { until: null } : {};
                   // A mail plan has no schedule of its own; leaving mail for a schedule clears the trigger.
