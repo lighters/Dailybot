@@ -83,6 +83,50 @@ async function gitee(page) {
   assert(after.models.at(-1).evidence);
   assert.deepEqual(after.gitee.slice(ready.gitee.length),
     ['/repos/acme/widgets/issues/I987', '/repos/acme/widgets/issues/I987/comments']);
+  const proof = page.getByRole('group', { name: '应用读取记录' });
+  const original = proof.getByRole('link', { name: '打开 Issue' });
+  assert.equal(await original.getAttribute('href'), issue);
+  await capture(page, 'link-read');
+  // Follow the exact link without letting the E2E leave this browser's local fixtures.
+  let intercepted = '';
+  const intercept = route => {
+    intercepted = route.request().url();
+    return route.fulfill({ contentType: 'text/plain; charset=utf-8', body: 'Synthetic Issue I987' });
+  };
+  await page.context().route('https://gitee.com/**', intercept);
+  const opened = page.waitForEvent('popup');
+  await original.click();
+  const detail = await opened;
+  detail.setDefaultTimeout(8000);
+  await detail.getByText('Synthetic Issue I987').waitFor();
+  assert.equal(intercepted, issue);
+  assert.equal(detail.url(), issue);
+  await detail.close();
+  await page.context().unroute('https://gitee.com/**', intercept);
+  await page.reload();
+  await original.waitFor();
+  await button(page, '保存为成果').click();
+  await page.locator('.page-card-open').first().waitFor();
+  const reader = await page.context().newPage();
+  reader.setDefaultTimeout(8000);
+  await reader.goto(page.url());
+  await reader.locator('.page-card-open').first().click();
+  const pageProof = reader.locator('.page-app-reads');
+  assert.equal(await pageProof.getByRole('link').getAttribute('href'), issue);
+  await capture(reader, 'link-page-proof');
+  const mine = page.locator('.message.user').last();
+  await mine.locator('.message-body').hover();
+  await button(mine, '更多操作').click();
+  await page.getByRole('menuitem', { name: '撤回这条消息' }).click();
+  await button(page.getByRole('alertdialog'), '撤回').click();
+  await hidden(proof);
+  await hidden(page.locator('.message-app-source'));
+  await hidden(pageProof);
+  await hidden(reader.locator('.page-stage'));
+  await reader.close();
+  await page.reload();
+  await page.locator('.reply-to-recalled').waitFor();
+  assert.equal(await proof.count(), 0);
 }
 
 async function interrupted(page) {

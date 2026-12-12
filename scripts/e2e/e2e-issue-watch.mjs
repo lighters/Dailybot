@@ -119,6 +119,8 @@ async function verify(page) {
   const [plan] = await plans();
   await page.locator('.routine-issue-change', { hasText: '#I987 · 待处理 → 已关闭' }).waitFor();
   await page.locator(`#task-message-${plan.lastTaskId}-assistant`, { hasText: '小林' }).waitFor();
+  const proof = page.getByRole('group', { name: '应用读取记录' });
+  assert.equal(await proof.getByRole('link', { name: '打开 Issue' }).getAttribute('href'), issue);
   await capture(page, 'watch-done');
   await grant([], [project]);
   const before = await checks();

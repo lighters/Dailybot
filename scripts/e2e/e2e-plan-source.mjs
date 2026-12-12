@@ -173,6 +173,9 @@ async function followUp(page) {
   await page.locator('.composer-quote button').click();
   await button(page, '恢复常规权限').click();
   await article.locator('.inline-page,.page-card-open').first().click();
+  const proof = page.locator('.page-app-reads');
+  await proof.locator('summary', { hasText: '已读取 Issue 列表' }).waitFor();
+  assert.equal(await proof.getByRole('link').getAttribute('href'), 'https://gitee.com/acme/widgets');
   const input = composer(page);
   await input.fill('修改文档标题');
   await page.locator('.app-source-chip', { hasText: '改稿沿用只读' }).waitFor();
@@ -195,6 +198,7 @@ async function followUp(page) {
   assert.equal(revised.pageReference.action, 'revise');
   assert.deepEqual(revised.appSource, source);
   assert.equal(revised.pageReference.appSourceReceipt, undefined);
+  assert.equal(revised.pageReference.appReadSteps, undefined);
 }
 
 await api('/api/connectors/gitee/install', 'POST', { fields: { token: 'test-market-access' } });

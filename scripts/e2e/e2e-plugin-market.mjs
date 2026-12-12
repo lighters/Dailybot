@@ -47,6 +47,17 @@ async function send(page, id, resource, name, answer, revision = 1) {
   assert.equal(task.appSourceReceipt.service, name);
   await page.locator(`#task-message-${task.taskId}-user .message-app-source`, { hasText: name }).waitFor();
   await page.locator(`#task-message-${task.taskId}-assistant .message-body`, { hasText: answer }).waitFor();
+  const proof = page.locator(`#task-message-${task.taskId}-assistant .app-read-timeline`);
+  await proof.locator('.app-read-label', { hasText: '已读取' }).waitFor();
+  assert((await proof.innerText()).includes(name));
+  const original = proof.getByRole('link');
+  if (id === 'wecom') assert.equal(await original.getAttribute('href'), 'https://doc.weixin.qq.com/doc/doc_1');
+  if (id === 'gitee') assert.equal(await original.getAttribute('href'), 'https://gitee.com/acme/widgets');
+  if (id === 'feishu') assert.equal(await original.count(), 0); // A doc ID alone does not prove a tenant host.
+  await proof.locator('summary').click();
+  await proof.locator('[data-app-read=read]').waitFor();
+  await capture(page, id + '-proof');
+  await proof.locator('summary').click();
   await page.locator('.app-source-chip').waitFor({ state: 'hidden' });
   const { models, sent, unexpected } = await state();
   assert.equal(models.length, before + 1);
