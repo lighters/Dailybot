@@ -17,10 +17,10 @@ async function stopRun(goal: Goal, run: GoalActiveRun): Promise<Feedback> {
   const label = `「${run.routine?.name ?? names[run.kind]}」${shanghaiTime(run.createdAt, true)}`;
   let result: Receipt | undefined;
   try {
-    result = await api<Receipt>(`${path}/cancel`, {});
+    result = await api<Receipt>(`${path}/cancel`, {}, 'POST', AbortSignal.timeout?.(30_000));
   } catch {
     // A lost response is ambiguous. Only the host's current Task can tell whether this specific run stopped.
-    result = await api<Receipt>(path).catch(() => undefined);
+    result = await api<Receipt>(path, undefined, 'GET', AbortSignal.timeout?.(8_000)).catch(() => undefined);
   }
   if (!result || result.taskId !== taskId || result.botId !== goal.botId || result.goalAssignment?.goalId !== goal.goalId) {
     return { taskId, problem: true, text: `未能核实${label}的状态，请重新查看运行记录。` };
@@ -35,8 +35,9 @@ async function stopRun(goal: Goal, run: GoalActiveRun): Promise<Feedback> {
 /** Pausing a goal only affects future work. Stop one identified admission through the ordinary task cancellation path. */
 export function GoalActiveRuns({ goal, active, refresh, onOpenRun }: Props) {
   const [armed, setArmed] = useState<string>();
-  const [busy, setBusy] = useState<string>();
-  const [feedback, setFeedback] = useState<Feedback>();
+  const inFlight = useRef(new Set<string>());
+  const [busy, setBusy] = useState<string[]>([]);
+  const [feedback, setFeedback] = useState<Feedback[]>([]);
   const mounted = useRef(false);
   const receipt = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -44,29 +45,35 @@ export function GoalActiveRuns({ goal, active, refresh, onOpenRun }: Props) {
     return () => { mounted.current = false; };
   }, []);
   async function confirm(run: GoalActiveRun) {
-    setBusy(run.taskId);
+    const { taskId } = run;
+    if (inFlight.current.has(taskId)) return;
+    inFlight.current.add(taskId);
+    setBusy([...inFlight.current]);
     setArmed(undefined);
+    setFeedback(previous => previous.filter(item => item.taskId !== taskId && active?.some(row => row.taskId === item.taskId)));
     const result = await stopRun(goal, run);
+    inFlight.current.delete(taskId);
     if (!mounted.current) return;
-    setBusy(undefined);
-    setFeedback(result);
+    setBusy([...inFlight.current]);
+    setFeedback(previous => [...previous, result]);
     refresh();
     requestAnimationFrame(() => receipt.current?.focus({ preventScroll: true }));
   }
-  const current = feedback?.problem && active && !active.some(run => run.taskId === feedback.taskId)
-    ? { text: '任务状态已更新，请查看运行记录。', problem: false } : feedback;
-  if (!active?.length && !current && !busy) return null;
+  // A terminal receipt can arrive before the progress refresh removes its row.
+  const settled = new Set(feedback.filter(item => !item.problem).map(item => item.taskId));
+  const visible = active?.filter(run => !settled.has(run.taskId));
+  if (!visible?.length && !feedback.length && !busy.length) return null;
   return (
     <section className="goal-active" aria-label="进行中的任务">
-      {active && active.length > 0 && (
+      {visible && visible.length > 0 && (
         <>
-          <h3>尚未结束的任务 · {active.length}</h3>
+          <h3>尚未结束的任务 · {visible.length}</h3>
           <p className="details-caption">暂停或结束目标不会中断已接到的任务。停止本次也会停止它交办的工作，已经执行的操作会保留。</p>
           <div className="panel-card">
-            {active.map(run => {
+            {visible.map(run => {
               const asking = armed === run.taskId;
-              const stopping = busy === run.taskId || run.status === 'stopping';
-              const retry = feedback?.problem && feedback.taskId === run.taskId;
+              const checking = busy.includes(run.taskId);
+              const retry = run.status === 'stopping' || feedback.some(item => item.problem && item.taskId === run.taskId);
               return (
                 <article className="panel-row goal-active-row" key={run.taskId} data-task-id={run.taskId}
                   aria-label={`${run.routine?.name ?? names[run.kind]} · ${shanghaiTime(run.createdAt, true)}`}>
@@ -81,13 +88,13 @@ export function GoalActiveRuns({ goal, active, refresh, onOpenRun }: Props) {
                       : <SettingsButton onClick={() => onOpenRun(goal.botId, run.taskId)}>查看记录</SettingsButton>}
                     <SettingsButton
                       type="button" className={asking ? 'danger' : undefined}
-                      disabled={Boolean(busy) || (stopping && !retry && !asking)}
+                      disabled={checking}
                       onClick={() => {
                         if (asking) void confirm(run);
-                        else { setArmed(run.taskId); setFeedback(undefined); }
+                        else setArmed(run.taskId);
                       }}
                     >
-                      {asking ? '确认停止' : retry ? '重试停止' : stopping ? '正在停止…' : '停止本次'}
+                      {checking ? '正在核对…' : asking ? '确认停止' : retry ? '重试停止' : '停止本次'}
                     </SettingsButton>
                   </div>
                 </article>
@@ -96,11 +103,17 @@ export function GoalActiveRuns({ goal, active, refresh, onOpenRun }: Props) {
           </div>
         </>
       )}
-      {busy && <p className="details-caption" role="status">正在核对停止结果…</p>}
-      {current && (
-        <p ref={receipt} tabIndex={-1} className={current.problem ? 'error' : 'details-caption'}
-          role={current.problem ? 'alert' : 'status'}>{current.text}</p>
-      )}
+      {busy.length > 0 && <p className="details-caption" role="status">正在核对停止结果…</p>}
+      {feedback.map((item, index) => {
+        const changed = item.problem && active && !active.some(run => run.taskId === item.taskId);
+        const problem = item.problem && !changed;
+        return (
+          <p key={item.taskId} ref={index === feedback.length - 1 ? receipt : undefined} tabIndex={-1}
+            className={problem ? 'error' : 'details-caption'} role={problem ? 'alert' : 'status'}>
+            {changed ? '任务状态已更新，请查看运行记录。' : item.text}
+          </p>
+        );
+      })}
     </section>
   );
 }

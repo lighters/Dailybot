@@ -99,8 +99,10 @@ try {
     await active.evaluate(node => node.scrollIntoView({ block: 'center' }));
     assert.equal(await active.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
     await page.screenshot({ path: join(out, `stop-one-run-${width}.png`) });
+    const gate = Promise.withResolvers();
     if (width === 1280) {
       await page.route(url, async route => {
+        await gate.promise;
         const reply = await route.fetch();
         assert.equal((await reply.json()).status, 'cancelled');
         await route.abort('failed');
@@ -113,6 +115,20 @@ try {
       }, { times: 1 });
     }
     await confirm.click();
+    if (width === 1280) {
+      try {
+        // A slow stop must lock only the selected task, including while confirming a different one.
+        const checking = button(row, '正在核对…');
+        assert(await checking.isDisabled());
+        await button(peer, '停止本次').click();
+        await button(peer, '确认停止').waitFor();
+        await button(peer, '取消').click();
+        assert(await checking.isDisabled());
+        assert.deepEqual(posts, [url]);
+      } finally {
+        gate.resolve();
+      }
+    }
     const feedback = active.getByRole('status').filter({ hasText: width === 1920 ? '在停止前已完成' : '已停止' });
     await feedback.waitFor({ timeout: 36_000 });
     await row.waitFor({ state: 'detached' });
