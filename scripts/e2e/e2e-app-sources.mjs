@@ -38,6 +38,50 @@ async function onboard(page) {
   });
 }
 
+async function materials(page) {
+  const input = page.locator('#chat-composer');
+  const starter = name => button(page.locator('.starter-actions'), name);
+  const own = '今日进展：已完成联调，明天试用。';
+  await input.fill(own);
+  await starter('整理会议纪要').click();
+  const edited = await input.inputValue();
+  assert(edited.startsWith(own) && edited.includes('决策、待办') && !edited.includes('【'));
+  await page.locator('.composer-plus').click();
+  await page.getByRole('menuitem', { name: /常用任务/ }).click();
+  await button(page.locator('.starter-chips'), '准备会前简报').click();
+  assert((await input.inputValue()).startsWith(edited));
+  assert((await input.inputValue()).includes('准备会前简报'));
+  await input.fill('');
+  await starter('整理会议纪要').click();
+  assert((await input.inputValue()).includes('【粘贴会议记录】'));
+  assert(await button(page, '发送消息').isDisabled());
+  await page.setInputFiles('input[aria-label="选择要添加的资料文件"]',
+    { name: '周会.txt', mimeType: 'text/plain', buffer: Buffer.from(own) });
+  const attachment = page.locator('.attachment-chips li');
+  await attachment.waitFor();
+  assert(!(await input.inputValue()).includes('【'));
+  assert(await button(page, '发送消息').isEnabled());
+  await capture(page, 'starter-file');
+  await attachment.locator('button', { hasText: '移除' }).click();
+  await waitHidden(attachment);
+  await input.fill('');
+  await starter('准备会前简报').click();
+  await page.locator('[data-welcome-app=gitee]').click();
+  const gitee = row(page, 'gitee');
+  await gitee.getByLabel('本次只读的资料').selectOption('acme/widgets');
+  await button(gitee, '附到草稿').click();
+  await page.locator('.app-source-chip', { hasText: 'acme/widgets' }).waitFor();
+  const draft = await input.inputValue();
+  assert(draft.includes('准备会前简报') && !draft.includes('【'));
+  assert(await button(page, '发送消息').isEnabled());
+  await input.fill('');
+  await starter('跟进未完成的行动项').click();
+  assert(!(await input.inputValue()).includes('【'));
+  assert(await button(page, '发送消息').isEnabled());
+  await capture(page, 'starter-app');
+  assert.equal((await api(`${endpoint}/chat`)).tasks.length, 0);
+}
+
 async function keyboard(page) {
   const composer = page.locator('#chat-composer');
   const menu = page.locator('.composer-sources');
@@ -155,6 +199,7 @@ async function interrupted(page) {
 
 await runBrowser([
   ['first', 1280, 800, 'light', onboard],
+  ['materials', 375, 812, 'light', materials],
   ['keyboard', 1440, 900, 'dark', keyboard],
   ['phone', 375, 812, 'light', touch],
   ['switch', 1280, 720, 'light', interrupted],

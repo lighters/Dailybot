@@ -81,6 +81,7 @@ export type ChatMessagesProps = {
   /** Loads the page of messages before the ones shown, while the API can return more. */
   onShowEarlier?: () => void;
   onDraft: (value: string, source?: TaskRecord['appSource']) => void;
+  onStarter?: (value: string) => void;
   /** Adds a line after what the composer already holds. */
   onAddDraft?: (value: string) => void;
   onOpenBot: (botId: string) => void;
@@ -849,7 +850,7 @@ export function ChatMessages(props: ChatMessagesProps) {
         <Welcome
           bot={bot}
           showOnboardingWelcome={showOnboardingWelcome}
-          onDraft={props.onDraft}
+          onDraft={props.onStarter ?? props.onDraft}
           onAddDraft={props.onAddDraft}
           onOpenMarket={props.onOpenMarket}
           hasDraft={props.hasDraft}

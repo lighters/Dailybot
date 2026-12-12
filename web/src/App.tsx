@@ -58,7 +58,7 @@ import { ChatMessages, ConversationUpdates, type ReturnSummary, type Chat } from
 import { taskOutcome, type PresentedTask } from './task-outcome';
 import { isNearBottom } from './chat-timeline';
 import { modelStatus, ModelStatusNote, SimulationStrip } from './ModelStatusNote';
-import { firstPlaceholder, startersFor, withAppMaterial } from './starters';
+import { firstPlaceholder, starterDraft, startersFor, withMaterial } from './starters';
 import { LibraryContextLine, type ContextNote } from './LibraryContextLine';
 import { ACCEPTED_FILES, readLibraryFile } from './library-import';
 import { LIBRARY_CONTEXT_NOTES, selectContextNotes } from '../../src/contracts/library-context';
@@ -1147,6 +1147,8 @@ export function App() {
   const shownSource = appSource === undefined ? inherited : appSource;
   const issueWatch = useMemo(() => issueInDraft(draft, appSource), [draft, appSource]);
   const contextNotesForNextMessage = selectContextNotes(library, selectedNoteIds, LIBRARY_CONTEXT_NOTES - attachments.length);
+  const hasMaterial = Boolean(shownSource || attachments.length || (selectedNoteIds && contextNotesForNextMessage.length));
+  const startTask = (value: string) => insertDraft(starterDraft(draft, value, hasMaterial));
   function reviewPage(page: Deliverable) {
     openPanel('results');
     setReviewResult(page);
@@ -1198,6 +1200,10 @@ export function App() {
       if (currentContextVisit(id, visit)) {
         invalidateContextReads();
         setAttachments(previous => previous.some(item => item.id === attached.id) ? previous : [...previous, attached]);
+        // A file read can finish after a user edits or changes the source. Use the latest draft for this visit.
+        const live = displayedDraft.current;
+        const ready = withMaterial(live.text);
+        if (ready !== live.text) applyDraft(ready, live.noteIds, live.appSource);
       }
     } catch (e) {
       if (currentContextVisit(id, visit)) setError((e as Error).message);
@@ -2017,7 +2023,7 @@ export function App() {
     input: composerInput, draft, source: appSource,
     onMarket: (id, cleaned, domain) => openMarket(id, cleaned, undefined, domain),
     onChoose(source, text, caret) {
-      applyDraft(withAppMaterial(text), selectedNoteIds, source);
+      applyDraft(withMaterial(text), selectedNoteIds, source);
       setDelegationOpen(false);
       requestAnimationFrame(() => {
         if (selectedRef.current !== selected || settingsRef.current) return;
@@ -2054,7 +2060,7 @@ export function App() {
         closeSettings();
         if (window.innerWidth <= MOBILE_MAX_WIDTH) setPanel(undefined);
         // Attaching an app keeps an existing request verbatim. Skills add instructions after the draft.
-        if (source) insertDraft(marketDraft.trim() ? withAppMaterial(marketDraft) : prompt, source);
+        if (source) insertDraft(marketDraft.trim() ? withMaterial(marketDraft) : prompt, source);
         else addDraft(prompt);
       },
     } : undefined,
@@ -2235,6 +2241,7 @@ export function App() {
             retryingTaskId={retryingTaskId}
             onDraft={insertDraft}
             onAddDraft={addDraft}
+            onStarter={startTask}
             onOpenBot={switchBot}
             onOpenRoutines={() => openPanel('assistant')}
             onRetry={id => void retryReply(id)}
@@ -2249,7 +2256,7 @@ export function App() {
             onboardingSkipped={onboardingSkipped}
             onSkipOnboarding={handleSkipOnboarding}
             onOpenMarket={current.status === 'active' && !sending ? openMarket : undefined}
-            hasDraft={!!draft.trim()}
+            hasDraft={!!draft.trim() || hasMaterial}
             deliverables={botDeliverables}
             onOpenPage={openChatPage}
             onSaveResult={current.status === 'active' ? saveResult : undefined}
@@ -2329,7 +2336,7 @@ export function App() {
         {current && prior?.appSource && (sourceConflict || shownSource === undefined) && (
           <PriorAppSource
             source={prior.appSource} receipt={prior.appSourceReceipt} conflict={sourceConflict} disabled={sending}
-            onChoose={() => { setDelegationOpen(false); insertDraft(draft, prior.appSource); }}
+            onChoose={() => { setDelegationOpen(false); insertDraft(withMaterial(draft), prior.appSource); }}
           />
         )}
         {current && shownSource !== undefined && !sourceConflict && (
@@ -2368,7 +2375,7 @@ export function App() {
             notes={library}
             selected={contextNotesForNextMessage.map(note => note.id)}
             limit={LIBRARY_CONTEXT_NOTES - attachments.length}
-            onChange={noteIds => updateDraft(draft, noteIds)}
+            onChange={noteIds => updateDraft(noteIds?.length ? withMaterial(draft) : draft, noteIds)}
             onClose={() => setChooserOpen(false)}
           />
         )}
@@ -2376,7 +2383,7 @@ export function App() {
           <div ref={startersBox} className="starter-chips" aria-label="常用任务">
             {startersFor(current).map((starter, index) => (
               // Opened from the + menu: the keyboard starts on the first task rather than back on the + button.
-              <button key={starter.label} autoFocus={index === 0} onClick={() => { insertDraft(starter.draft); setStartersOpen(false); }}>
+              <button key={starter.label} autoFocus={index === 0} onClick={() => { startTask(starter.draft); setStartersOpen(false); }}>
                 <Icon name={starter.icon}/>{starter.label}
               </button>
             ))}

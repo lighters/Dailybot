@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BotDefinition } from '../src/contracts/domain';
 import { ChatMessages, type ChatMessagesProps } from '../web/src/ChatMessages';
-import { firstPlaceholder, startersFor, withAppMaterial, workExamples } from '../web/src/starters';
+import { firstPlaceholder, starterDraft, startersFor, withMaterial, workExamples } from '../web/src/starters';
 
 function bot(patch: Partial<BotDefinition> = {}): BotDefinition {
   return {
@@ -32,10 +32,36 @@ describe('starter tasks', () => {
     for (const { request, field } of workExamples) {
       const draft = `${request}\n\n${field}`;
       expect(firstPlaceholder(draft)).toEqual([request.length + 2, draft.length]);
-      expect(withAppMaterial(draft)).toBe(request);
-      expect(withAppMaterial(draft + ' 补充背景')).toBe(draft + ' 补充背景');
-      expect(withAppMaterial(request + '\n\n我的材料')).toBe(request + '\n\n我的材料');
+      expect(withMaterial(draft)).toBe(request);
+      expect(withMaterial(draft + ' 补充背景')).toBe(draft + ' 补充背景');
+      expect(withMaterial(request + '\n\n我的材料')).toBe(request + '\n\n我的材料');
     }
+  });
+
+  it('uses supplied material for exact starter inputs only; goals and topics still need an answer', () => {
+    for (const role of [bot({ name: '会议助手' }), bot({ name: '研究助手' }), bot({ isMain: true }), bot()]) {
+      for (const { draft } of startersFor(role)) {
+        const ready = starterDraft('', draft, true);
+        expect(withMaterial(draft)).toBe(ready);
+        if (draft.includes('【粘贴')) {
+          expect(firstPlaceholder(ready)).toBeUndefined();
+          expect(ready).not.toContain('下面');
+        } else expect(ready).toBe(draft);
+        expect(withMaterial('补充要求\n' + draft)).toBe('补充要求\n' + draft);
+      }
+    }
+  });
+
+  it('can switch untouched examples but never replaces user-entered text or appends a duplicate', () => {
+    const [brief, minutes] = startersFor(bot({ isMain: true }));
+    expect(starterDraft('', brief.draft, false)).toBe(brief.draft);
+    expect(starterDraft(brief.draft, minutes.draft, false)).toBe(minutes.draft);
+    const own = '明天启动，待确认时间。';
+    const combined = starterDraft(own, minutes.draft, false);
+    expect(combined).toBe(own + '\n\n' + withMaterial(minutes.draft));
+    expect(starterDraft(combined, minutes.draft, false)).toBe(combined);
+    const edited = brief.draft + ' 还需核对人数。';
+    expect(starterDraft(edited, minutes.draft, true).startsWith(edited)).toBe(true);
   });
 
   it('locate the first placeholder so it can be selected and replaced', () => {
