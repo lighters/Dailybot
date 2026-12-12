@@ -1,6 +1,6 @@
 // Explicit skill + source. All data stays inside the runner, including app and model responses.
 import assert from 'node:assert/strict';
-import { api, button, capture, market, row, runBrowser } from './market-browser.mjs';
+import { api, base, button, capture, market, row, runBrowser } from './market-browser.mjs';
 
 const main = (await api('/api/bots')).bots.find(bot => bot.isMain);
 const endpoint = `/api/bots/${main.botId}`;
@@ -93,6 +93,36 @@ async function weekly(page) {
   assert.deepEqual(unexpected, []);
 }
 
+async function revoke(page) {
+  await page.goto(base + '/#settings/permissions');
+  const dialog = page.getByRole('alertdialog');
+  const confirm = async (revision, status) => {
+    const saved = page.waitForResponse(r => r.url().endsWith(endpoint + '/connectors/feishu') && r.request().method() === 'PUT');
+    await button(dialog, '撤销').click();
+    const result = await saved;
+    assert.equal(result.status(), status);
+    assert.equal(result.request().postDataJSON().expectedConnectionRevision, revision);
+    await dialog.waitFor({ state: 'hidden' });
+  };
+  await button(page, /撤销.*飞书.*周会群/u).click();
+  await dialog.waitFor();
+  // Another window moves to Lark, grants the same group and document ids under that new identity.
+  const old = await grants('feishu');
+  await api('/api/connectors/feishu/install', 'POST', { fields: {
+    app_id: 'cli_test', app_secret: 'feishu-secret-xyz', domain: 'larksuite.com',
+  } });
+  await api(endpoint + '/connectors/feishu', 'PUT', { resources: old, expected: await grants('feishu'), expectedConnectionRevision: 2 });
+  await confirm(1, 409);
+  assert.deepEqual(await grants('feishu'), old);
+  await page.getByText(/连接已更新，请刷新后重新核对授权/u).waitFor();
+  const next = button(page, /撤销.*Lark.*周会群/u);
+  await next.waitFor();
+  await capture(page, 'review-new-account');
+  await next.click();
+  await confirm(2, 200);
+  assert.deepEqual(await grants('feishu'), [`page:${doc}`]);
+}
+
 await api('/api/connectors/gitee/install', 'POST', { fields: { token: 'test-market-access' } });
 await api('/api/connectors/feishu/install', 'POST', { fields: {
   app_id: 'cli_test', app_secret: 'feishu-secret-xyz', domain: 'feishu.cn',
@@ -100,4 +130,6 @@ await api('/api/connectors/feishu/install', 'POST', { fields: {
 for (const [id, resources] of [['feishu', [`page:${doc}`]], ['gitee', ['acme/widgets', 'acme/docs']]]) {
   await api(`${endpoint}/connectors/${id}`, 'PUT', { resources, expected: [], expectedConnectionRevision: 1 });
 }
-await runBrowser([['group', 375, 812, 'light', group], ['weekly', 1280, 800, 'dark', weekly]]);
+await runBrowser([
+  ['group', 375, 812, 'light', group], ['weekly', 1280, 800, 'dark', weekly], ['revoke', 1280, 800, 'light', revoke],
+]);
