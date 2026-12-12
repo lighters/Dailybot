@@ -120,6 +120,10 @@
 .routine-runs ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
 .routine-runs li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
 .routine-runs li>button{margin-left:auto;font-size:var(--font-caption);color:var(--accent-text)}
+.run-source{
+  display:block;flex-basis:100%;min-width:0;max-width:100%;overflow-wrap:anywhere;
+  font-size:var(--font-caption);line-height:1.5;color:var(--text-3)
+}
 .details-entry .routine-execution{margin:9px 0 6px}
 .library-file-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
 .library-import-hint{font-size:var(--font-caption);margin:7px 0 15px}

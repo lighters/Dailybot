@@ -2,6 +2,21 @@ import { TaskArtifacts } from './TaskArtifacts';
 import { ModelUsageBadge } from './ModelUsage';
 import type { TaskRecord } from '../../src/contracts/domain';
 import { TaskOutcome, RoutineExecution, friendlyTaskError, taskDisplayPrompt, taskOutcome } from './task-outcome';
+import { planSourceLabel } from './PlanAppSource';
+
+/** History describes the grant selected for this task, even after the plan changes or the connection is removed. */
+export function RunSource({ task, current }: { task: TaskRecord; current?: TaskRecord['appSource'] }) {
+  const { appSource, appSourceReceipt } = task;
+  if (task.messageRecalledAt || (!appSource && !current)) return null;
+  if (!appSource) return <span className="run-source">当时未限定应用资料</span>;
+  const previous = current?.connectorId === appSource.connectorId && current.revision !== appSource.revision;
+  return (
+    <span className="run-source">
+      {previous ? '原连接只读' : '当时只读'} · <bdi>{planSourceLabel(appSource, appSourceReceipt)}</bdi>
+    </span>
+  );
+}
+
 export function TaskPanel({
   tasks,
   onCancel,
@@ -18,7 +33,7 @@ export function TaskPanel({
       <h3>
         工作记录 <span>{tasks.length}</span>
       </h3>
-      <p className="small muted">任务和结果会持续保存。</p>
+      <p className="small muted">任务和结果会持续保存。这里显示聊天中已加载的运行记录。</p>
       {tasks.length === 0 ? (
         <div className="task-empty">
           <span>◇</span>
@@ -40,6 +55,7 @@ export function TaskPanel({
             <RoutineExecution task={t} />
             {t.origin === 'delegation' && <div className="delegated-task-label">来自主助手的任务</div>}
             <p>{taskDisplayPrompt(t)}</p>
+            <RunSource task={t} />
             <ModelUsageBadge usage={t.modelUsage} />
             <TaskArtifacts task={t} />
             {taskOutcome(t).reply !== 'failed' && <div className="small muted">{t.phase}</div>}

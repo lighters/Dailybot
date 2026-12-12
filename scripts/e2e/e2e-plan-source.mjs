@@ -112,7 +112,16 @@ async function reselect(page) {
   const changed = await receipt(page, 'PATCH', path + '/' + saved.id, 200, '保存计划');
   assert.equal(changed.appSource.resource, docs);
   await entry(page).locator('.routine-source', { hasText: docs }).waitFor();
+  // After revocation and a plan edit the run still names the original project, not today's selection.
+  await entry(page).locator('.run-source', { hasText: project }).waitFor();
+  const recent = page.locator('.panel-group').filter({ has: page.getByRole('heading', { name: '最近运行' }) });
+  await recent.locator('.run-source', { hasText: project }).waitFor();
+  await button(recent, /^全部 /u).click();
+  await page.locator('.task-entry .run-source', { hasText: project }).waitFor();
+  await button(page, '返回详情').click();
   await entry(page).click();
+  await page.locator('.routine-last-run .run-source', { hasText: project }).waitFor();
+  await capture(page, 'plan-phone-history');
   await button(scope, '更换资料').click();
   await button(scope, '恢复助手常规权限').click();
   assert.equal(await button(page, '现在运行一次').isDisabled(), true);

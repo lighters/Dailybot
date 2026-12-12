@@ -35,7 +35,7 @@ import { saveMemoryRevision } from './MemoryEditor';
 import { MemorySection } from './MemorySection';
 import { ComputerPanel, WHEN_MAC_IS_AWAY } from './ComputerStatus';
 import { TaskOutcome, routineRunLabel, taskDisplayPrompt } from './task-outcome';
-import { TaskPanel } from './TaskPanel';
+import { RunSource, TaskPanel } from './TaskPanel';
 import { deliveryFailed, deliveryLabel, type Delivery } from './notification-view';
 import { shanghaiTime } from './shanghai-time';
 
@@ -129,10 +129,11 @@ const RUN_HISTORY = 10;
  * A plan's earlier runs in the loaded chat, newest first: when, scheduled or by hand, how it went (R2-10). The latest
  * run is the one the 最近运行 box above already opens, so it is left out here.
  */
-export function RoutineRuns({ routineId, latestTaskId, tasks, onOpenTask }: {
+export function RoutineRuns({ routineId, latestTaskId, tasks, current, onOpenTask }: {
   routineId: string;
   latestTaskId?: string;
   tasks: TaskRecord[];
+  current?: AppSource;
   onOpenTask?: (id: string) => void;
 }) {
   const runs = tasks
@@ -150,6 +151,7 @@ export function RoutineRuns({ routineId, latestTaskId, tasks, onOpenTask }: {
             <span>{task.routineExecution?.manual ? '手动' : '定时'}</span>
             <TaskOutcome task={task} />
             <button disabled={!onOpenTask} onClick={() => onOpenTask?.(task.taskId)}>查看</button>
+            <RunSource task={task} current={current} />
           </li>
         ))}
       </ul>
@@ -249,6 +251,8 @@ export function RoutineEntry(props: RoutineEntryProps) {
         {(delivery || lastRun) && (
           <small className={unfinished || (delivery && deliveryFailed(delivery)) ? 'panel-row-warning' : undefined}>
             上次结果：{[lastRun, delivery && deliveryLabel(delivery)].filter(Boolean).join(' · ')}
+            {lastTask && (!sameAppSource(lastTask.appSource, r.appSource) || lastTask.appSourceReceipt?.title !== r.appSourceReceipt?.title)
+              && <RunSource task={lastTask} current={r.appSource} />}
           </small>
         )}
         {r.lastError && <small className="panel-row-warning">{routineNote(r, r.lastError, runLabel, lastTask)}</small>}
@@ -776,6 +780,7 @@ export function BotDetails(props: BotDetailsProps) {
             <div className="routine-last-run">
               <span>{editingRoutine.lastTaskId ? '最近运行' : '还没有运行过'}</span>
               {lastTask && <TaskOutcome task={lastTask} />}
+              {lastTask && <RunSource task={lastTask} current={planApp} />}
               <span className="routine-last-run-actions">
                 {editingRoutine.lastTaskId && (
                   <button disabled={!onOpenTask} onClick={() => onOpenTask?.(editingRoutine.lastTaskId!)}>
@@ -823,6 +828,7 @@ export function BotDetails(props: BotDetailsProps) {
               routineId={editingRoutine.id}
               latestTaskId={editingRoutine.lastTaskId}
               tasks={tasks}
+              current={planApp}
               onOpenTask={onOpenTask}
             />
           )}
@@ -1342,7 +1348,9 @@ export function BotDetails(props: BotDetailsProps) {
       <section className="panel-group">
         <div className="panel-group-heading">
           <h3>最近运行</h3>
-          <button className="panel-more" onClick={() => setView('runs')}>全部 {tasks.length} ›</button>
+          <button className="panel-more" title="查看已加载的全部运行记录" onClick={() => setView('runs')}>
+            全部 {tasks.length} ›
+          </button>
         </div>
         <div className="panel-card">
           {recentTasks.length === 0 ? (
@@ -1355,7 +1363,10 @@ export function BotDetails(props: BotDetailsProps) {
                 disabled={!onOpenTask}
                 onClick={() => onOpenTask?.(task.taskId)}
               >
-                <PanelRowText title={taskDisplayPrompt(task)} note={<>{shanghaiTime(task.createdAt)} · <TaskOutcome task={task} /></>} />
+                <PanelRowText title={taskDisplayPrompt(task)} note={<>
+                  {shanghaiTime(task.createdAt)} · <TaskOutcome task={task} />
+                  <RunSource task={task} />
+                </>} />
                 <span aria-hidden="true">›</span>
               </button>
             ))

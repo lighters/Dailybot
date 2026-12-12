@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { BotDefinition } from '../src/contracts/domain';
-import { BotDetails, RoutineEntry } from '../web/src/BotDetails';
+import type { BotDefinition, TaskRecord } from '../src/contracts/domain';
+import { BotDetails, RoutineEntry, RoutineRuns } from '../web/src/BotDetails';
+import { TaskPanel } from '../web/src/TaskPanel';
 import { fileKind, groupByRecency } from '../web/src/LibraryPanel';
 
 const bot: BotDefinition = {
@@ -56,6 +57,45 @@ describe('side panel', () => {
     expect(html).toContain('添加计划');
     expect(html).toContain('aria-label="返回详情"');
     expect(html).not.toContain('aria-label="添加计划"');
+  });
+});
+
+describe('app sources in run history', () => {
+  const task: TaskRecord = {
+    taskId: 'run1', runId: 'run1', botId: bot.botId, revision: 1, prompt: routine.prompt, botSnapshot: bot,
+    status: 'succeeded', phase: '完成', history: [], maxRequests: 10, delayMs: 0, createdAt: bot.createdAt, updatedAt: bot.createdAt,
+    origin: 'routine', routineExecution: { routineId: routine.id, routineName: routine.name, scheduledAt: bot.createdAt, revision: 1 },
+    appSource: { connectorId: 'gitee', resource: 'acme/widgets', revision: 1 },
+    appSourceReceipt: { service: 'Gitee', title: '原项目 <A>' },
+  };
+  const row = (lastTask: TaskRecord, revision: number) => renderToStaticMarkup(createElement(RoutineEntry, {
+    routine: {
+      ...routine, lastTaskId: lastTask.taskId, appSource: { ...task.appSource!, revision }, appSourceReceipt: task.appSourceReceipt,
+    },
+    lastTask, disabled: false, onToggle() {}, onEdit() {}, onDelete() {},
+  }));
+  const panels = (tasks: TaskRecord[]) => [
+    renderToStaticMarkup(createElement(BotDetails, { bot, tasks, onCancelTask() {} })),
+    renderToStaticMarkup(createElement(TaskPanel, { tasks, onCancel() {} })),
+    renderToStaticMarkup(createElement(RoutineRuns, { routineId: routine.id, tasks })),
+  ];
+
+  it('keeps the saved title in each view, falls back for legacy runs and hides recalled sources', () => {
+    for (const html of panels([task])) {
+      expect(html).toContain('<bdi>Gitee · 原项目 &lt;A&gt;</bdi>');
+      expect(html).not.toContain('acme/widgets');
+    }
+    for (const html of panels([{ ...task, appSourceReceipt: undefined }])) expect(html).toContain('acme/widgets');
+    for (const html of panels([{ ...task, messageRecalledAt: bot.updatedAt }])) {
+      expect(html).not.toContain('原项目');
+      expect(html).not.toContain('acme/widgets');
+    }
+  });
+
+  it('distinguishes an older account or an unrestricted run without duplicating an unchanged scope', () => {
+    expect(row(task, 1).match(/原项目/gu)).toHaveLength(1);
+    expect(row(task, 2)).toContain('原连接只读');
+    expect(row({ ...task, appSource: undefined, appSourceReceipt: undefined }, 2)).toContain('当时未限定应用资料');
   });
 });
 
