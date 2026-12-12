@@ -20,6 +20,39 @@ function preview() {
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
+test('only the visible conversation publishes deltas, including the latest buffered text after switching', () => {
+  const show = vi.fn();
+  const stream = new ChatStreams(show);
+  stream.showing([running]);
+  for (let i = 0; i < 20; i++) stream.delta({ taskId: 'b', text: '后台进展' + i });
+  expect(show).not.toHaveBeenCalled();
+  stream.delta({ taskId: 'a', text: '当前进展' });
+  stream.delta({ taskId: 'a', text: '当前进展' });
+  stream.showing([running]);
+  expect(show.mock.calls).toEqual([[{ a: '当前进展' }]]);
+  stream.showing([{ ...running, taskId: 'b' }]);
+  expect(show).toHaveBeenLastCalledWith({ b: '后台进展19' });
+  stream.events([saved, reply], 'other-bot');
+  expect(show).toHaveBeenCalledTimes(2);
+  stream.showing([running]);
+  expect(show).toHaveBeenLastCalledWith({});
+});
+
+test('a disconnect or recall discards text buffered before the first chat snapshot', () => {
+  for (const clear of [
+    (stream: ChatStreams) => { stream.connection(false); stream.connection(true); },
+    (stream: ChatStreams) => stream.events([recalled], 'bot'),
+    (stream: ChatStreams) => stream.reset(),
+  ]) {
+    const show = vi.fn();
+    const stream = new ChatStreams(show);
+    stream.delta({ taskId: 'a', text: '过期进展' });
+    clear(stream);
+    stream.showing([running]);
+    expect(show).not.toHaveBeenCalled();
+  }
+});
+
 test('keeps the preview until chat catches up, ignoring stale deltas and older running reads', () => {
   const { stream, read } = preview();
   stream.events([saved, reply], 'bot');

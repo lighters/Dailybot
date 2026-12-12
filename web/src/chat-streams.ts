@@ -6,7 +6,8 @@ type Deltas = Record<string, string>;
 
 /** An SSE success can precede the chat read that replaces the streaming bubble. Never persist a preview. */
 export class ChatStreams {
-  private text: Deltas = {};
+  private text = new Map<string, string>();
+  private published: Deltas = {};
   private visible = new Map<string, 'active' | 'closed'>();
   private waiting = new Map<string, ReturnType<typeof setTimeout>>();
   private connected = true;
@@ -15,18 +16,24 @@ export class ChatStreams {
 
   delta({ taskId, text }: { taskId: string; text: string }) {
     // The host can send a running task's text before the first chat read, including on reconnect.
-    if (!this.connected || this.visible.get(taskId) === 'closed') return;
-    this.text = { ...this.text, [taskId]: text };
-    this.show(this.text);
+    if (!this.connected || this.visible.get(taskId) === 'closed' || this.text.get(taskId) === text) return;
+    this.text.set(taskId, text);
+    if (this.visible.has(taskId)) this.publish();
+  }
+
+  /** The stream covers every assistant. Keep each preview for a possible switch, but render only the open chat's. */
+  private publish() {
+    const entries = [...this.text].filter(([id]) => this.visible.has(id));
+    if (entries.length === Object.keys(this.published).length && entries.every(([id, text]) => this.published[id] === text)) return;
+    this.published = Object.fromEntries(entries);
+    this.show(this.published);
   }
 
   private drop(id: string) {
-    if (!Object.hasOwn(this.text, id)) return;
+    if (!this.text.delete(id)) return;
     clearTimeout(this.waiting.get(id));
     this.waiting.delete(id);
-    const { [id]: _, ...rest } = this.text;
-    this.text = rest;
-    this.show(rest);
+    if (Object.hasOwn(this.published, id)) this.publish();
   }
 
   /** A late running snapshot must neither retire a published preview nor reopen its stream. */
@@ -39,6 +46,7 @@ export class ChatStreams {
     }
     for (const id of this.waiting.keys()) if (!next.has(id)) this.drop(id);
     this.visible = next;
+    this.publish();
   }
 
   events(events: readonly ProductEvent[], selected: string) {
@@ -54,7 +62,7 @@ export class ChatStreams {
       const shown = this.visible.get(taskId);
       if (shown || botId === selected) this.visible.set(taskId, 'closed');
       if (success && this.waiting.has(taskId)) continue;
-      if (success && shown === 'active' && botId === selected && replies.has(taskId) && this.text[taskId]) {
+      if (success && shown === 'active' && botId === selected && replies.has(taskId) && this.text.get(taskId)) {
         // Bound the handoff even when a chat request stalls while SSE remains connected.
         this.waiting.set(taskId, setTimeout(() => this.drop(taskId), 5_000));
       } else this.drop(taskId);
@@ -73,9 +81,8 @@ export class ChatStreams {
   private clear() {
     for (const timer of this.waiting.values()) clearTimeout(timer);
     this.waiting.clear();
-    if (!Object.keys(this.text).length) return;
-    this.text = {};
-    this.show(this.text);
+    this.text.clear();
+    this.publish();
   }
 
   reset() {
