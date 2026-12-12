@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHttpServer } from '../src/api/routes.js';
 import { openApplication } from '../src/app/bootstrap.js';
 import { FauxSearchProvider } from '../src/connectors/search.js';
@@ -17,10 +18,12 @@ import { ProductStore } from '../src/storage/product-store.js';
 import { DeliverableService } from '../src/tasks/deliverables.js';
 
 const [tasks = 4000, samples = 25, bots = 10] = process.argv.slice(2).map(Number);
-assert([tasks, samples, bots].every(value => Number.isSafeInteger(value) && value > 0) && tasks >= bots);
 const date = (i: number) => new Date(Date.UTC(2025, 0, 1) + i * 3_600_000).toISOString();
 
-function seed(path: string) {
+/** The HTTP fixture keeps deterministic row IDs. Browser runs also exercise full message events and step loading. */
+export function seedWorkspace(path: string, tasks: number, bots: number, mode: 'http' | 'browser' = 'http') {
+  const browser = mode === 'browser';
+  const latest: { id: string; tail: string }[] = [];
   const store = new ProductStore(path, { steps: productMigrations.filter(step => step.to <= 12) });
   const results = new DeliverableService(store);
   const message = store.db.prepare('INSERT INTO messages(id,bot_id,task_id,role,content,created_at) VALUES(?,?,?,?,?,?)');
@@ -37,25 +40,37 @@ function seed(path: string) {
       });
       for (let i = 0; i < tasks; i++) {
         const { bot, history } = assistants[i % bots];
-        const taskId = `task-${i}`;
+        const taskId = browser ? `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` : `task-${i}`;
         const prompt = `请整理第 ${i} 次例会的决定、负责人和待确认事项。`;
         const notes = '对照上期行动清单，核对试点反馈和下一轮评审安排。'.repeat(12);
-        const response = i % 7 ? `# 第 ${i} 次例会\n${notes}` : '没有新增事项。';
+        const target = browser && i >= tasks - bots;
+        const tail = browser ? `第${i}次收尾核对完毕。` : '';
+        const response = (i % 7 || target ? `# 第 ${i} 次例会\n${notes}` : '没有新增事项。') + tail;
+        if (target) latest[i % bots] = { id: taskId, tail };
         const task: TaskRecord = {
           taskId, runId: taskId, revision: 1, botId: bot.botId, botSnapshot: bot, history: history.slice(-20), origin: 'chat',
           status: 'succeeded', phase: '已完成', prompt, response, maxRequests: 12, delayMs: 0, createdAt: date(i), updatedAt: date(i),
         };
+        if (browser) store.message(bot.botId, 'user', prompt, taskId);
         store.put('task', taskId, task);
+        if (browser) {
+          store.put('task-step', `${taskId}:tool`, {
+            taskId, toolCallId: 'tool', toolName: 'simulate_work', label: `合成步骤${i}`,
+            status: 'succeeded', startedAt: date(i), finishedAt: date(i),
+          });
+          store.message(bot.botId, 'assistant', response, taskId);
+        }
         const result = results.record(task, response);
-        if (result && i % 9 === 0) store.put('deliverable', result.id, { ...result, excluded: false });
+        if (result && !target && i % 9 === 0) store.put('deliverable', result.id, { ...result, excluded: false });
         for (const [role, text] of [['user', prompt], ['assistant', response]]) {
-          message.run(`${taskId}-${role}`, bot.botId, taskId, role, text, date(i));
+          if (!browser) message.run(`${taskId}-${role}`, bot.botId, taskId, role, text, date(i));
           history.push({ role, content: text });
         }
         // Synthetic ledger rows only. No provider, credentials or external requests.
         for (let n = 0; n <= i % 3; n++) call.run(`${i}-${n}`, taskId, 'done', date(i), i % 13 ? 'fixture' : 'faux');
       }
     });
+    return { latest, tasks, bots, calls: store.calls(), events: store.latestEventSeq(), schema: store.schemaVersion() };
   } finally {
     store.close();
   }
@@ -78,7 +93,7 @@ async function benchmark(root: string) {
   const dataDir = join(root, 'workspace');
   mkdirSync(dataDir);
   const path = join(dataDir, 'product.sqlite');
-  seed(path);
+  seedWorkspace(path, tasks, bots);
   const beforeBytes = statSync(path).size;
   const start = performance.now();
   const upgraded = new ProductStore(path);
@@ -142,9 +157,12 @@ async function benchmark(root: string) {
   }
 }
 
-const root = mkdtempSync(join(tmpdir(), 'dailybot-refresh-'));
-try {
-  await benchmark(root);
-} finally {
-  rmSync(root, { recursive: true, force: true });
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  assert([tasks, samples, bots].every(value => Number.isSafeInteger(value) && value > 0) && tasks >= bots);
+  const root = mkdtempSync(join(tmpdir(), 'dailybot-refresh-'));
+  try {
+    await benchmark(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }
