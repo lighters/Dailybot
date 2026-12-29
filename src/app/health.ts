@@ -25,7 +25,13 @@ export interface HealthReport {
   schemaVersion: number;
   activeTasks: number;
   uptimeSec: number;
-  scheduler: { routineTickAt: string | null; dispatcherTickAt: string | null };
+  scheduler: {
+    routineTickAt: string | null;
+    dispatcherTickAt: string | null;
+    /** Older hosts report only the last tick; a scheduled sleep is distinct from missing a wake. */
+    routineWakeAt?: string | null;
+    dispatcherWakeAt?: string | null;
+  };
   /** Absent from hosts that predate it. */
   instance?: string;
 }
@@ -38,19 +44,21 @@ export interface HealthInput {
   version: BuildInfo | null;
   routineTickAt: Date | null;
   dispatcherTickAt: Date | null;
+  routineWakeAt?: Date | null;
+  dispatcherWakeAt?: Date | null;
   recoveryPersistenceFailed?: boolean;
   instance: string;
 }
 
-// A scheduler that has not ticked yet is measured from process start, so a fresh host is not reported as stalled.
-const stalled = (now: Date, startedAt: Date, tickAt: Date | null): boolean =>
-  now.getTime() - (tickAt ?? startedAt).getTime() > SCHEDULER_STALL_MS;
+// A sleeping scheduler owes its next tick at the armed deadline. With no timer, count from its last tick or startup.
+const stalled = (now: Date, startedAt: Date, tickAt: Date | null, wakeAt?: Date | null): boolean =>
+  now.getTime() - (wakeAt ?? tickAt ?? startedAt).getTime() > SCHEDULER_STALL_MS;
 
 export function computeHealth(input: HealthInput): HealthReport {
   const reasons: string[] = [];
   if (input.recoveryPersistenceFailed) reasons.push('任务恢复状态无法保存，请检查存储后重启 Dailybot');
-  if (stalled(input.now, input.startedAt, input.routineTickAt)) reasons.push(ROUTINE_STALL_REASON);
-  if (stalled(input.now, input.startedAt, input.dispatcherTickAt)) reasons.push(DISPATCHER_STALL_REASON);
+  if (stalled(input.now, input.startedAt, input.routineTickAt, input.routineWakeAt)) reasons.push(ROUTINE_STALL_REASON);
+  if (stalled(input.now, input.startedAt, input.dispatcherTickAt, input.dispatcherWakeAt)) reasons.push(DISPATCHER_STALL_REASON);
   return {
     ok: reasons.length === 0,
     reasons,
@@ -61,6 +69,8 @@ export function computeHealth(input: HealthInput): HealthReport {
     scheduler: {
       routineTickAt: input.routineTickAt?.toISOString() ?? null,
       dispatcherTickAt: input.dispatcherTickAt?.toISOString() ?? null,
+      routineWakeAt: input.routineWakeAt?.toISOString() ?? null,
+      dispatcherWakeAt: input.dispatcherWakeAt?.toISOString() ?? null,
     },
     instance: input.instance,
   };
@@ -84,7 +94,7 @@ function isStringArray(value: unknown): value is string[] {
 export function parseHealthReport(value: unknown): HealthReport | null {
   if (!isRecord(value) || !isRecord(value.scheduler)) return null;
   const { ok, reasons, version, schemaVersion, activeTasks, uptimeSec, scheduler } = value;
-  const { routineTickAt, dispatcherTickAt } = scheduler;
+  const { routineTickAt, dispatcherTickAt, routineWakeAt, dispatcherWakeAt } = scheduler;
   if (typeof ok !== 'boolean' || typeof schemaVersion !== 'number' || typeof uptimeSec !== 'number') return null;
   if (!isStringArray(reasons)) return null;
   const buildInfo = version === null ? null : parseBuildInfo(version);
@@ -98,7 +108,11 @@ export function parseHealthReport(value: unknown): HealthReport | null {
     schemaVersion,
     activeTasks: typeof activeTasks === 'number' ? activeTasks : 0,
     uptimeSec,
-    scheduler: { routineTickAt, dispatcherTickAt },
+    scheduler: {
+      routineTickAt, dispatcherTickAt,
+      ...(typeof routineWakeAt === 'string' || routineWakeAt === null ? { routineWakeAt } : {}),
+      ...(typeof dispatcherWakeAt === 'string' || dispatcherWakeAt === null ? { dispatcherWakeAt } : {}),
+    },
     ...(typeof value.instance === 'string' ? { instance: value.instance } : {}),
   };
 }
