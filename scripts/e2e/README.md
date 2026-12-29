@@ -171,6 +171,7 @@ kill %1
 | `e2e-library-draft.mjs` | R2-09 助手写资料草稿（种子：`seed-library-draft.mts`） | `library-draft-*` 截图与 JSON |
 | `e2e-skills.mjs` | R2-05 技能：设置里添加、助手详情里启用、下一条任务冻结 | `skills-*` 截图与 JSON |
 | `e2e-skill-draft.mjs` | R2-05 技能草稿卡确认、从 SKILL.md 导入（种子：`seed-skill-draft.mts`） | `skill-draft-*`、`skill-import-*` 截图与 JSON |
+| `e2e-adopt-skill.mjs` | 本机显式采用、撤销、格式复用与跨设备预览确认（隔离合成种子 `seed-adopt-skill.mts`） | `adoption-*.png`、`adoption.json` |
 | `e2e-skill-history.mjs` | R2-05 技能历史版本恢复与交办适用范围：展开历史列表恢复第 1 版生成第 3 版、勾选 `forHandoffs`（交办时也可用）并保存，核 `/api/skills` 落库与页面无报错；1280 / 1920 / 375 无横向溢出（`noSeed` 空隔离宿主、`outOnly` 参数只有输出目录；已登记 `pnpm e2e`，失败退出码 1） | `skill-history-*`、`skill-handoff-*` 截图与 `skill-history-e2e-20261022.json` |
 | `e2e-profile-proposal.mjs` | R4-06 职责修改提议：卡片写原因、与现在的职责逐行对比（含新增与删除）、在助手详情里设置的说明；1280 / 1920 / 375 无横向滚动、文字不小于 11px；待处理写“修改职责”、点一行回到卡片；键盘从对比框 Tab 到“更新职责”有焦点环，Enter 确认后写“已更新职责（第 2 版）”、标题变为“与原来的职责相比”、助手详情显示新职责（种子：`seed.mts` 之后再跑 `seed-profile-proposal.mts <目录>`，写入后再启动宿主；参数：种子输出的 JSON、输出目录；会改数据；失败退出码 1） | `profile-*` 截图（PNG，提交前转为 JPEG）与 `profile-proposal-e2e.json` |
 | `e2e-memory-editor.mjs` | 两个独立浏览器会话分别从同一版编辑 Bot 和共用记忆，断言 409 保留草稿、取消后重开最新版，并保存至第 3 版。 | 隔离宿主 HTTP 回执和页面断言 |

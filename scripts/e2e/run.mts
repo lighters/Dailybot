@@ -78,6 +78,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-sweep.mjs': { slow: ['1500', '3'] },
   'e2e-profile-proposal.mjs': { seeds: ['seed-profile-proposal.mts'] },
   'e2e-skill-draft.mjs': { seeds: ['seed-skill-draft.mts'] },
+  'e2e-adopt-skill.mjs': { noSeed: true, seeds: ['seed-adopt-skill.mts'] },
   'e2e-library-draft.mjs': { seeds: ['seed-library-draft.mts'] },
   'e2e-pending.mjs': { seeds: ['seed-pending.mts'] },
   'e2e-pending-group.mjs': { seeds: ['seed-group-question.mts'], dataDir: true },

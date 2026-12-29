@@ -1,3 +1,5 @@
+import { PRACTICE_ACTIONS, type PracticeChange } from '../contracts/result-practice.js';
+import { ResultPracticeService } from '../tasks/result-practice.js';
 import { pageFacts, type PageFacts } from '../contracts/page-facts.js';
 import { withDigest, DIGEST_ITEMS_MAX } from '../contracts/digest.js';
 import { DELIVERABLE_SELECTIONS, type Deliverable, type DeliverableSelection } from '../contracts/deliverable.js';
@@ -918,6 +920,22 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     return task;
   };
   registerMeetingEvidence(server, app, ownedTask);
+  const practices = new ResultPracticeService(app.store, app.proposals, app.skills);
+  const practice = (id: string, change?: PracticeChange) => {
+    const result = app.deliverables.get(id);
+    if (!result) throw new AppError('成果不存在', 404);
+    return practices.practice(result, ownedTask(result.taskId), change);
+  };
+  server.get<{ Params: { id: string } }>('/api/deliverables/:id/practice', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    return practice(request.params.id);
+  });
+  server.post<{ Params: { id: string }; Body: PracticeChange }>('/api/deliverables/:id/practice', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['action', 'version'],
+      properties: { action: { type: 'string', enum: PRACTICE_ACTIONS }, version: { type: 'integer', minimum: 1 } },
+    } },
+  }, async request => practice(request.params.id, request.body));
   // The owner is read once per request: a list checks every candidate result against it.
   const visibleDeliverable = (owner: string | undefined, facts?: Map<string, PageFacts>) => (deliverable: Deliverable) => {
     try {

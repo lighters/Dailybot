@@ -1,0 +1,12 @@
+.result-practice {
+  margin-top: var(--space-4);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  font-size: var(--font-footnote);
+  line-height: var(--leading-reading);
+  overflow-wrap: anywhere;
+}
+.result-practice .task-artifact-actions { margin-top: 0; }
+.result-practice .proposal-instruction { margin: 0; }
+.result-practice .proposal-actions button { min-height: 44px; }
+.result-practice .proposal-preview { max-height: none; }

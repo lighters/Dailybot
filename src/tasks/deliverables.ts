@@ -1,3 +1,4 @@
+import { forgetAdoption } from './result-practice.js';
 import { AppError, type TaskRecord } from '../contracts/domain.js';
 import { GROUP_STATUS_PREFIX, NO_CLOSING_MARK } from '../contracts/group-chat.js';
 import {
@@ -109,6 +110,7 @@ export class DeliverableService {
       return this.store.transaction(() => {
         const result = { ...published, excluded: !saved };
         this.store.put('deliverable', result.id, result);
+        if (!saved) forgetAdoption(this.store, result);
         this.store.appendEvent({ type: 'task.updated', botId: task.botId, taskId: task.taskId,
           data: { deliverableId: result.id, saved } });
         return result;
@@ -128,6 +130,7 @@ export class DeliverableService {
       const deliverable: Deliverable = { ...existing, excluded: !saved };
       delete deliverable.savedByRoutine;
       this.store.put('deliverable', deliverable.id, deliverable);
+      if (!saved) forgetAdoption(this.store, deliverable);
       this.store.appendEvent({
         type: 'task.updated', botId: task.botId, taskId: task.taskId,
         data: { deliverableId: deliverable.id, saved },
