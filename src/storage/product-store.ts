@@ -513,6 +513,16 @@ export class ProductStore {
     return (this.db.prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq').all(botId) as MessageRow[]).map(chatMessage);
   }
 
+  survivingMessages(botId: string, ids: string[]): Set<string> {
+    const rows = this.db.prepare(`
+      SELECT m.id FROM messages m WHERE m.bot_id=? AND m.id IN (SELECT value FROM json_each(?))
+      AND m.recalled_at IS NULL AND NOT EXISTS (
+        SELECT 1 FROM messages r WHERE r.task_id=m.task_id AND r.bot_id=m.bot_id AND r.recalled_at IS NOT NULL
+      )
+    `).all(botId, JSON.stringify(ids)) as { id: string }[];
+    return new Set(rows.map(row => row.id));
+  }
+
   /** SQL bounds the rows before crossing into JS. The summary and the chat use the same recall boundary. */
   contextWindow(botId: string, afterSeq: number, limit: number, order: 'earliest' | 'latest'): ChatMessage[] {
     const rows = this.db.prepare(`

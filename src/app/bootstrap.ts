@@ -282,9 +282,14 @@ export async function openApplication(options: AppOptions) {
         pi.onDelta(listener),
       activeDeltas: () => pi.activeDeltas(),
       cancelTask: (id: string) => {
-        const task = tasks.get(id);
-        // A stop clicked while the old run is being replaced also stops the queued revision.
-        return dispatcher.cancel(task.cancellationPending && task.supersededBy ? task.supersededBy : id);
+        let task = tasks.get(id);
+        // The user's stop can arrive after a later revision has already started. Never follow a different chain.
+        while (task.supersededBy) {
+          const next = tasks.get(task.supersededBy);
+          if (next.steerFrom !== task.taskId || next.botId !== task.botId || next.revision !== task.revision + 1) break;
+          task = next;
+        }
+        return dispatcher.cancel(task.taskId);
       },
       // The recall already saved the cancellation intent; the dispatcher stops the run and settles it.
       recallMessage: async (botId: string, messageId: string, conversation = botId) => {

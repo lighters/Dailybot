@@ -388,6 +388,9 @@ export class TaskService {
         { role: m.role, content: m.content.slice(0, HISTORY_MESSAGE_CHARACTERS) },
         ...(m.role === 'assistant' && m.taskId ? edits.get(m.taskId) ?? [] : []).map(content => ({ role: 'user', content })),
       ]) : [];
+      const historyIds = filteredMessages.flatMap(m => [
+        m.id, ...(m.role === 'assistant' && m.taskId ? edits.get(m.taskId) ?? [] : []).map(() => m.id),
+      ]);
       // A group message carries only the files given with it: the host's own Library stays out of what members read.
       const allLibrary = group || origin === 'summary' ? [] : this.store
         .listWhere<{
@@ -514,6 +517,7 @@ export class TaskService {
         revision: 1,
         botSnapshot: bot,
         history,
+        ...(historyIds.length ? { historyIds } : {}),
         status: 'queued',
         phase: '等待执行',
         maxRequests:
@@ -628,6 +632,20 @@ export class TaskService {
     return this.get(admitted.taskId);
   }
 
+  private survivingHistory(source: TaskRecord) {
+    const { botId, historyIds: ids = [], summarySnapshot } = source;
+    const valid = ids.length ? this.store.survivingMessages(botId, ids) : new Set<string>();
+    const latest = summarySnapshot && this.store.get<BotSummary>('bot-summary-latest', botId);
+    const same = latest && latest.throughSeq === summarySnapshot?.throughSeq && latest.version === summarySnapshot.version
+      && latest.content === summarySnapshot.content;
+    // A legacy task without provenance cannot safely distinguish a recalled line from another with identical text.
+    return {
+      history: source.history.filter((_, index) => valid.has(ids[index])),
+      historyIds: ids.filter(id => valid.has(id)),
+      summarySnapshot: same ? summarySnapshot : undefined,
+    };
+  }
+
   /** Commit the cancellation intent, new input and receipt together. Dispatch waits for the old run to stop. */
   steer(botId: string, sourceId: string, revision: number, content: string, requestId: string): TaskRecord {
     content = text(content, '本次调整', MESSAGE_MAX);
@@ -664,7 +682,7 @@ export class TaskService {
         taskId, runId: taskId, botId, origin: 'chat', revision: revision + 1, steerFrom: sourceId, waitingForStop: true,
         prompt, createdAt: now, updatedAt: now, phase: '已收到修改，正在停止原任务', status: 'queued',
         maxRequests: remaining, delayMs: source.delayMs, model: source.model, modelRoute: source.modelRoute,
-        botSnapshot: source.botSnapshot, history: source.history, summarySnapshot: source.summarySnapshot,
+        botSnapshot: source.botSnapshot, ...this.survivingHistory(source),
         libraryContext: source.libraryContext, librarySnapshot: source.librarySnapshot, quote: source.quote,
         memoryContext, skillSnapshot: source.skillSnapshot, capabilities: source.capabilities,
         goalContext: source.goalContext, goalsOmitted: source.goalsOmitted, goalAssignment: source.goalAssignment,

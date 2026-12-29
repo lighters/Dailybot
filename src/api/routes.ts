@@ -173,7 +173,7 @@ const routineSourceSchema = {
 // a task whose message was recalled also leaves without its request text.
 // The frozen group record is what the model read; like history it stays in the task and is never handed out again, so
 // a message recalled later does not come back through an older task.
-function presentTask({ groupTranscript: _read, manualIssueNumber: _issue, ...source }: TaskRecord): TaskRecord {
+function presentTask({ groupTranscript: _read, manualIssueNumber: _issue, historyIds: _ids, ...source }: TaskRecord): TaskRecord {
   // The client needs reference identity for Stage updates, never the frozen model-only body or title.
   const task = source.pageReference
     ? { ...source, pageReference: { ...source.pageReference, content: '', title: '' } }

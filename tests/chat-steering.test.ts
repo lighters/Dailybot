@@ -14,6 +14,7 @@ let botId: string;
 let release: () => void;
 let reached: Promise<void>;
 let holdStop: string | undefined;
+let holdNew = false;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-steering-'));
@@ -23,13 +24,17 @@ beforeEach(async () => {
   app = await openApplication({
     dataDir: dir, testSimulation: true, delayMs: 2,
     testHooks: { afterCancelIntent: id => id === holdStop ? gate : undefined, beforeFauxReply: async id => {
-      if (app.tasks.get(id).prompt === '项目例会在周三') { entered(); await gate; }
+      if (app.tasks.get(id).prompt === '项目例会在周三' || holdNew && app.tasks.get(id).steerFrom) {
+        entered();
+        await gate;
+      }
     } },
   });
   api = await createHttpServer(app);
   botId = app.bots.create({ name: '纪要助手' }, 'bot').bot.botId;
 });
 afterEach(async () => {
+  holdNew = false;
   release();
   await api.close();
   await app.close();
@@ -180,4 +185,42 @@ test('successive corrections retain the original version of each note, and only 
   expect(saved.libraryContext?.[0].content).toBe('请带报表');
   expect(saved.prompt).toMatch(/周三[\s\S]+周四[\s\S]+周五/u);
   expect(replies().map(reply => reply.taskId)).toEqual([last.taskId]);
+});
+
+test('a stale stop after two successful handovers follows only the selected chain', async () => {
+  holdNew = true;
+  const first = app.tasks.send(botId, '临时测试', 'first');
+  const next = app.tasks.steer(botId, first.taskId, 1, '改为周四', 'edit1');
+  await app.dispatcher.cancel(first.taskId);
+  const last = app.tasks.steer(botId, next.taskId, 2, '改为周五', 'edit2');
+  await app.dispatcher.cancel(next.taskId);
+  await reached;
+  const other = app.tasks.send(botId, '另一件事', 'other');
+  expect(app.tasks.get(first.taskId).cancellationPending).toBe(false);
+  expect(app.tasks.get(last.taskId).status).toBe('running');
+  const stopping = app.cancelTask(first.taskId);
+  release();
+  await stopping;
+  expect((await done(last.taskId)).status).toBe('cancelled');
+  expect((await done(other.taskId)).status).toBe('succeeded');
+  expect(replies().map(m => m.taskId)).toEqual([other.taskId]);
+});
+
+test('a correction excludes recalled history without picking up later or previously unseen messages', async () => {
+  const prior = app.tasks.send(botId, '原文机密', 'prior');
+  await done(prior.taskId);
+  const visible = app.tasks.send(botId, '需要继续保留的对话', 'visible');
+  await done(visible.taskId);
+  const source = begin();
+  await reached;
+  expect(JSON.stringify(source.history)).toContain('原文机密');
+  await app.recallMessage(botId, app.store.taskMessageIds(prior.taskId, 'user')[0]);
+  const aside = app.tasks.send(botId, '新的无关背景', 'aside');
+  await done(aside.taskId);
+  const next = (await change(source)).json<TaskRecord>();
+  const history = JSON.stringify(app.tasks.get(next.taskId).history);
+  expect(history).not.toMatch(/原文机密|新的无关背景/);
+  expect(history).toContain('需要继续保留的对话');
+  release();
+  await done(next.taskId);
 });

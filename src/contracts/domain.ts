@@ -56,6 +56,8 @@ export const TRUNCATED_RESULT_NOTE = '（此结果在输出上限处被截断）
 export interface TaskRecord {
   taskId: string; runId: string; botId: string; revision: number; prompt: string;
   botSnapshot: BotDefinition; history: { role: string; content: string }[];
+  /** Local-only provenance, parallel to history, so a correction can remove a later recall without adding new context. */
+  historyIds?: string[];
   status: TaskStatus; response?: string; error?: string; conversationId?: string;
   phase: string; maxRequests: number; delayMs: number; createdAt: string; updatedAt: string;
   cancellationPending?: boolean;
