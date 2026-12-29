@@ -513,6 +513,19 @@ export class ProductStore {
     return (this.db.prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq').all(botId) as MessageRow[]).map(chatMessage);
   }
 
+  /** SQL bounds the rows before crossing into JS. The summary and the chat use the same recall boundary. */
+  contextWindow(botId: string, afterSeq: number, limit: number, order: 'earliest' | 'latest'): ChatMessage[] {
+    const rows = this.db.prepare(`
+      SELECT m.* FROM messages m
+      WHERE m.bot_id = ? AND m.seq > ? AND m.role IN ('user', 'assistant') AND m.recalled_at IS NULL
+        AND (m.task_id IS NULL OR NOT EXISTS (
+          SELECT 1 FROM messages r WHERE r.bot_id = m.bot_id AND r.task_id = m.task_id AND r.recalled_at IS NOT NULL
+        ))
+      ORDER BY m.seq ${order === 'earliest' ? 'ASC' : 'DESC'} LIMIT ?
+    `).all(botId, afterSeq, limit) as MessageRow[];
+    return (order === 'latest' ? rows.reverse() : rows).map(chatMessage);
+  }
+
   chatPage(botId: string, limit: number): ChatMessage[] {
     const rows = this.db
       .prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq DESC LIMIT ?')

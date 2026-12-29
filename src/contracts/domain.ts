@@ -223,6 +223,8 @@ export interface BotSummary {
   botId: string;
   version: number;
   throughSeq: number;
+  /** Continuation of one large message. throughSeq only covers complete messages. */
+  partial?: { seq: number; offset: number };
   content: string;
   sourceTaskId: string;
   createdAt: string;

@@ -16,7 +16,7 @@ type MemorySectionProps = {
 
 const CAPTION =
   `仅这个助手使用，最多 ${MEMORY_MAX_ENTRIES} 条，每条 ${MEMORY_MAX_CHARACTERS} 字。短期安排到期后不再带入新任务。` +
-  '要让所有助手使用，请到设置里的「共用记忆」添加。';
+  '要让所有助手使用，请到「设置 → 共用记忆」添加。';
 
 /** What this Bot remembers: every entry is visible, editable and deletable, and nothing is saved without the user. */
 export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete, onCancel }: MemorySectionProps) {
