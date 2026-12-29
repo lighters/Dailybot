@@ -140,11 +140,14 @@ const APP_ALIASES: ReadonlyMap<string, string[]> = new Map([
 // Allow a discovery turn, a read and the final reply. Already scoped and background work keep their original path.
 const DISCOVERY_REQUESTS = 3;
 
+function canDiscover(task: TaskRecord): boolean {
+  return task.origin === 'chat' && task.maxRequests >= DISCOVERY_REQUESTS && (task.connectorGrants?.length ?? 0) > 1
+    && !task.appSource && !task.mailSnapshot && !task.sourceContext && !task.fromCard && !task.groupId
+    && !task.parentTaskId && !task.steerFrom && !task.simulationRetryOf && !task.pageReference && !task.routineExecution;
+}
+
 function deferredReads(task: TaskRecord, allowed: readonly ToolSpec[]): Map<string, ToolSpec[]> {
   const deferred = new Map<string, ToolSpec[]>();
-  if (task.origin !== 'chat' || task.maxRequests < DISCOVERY_REQUESTS || task.appSource || task.mailSnapshot
-    || task.sourceContext || task.fromCard || task.groupId || task.parentTaskId || task.steerFrom || task.simulationRetryOf
-    || task.pageReference || task.routineExecution) return deferred;
   const reads = allowed.filter(spec => spec.connector && spec.effect === 'read');
   if (new Set(reads.map(s => s.connector)).size < 2) return deferred;
   const prompt = task.prompt.toLowerCase();
@@ -167,10 +170,12 @@ export function taskToolPlan(
 ) {
   const origin = originOf(task);
   const web = Boolean(task.capabilities?.web);
+  const catalog = context.live && available.includes(LOAD_APP_TOOLS) && canDiscover(task);
   const byName = new Map(specs.map(spec => [spec.name, spec]));
   const visible = available.filter(name => {
     const spec = byName.get(name);
     if (!spec || !origin || !spec.origins.includes(origin)) return false;
+    if (name === LOAD_APP_TOOLS && !catalog) return false;
     if (spec.mainOnly && !task.botSnapshot.isMain) return false;
     if (spec.notFromCard && task.fromCard) return false;
     // Anyone who can mail the user can start a mail-triggered run (R2-19), so it only reads: no command, no write,
@@ -189,7 +194,8 @@ export function taskToolPlan(
     if (spec.connector) {
       const grant = task.connectorGrants?.find(g => g.connectorId === spec.connector);
       if (!grant?.resources.length) return false;
-      if (spec.effect === 'read' && spec.acceptsSource && !grant.resources.some(spec.acceptsSource)) return false;
+      // Outside discovery, keep the original descriptors and their resource-specific denial messages.
+      if (catalog && spec.effect === 'read' && spec.acceptsSource && !grant.resources.some(spec.acceptsSource)) return false;
     }
     if (spec.needs === 'web') return web;
     if (spec.needs === 'search') return web && context.searchAvailable;
