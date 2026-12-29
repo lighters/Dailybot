@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { SchedulerWake } from '../app/scheduler-wake.js';
 import { LIBRARY_FULL_MESSAGE, LIBRARY_MAX_NOTES, LIBRARY_PREVIEW_CHARACTERS } from '../contracts/library-context.js';
 import { hostname } from 'node:os';
 import {
@@ -10,8 +11,8 @@ import {
   type ModelAvailability,
 } from '../contracts/model-availability.js';
 import type { Skill } from '../contracts/skills.js';
-import { sameAppSource, type AppSource, type AppSourceReceipt } from '../contracts/app-source.js';
-import type { IssueWatch, IssueWatchStatus } from '../contracts/issue-watch.js';
+import { APP_SOURCE_CHANGED, sameAppSource, type AppSource, type AppSourceReceipt } from '../contracts/app-source.js';
+import type { IssueBlock, IssueWatch, IssueWatchStatus } from '../contracts/issue-watch.js';
 import { deliverableId, type Deliverable } from '../contracts/deliverable.js';
 import { PLAN_SKILL_GONE as SKILL_GONE, skillActive } from '../skills/service.js';
 import { UPCOMING_PLANS, type UpcomingPlan } from '../contracts/inbox.js';
@@ -22,14 +23,16 @@ import {
   describeSchedule, nextOccurrence, PREVIOUS_STILL_RUNNING, routineRunBusy, untilEnds, validateSchedule, type RoutineSchedule,
 } from '../routines/schedule.js';
 import { routineIntent, singleRoutineReference } from '../routines/intent.js';
+import { isShanghaiDay, shanghaiDay } from '../contracts/shanghai-day.js';
 import { APP_SOURCE_OR_MAIL, inheritAppSource, routineAppSource } from '../routines/app-source.js';
 import {
-  forgetIssueCheck, type IssueCheck, IssueWatchService, recordIssueCheck, validatedIssueWatch, withIssueStatus,
+  blockIssue, forgetIssueCheck, ISSUE_BLOCK, IssueAccessError, type IssueCheck, type IssueRecovery,
+  IssueWatchService, recordIssueCheck, validatedIssueWatch, withIssueStatus,
 } from '../routines/issue-watch.js';
 import { MailTriggerService, validateMailTrigger } from '../routines/triggers.js';
 import { describeMailTrigger, mailFolderName, MAIL_TRIGGER_SOURCE, type MailTrigger } from '../routines/mail-trigger.js';
 import type { ConnectorService } from '../connectors/framework/service.js';
-import { readBudgetSettings, readLegacySelection, todayLiveCalls } from '../models/budget-settings.js';
+import { readBudgetSettings, readLegacySelection, shanghaiDayWindow, todayLiveCalls } from '../models/budget-settings.js';
 import { BotService } from './service.js';
 import type { TestHooks } from '../runtime/pi-adapter.js';
 export interface BotRoutine {
@@ -42,6 +45,7 @@ export interface BotRoutine {
   /** User-selected condition on a recurring Gitee plan. The host supplies the latest check for display. */
   issueWatch?: IssueWatch;
   issueWatchStatus?: IssueWatchStatus;
+  issueBlock?: IssueBlock;
   /** The app choice is locked while the plan follows a result whose author chose that source. */
   inheritedAppSource?: true;
   /** Last day the plan runs, Shanghai date YYYY-MM-DD inclusive; after it the plan pauses itself (R2-11). */
@@ -70,9 +74,7 @@ const promptVersion = (routine: BotRoutine) => {
   const at = routine.promptUpdatedAt ?? (routine.revision === 1 ? routine.createdAt : undefined);
   return at ? { promptUpdatedAt: at } : {};
 };
-const UNTIL_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
-const DAY_MS = 86_400_000;
-const shanghaiDate = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
+const RECHECK_MS = 1000;
 const routineEnded = (until: string) => `已到截止日期 ${until}，计划已自动暂停`;
 const ONCE_HAS_NO_END = '一次性计划只运行一次，不需要截止日期';
 // Shown on the plan while it waits; the plan page reads it as 等待可用预算 (web/src/task-outcome.ts).
@@ -123,15 +125,11 @@ function routinePatch(args: RoutineArguments): RoutinePatch {
     ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
   };
 }
-/** A YYYY-MM-DD Shanghai day; a round trip through Date rejects 2026-02-30 and the like, which the pattern lets through. */
-export function isShanghaiDay(value: unknown): value is string {
-  return typeof value === 'string' && UNTIL_PATTERN.test(value) && Number.isFinite(untilEnds(value)) &&
-    shanghaiDate(untilEnds(value) - DAY_MS) === value;
-}
+export { isShanghaiDay };
 function validatedUntil(value: unknown): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (!isShanghaiDay(value)) throw new AppError('截止日期应为有效的日期（YYYY-MM-DD）');
-  if (value < shanghaiDate(Date.now())) throw new AppError('截止日期不能早于今天');
+  if (value < shanghaiDay()) throw new AppError('截止日期不能早于今天');
   return value;
 }
 export const ROUTINE_SOURCE_MISSING = '来源成果不存在或未完成，计划无法按它执行';
@@ -178,7 +176,7 @@ export interface RoutineReceipt { action: RoutineAction; routineId?: string; sum
 // A model managing plans has no use for resource identities or provider-supplied titles.
 const forModel = ({
   appSource: _scope, appSourceReceipt: _receipt, inheritedAppSource: _locked,
-  issueWatch: _watch, issueWatchStatus: _status, ...routine
+  issueWatch: _watch, issueWatchStatus: _status, issueBlock: _block, ...routine
 }: BotRoutine) => routine;
 /** `source: null` releases a plan from the result it was made from. */
 type RoutinePatch = {
@@ -200,7 +198,10 @@ export class WorkspaceService {
   // Per plan, the latest run and revision already checked for three failures in a row (memory only: a restart
   // checks once more).
   private failuresChecked = new Map<string, string>();
-  private timer: ReturnType<typeof setInterval>;
+  private wake = new SchedulerWake(() => this.tick());
+  private unsubscribe: () => void;
+  private latestRuns = new Set<string>();
+  get nextWakeAt() { return this.wake.nextWakeAt; }
   /** Set once the connectors exist. Both share the host tick. */
   mailTriggers?: MailTriggerService;
   issueWatches?: IssueWatchService;
@@ -212,7 +213,24 @@ export class WorkspaceService {
     private isLive: () => boolean = () => false,
     private modelAvailability?: () => ModelAvailability,
   ) {
-    this.timer = setInterval(() => this.tick(), 1000); this.timer.unref();
+    // Preserve the startup catch-up tick and let connector recovery finish before the first mail check.
+    this.wake.at(Date.now() + RECHECK_MS);
+    this.unsubscribe = store.onEvent(events => {
+      for (const event of events) {
+        if (event.type === 'routine.updated') {
+          // A newly created/retimed one-off can be due before the normal post-edit recheck.
+          const id = event.data.routineId;
+          if (typeof id === 'string' && !event.data.paused && !event.data.deleted) {
+            const routine = store.get<BotRoutine>('bot-routine', id);
+            const due = Date.parse(routine?.nextRunAt ?? '');
+            if (!routine?.trigger && due > Date.now()) this.wake.at(due);
+          }
+        } else if (event.type === 'task.updated') {
+          if (!event.taskId || !this.latestRuns.has(event.taskId) || event.data.status === 'running') continue;
+        } else if (event.type !== 'bot.updated' && event.type !== 'settings.updated') continue;
+        this.wake.at(Date.now() + RECHECK_MS);
+      }
+    });
   }
   private normalized(record: BotRoutine): BotRoutine {
     return { ...record, revision: record.revision ?? 1, schedule: record.schedule ?? validateSchedule({ kind: 'interval', intervalMinutes: record.intervalMinutes }) };
@@ -478,7 +496,9 @@ export class WorkspaceService {
     this.store.put('bot-routine', id, next); return withIssueStatus(this.store, next);
   }
   updateRoutine(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) { return this.store.transaction(() => this.updateInternal(botId, id, patch, expectedRevision)); }
-  private stateInternal(botId: string, id: string, paused: boolean, options: { goalId?: string; expectedRevision?: number } = {}) {
+  private stateInternal(botId: string, id: string, paused: boolean, options: {
+    goalId?: string; expectedRevision?: number; recoveredSource?: AppSource;
+  } = {}) {
     const record = this.routine(botId, id); if (typeof paused !== 'boolean') throw new AppError('计划状态无效');
     const { goalId, expectedRevision } = options;
     if (expectedRevision !== undefined && record.revision !== expectedRevision) {
@@ -490,8 +510,12 @@ export class WorkspaceService {
       throw new AppError('计划已过截止日期，请先修改或去掉截止日期再恢复', 409);
     }
     if (!paused && record.skillId && !skillActive(this.store, record.skillId)) throw new AppError(SKILL_GONE, 409);
-    const binding = paused ? {} : this.appBinding(botId, record.source, record.appSource, record.trigger);
-    const nextRunAt = paused || record.trigger ? record.nextRunAt : nextOccurrence(record.schedule!, Date.now());
+    if (!paused && record.issueWatch && !options.recoveredSource && this.store.get(ISSUE_BLOCK, id)) {
+      throw new AppError('请先在计划中核对授权并试读原 Issue，再确认恢复。', 409);
+    }
+    const binding = paused ? {} : this.appBinding(botId, record.source, options.recoveredSource ?? record.appSource, record.trigger);
+    const nextRunAt = paused || record.trigger ? record.nextRunAt
+      : options.recoveredSource ? new Date().toISOString() : nextOccurrence(record.schedule!, Date.now());
     if (!paused && !nextRunAt && !record.trigger) throw new AppError('一次性任务时间已过，请修改时间后再恢复');
     // Mail that arrived while paused (or while the grant was gone) does not run the plan after it resumes.
     if (!paused && record.trigger) this.mailTriggers?.forget(id);
@@ -645,6 +669,23 @@ export class WorkspaceService {
     }));
     return withIssueStatus(this.store, this.routine(botId, id));
   }
+  /** Restore only the reviewed binding. Leave a due occurrence for crash recovery before admitting a change. */
+  async recoverIssue(botId: string, id: string, input: IssueRecovery) {
+    this.requireActive(botId);
+    const routine = this.routine(botId, id);
+    if (!routine.issueWatch || !this.issueWatches || this.lastRunBusy(routine)) throw new AppError('请先查看最新计划。', 409);
+    if (routine.until && Date.now() >= untilEnds(routine.until)) throw new AppError('计划已过截止日期，请先修改截止日期。', 409);
+    if (input.appSource) this.appBinding(botId, routine.source, input.appSource, routine.trigger);
+    return this.issueWatches.recover(routine, input, (latest, recoveredSource, check) => {
+      this.store.transaction(() => {
+        this.stateInternal(botId, id, false, { expectedRevision: latest.revision, recoveredSource });
+        forgetIssueCheck(this.store, id);
+        recordIssueCheck(this.store, id, check);
+      });
+      this.runDue(this.routine(botId, id), Date.now(), check);
+      return withIssueStatus(this.store, this.routine(botId, id));
+    });
+  }
   setRoutine(botId: string, id: string, paused: boolean, expectedRevision?: number) {
     return this.store.transaction(() => this.stateInternal(botId, id, paused, { expectedRevision }));
   }
@@ -793,6 +834,7 @@ export class WorkspaceService {
     });
   }
   enableConnectorTriggers(connectors: ConnectorService) {
+    this.wake.at(Date.now() + RECHECK_MS);
     this.issueWatches = new IssueWatchService(this.store, this.tasks, connectors);
     this.mailTriggers = new MailTriggerService(
       this.store,
@@ -805,20 +847,28 @@ export class WorkspaceService {
   }
   tick(now = Date.now()) {
     this.lastTickAt = new Date();
+    this.wake.reset();
+    this.latestRuns.clear();
     const checks: Promise<void>[] = [];
     const routines = this.store.list<BotRoutine>('bot-routine');
-    this.mailTriggers?.tick(routines, now);
+    let next = this.mailTriggers?.tick(routines, now) ?? Infinity;
     for (const listed of routines) {
+      if (listed.deleted || listed.paused) continue;
       const stored = this.clearStaleSkip(listed);
+      if (stored.lastTaskId) this.latestRuns.add(stored.lastTaskId);
+      const due = Date.parse(stored.nextRunAt ?? '');
+      if (!stored.trigger && due > now) next = Math.min(next, due);
+      const end = stored.until ? untilEnds(stored.until) : Infinity;
+      if (end > now) next = Math.min(next, end);
       // A run that fell due on the last day still gets its catch-up run; only a run due after the end date is dropped.
-      const runsAfterEnd = !stored.nextRunAt || Date.parse(stored.nextRunAt) >= untilEnds(stored.until ?? '');
-      if (!stored.deleted && !stored.paused && stored.until && now >= untilEnds(stored.until) && runsAfterEnd) {
+      const runsAfterEnd = !stored.nextRunAt || due >= end;
+      if (stored.until && now >= end && runsAfterEnd) {
         this.pauseWith(stored, routineEnded(stored.until));
         continue;
       }
       // Checked on every tick, not only when a run falls due, so a daily plan stops right after its third failure. The
       // scan runs once per latest run and revision, only when that run failed, and only for an active assistant's plan.
-      if (!stored.deleted && !stored.paused && this.lastRunFailed(stored)
+      if (this.lastRunFailed(stored)
         && this.store.get<BotDefinition>('bot', stored.botId)?.status === 'active'
         && this.failureUnchecked(stored) && this.failedInARow(this.normalized(stored))) {
         this.pauseWith(stored, KEEPS_FAILING);
@@ -827,12 +877,12 @@ export class WorkspaceService {
       // A mail plan runs on mail only, even if an older host left it a nextRunAt (see BotRoutine.trigger). It still
       // stops when its skill is gone; the revision this bumps makes a check already reading its folder admit nothing.
       if (stored.trigger) {
-        if (!stored.deleted && !stored.paused && stored.skillId && !skillActive(this.store, stored.skillId)) {
+        if (stored.skillId && !skillActive(this.store, stored.skillId)) {
           this.pauseWith(stored, SKILL_GONE);
         }
         continue;
       }
-      if (stored.deleted || stored.paused || !stored.nextRunAt || !Number.isFinite(Date.parse(stored.nextRunAt)) || Date.parse(stored.nextRunAt) > now || this.bots.get(stored.botId).status !== 'active') continue;
+      if (!Number.isFinite(due) || due > now || this.bots.get(stored.botId).status !== 'active') continue;
       // A run that cannot follow its skill would quietly do something else, so the plan stops and says why.
       if (stored.skillId && !skillActive(this.store, stored.skillId)) {
         this.pauseWith(stored, SKILL_GONE);
@@ -843,15 +893,23 @@ export class WorkspaceService {
         this.advanceOccurrence(routine, now, PREVIOUS_STILL_RUNNING);
         continue;
       }
+      // A blocked occurrence stays due. Recheck budget at Shanghai midnight, or sooner on settings changes.
+      // Some model availability changes and connector slot releases don't write product events.
+      if (routine.lastError && routine.lastError === this.waitReason(now)) {
+        const retry = routine.lastError === BUDGET_WAIT ? Date.parse(shanghaiDayWindow(now).end) : now + RECHECK_MS;
+        next = Math.min(next, retry);
+        continue;
+      }
       if (!routine.issueWatch) {
         this.runDue(routine, now);
         continue;
       }
       const watcher = this.issueWatches;
       // During startup, wait for connector recovery before deciding whether the saved grant is still valid.
-      if (!watcher?.available(routine.id)) continue;
-      // Do not repeat a changed Issue's GET every second while waiting for the model or its budget.
-      if (routine.lastError && routine.lastError === this.waitReason(now)) continue;
+      if (!watcher?.available(routine.id)) {
+        next = Math.min(next, now + RECHECK_MS);
+        continue;
+      }
       checks.push(watcher.check(routine, (latest, check) => {
         if (latest.skillId && !skillActive(this.store, latest.skillId)) return this.pauseWith(latest, SKILL_GONE);
         this.runDue(latest, Math.max(now, Date.now()), check);
@@ -860,11 +918,17 @@ export class WorkspaceService {
         if (!latest) return;
         if (error instanceof AppError && error.statusCode === 503) {
           this.advanceOccurrence(latest, Math.max(now, Date.now()), ISSUE_RETRY);
+        } else if (error instanceof IssueAccessError || (error instanceof AppError && error.message === APP_SOURCE_CHANGED)) {
+          this.store.transaction(() => {
+            blockIssue(this.store, latest.id);
+            this.pauseWith(latest, error.message);
+          });
         } else {
           this.pauseWith(latest, error instanceof AppError ? error.message : '无法核对 Gitee Issue，请检查连接后恢复。');
         }
       }));
     }
+    this.wake.at(next);
     if (checks.length) return Promise.all(checks);
   }
 
@@ -931,5 +995,8 @@ export class WorkspaceService {
       this.pauseWith(current, error instanceof AppError ? error.message : '计划无法提交，请检查后恢复');
     }
   }
-  close() { clearInterval(this.timer); }
+  close() {
+    this.unsubscribe();
+    this.wake.close();
+  }
 }

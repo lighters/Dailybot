@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
+import { openApplication } from '../src/app/bootstrap.js';
 import type { ChatMessage, TaskRecord } from '../src/contracts/domain.js';
 import { ProductStore } from '../src/storage/product-store.js';
 import { WORKER_MESSAGE_TIMEOUT_MS } from '../scripts/worker-deadline.js';
@@ -11,7 +12,7 @@ import { WORKER_MESSAGE_TIMEOUT_MS } from '../scripts/worker-deadline.js';
 type Boundary = { event: 'boundary'; taskId: string };
 type Evidence = { event: 'recovered'; task: TaskRecord; messages: ChatMessage[]; metrics: { modelRequests: number } };
 
-function worker(mode: 'seed' | 'recover', dir: string, taskId = '') {
+function worker(mode: 'seed' | 'recover' | 'steer', dir: string, taskId = '') {
   return fork(fileURLToPath(new URL('../scripts/recall-cancel-worker.ts', import.meta.url)), [mode, dir, taskId], {
     execPath: process.execPath, execArgv: ['--import', 'tsx'], stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
@@ -42,6 +43,47 @@ async function stopped(child: ChildProcess) {
   if (child.exitCode !== null || child.signalCode !== null) return;
   await new Promise<void>(resolve => child.once('exit', () => resolve()));
 }
+
+test('SIGKILL between a committed correction and abort resumes one successor with the remaining budget', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dailybot-correction-drill-'));
+  const seed = worker('steer', dir);
+  try {
+    const { taskId } = await message<Boundary>(seed, 'boundary');
+    seed.kill('SIGKILL');
+    await stopped(seed);
+    expect(seed.signalCode).toBe('SIGKILL');
+    const product = new ProductStore(join(dir, 'product.sqlite'));
+    let next: TaskRecord;
+    try {
+      const original = product.get<TaskRecord>('task', taskId)!;
+      expect(original).toMatchObject({ status: 'cancelled', cancellationPending: true });
+      expect(product.calls(taskId)).toBe(1);
+      next = product.get<TaskRecord>('task', original.supersededBy!)!;
+      expect(next).toMatchObject({
+        status: 'queued', waitingForStop: true, steerFrom: taskId, maxRequests: original.maxRequests - 1,
+      });
+      expect(product.calls(next.runId)).toBe(0);
+    } finally {
+      product.close();
+    }
+    const app = await openApplication({ dataDir: dir, delayMs: 1, testSimulation: true });
+    try {
+      const retry = app.tasks.steer(next.botId, taskId, 1, '只保留周四', 'correction');
+      expect(retry.taskId).toBe(next.taskId);
+      expect((await app.waitForTask(next.taskId)).status).toBe('succeeded');
+      expect(app.tasks.get(taskId)).toMatchObject({ status: 'cancelled', cancellationPending: false });
+      expect(app.store.calls(taskId)).toBe(1);
+      const replies = app.tasks.chat(next.botId).filter(entry => entry.role === 'assistant');
+      expect(replies.map(entry => entry.taskId)).toEqual([next.taskId]);
+      expect(app.tasks.list(next.botId)).toHaveLength(2);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    if (seed.exitCode === null && seed.signalCode === null) { seed.kill('SIGKILL'); await stopped(seed); }
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 test('SIGKILL after a recall commits settles the task as cancelled and never runs it again', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dailybot-recall-drill-'));

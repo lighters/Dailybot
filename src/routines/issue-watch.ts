@@ -1,15 +1,22 @@
+import { randomUUID } from 'node:crypto';
 import type { BotRoutine } from '../bots/workspace.js';
 import { asRecord, ConnectorError } from '../connectors/framework/contract.js';
 import type { ConnectorService } from '../connectors/framework/service.js';
 import { type AppSource, sameAppSource } from '../contracts/app-source.js';
 import { AppError, type BotDefinition, type TaskRecord } from '../contracts/domain.js';
 import { NO_CLOSING_MARK } from '../contracts/group-chat.js';
-import { GITEE_ISSUE_NUMBER, GITEE_ISSUE_STATES, type IssueWatch, type IssueWatchStatus } from '../contracts/issue-watch.js';
+import {
+  GITEE_ISSUE_NUMBER, GITEE_ISSUE_STATES, type IssueBlock, type IssueProbe, type IssueWatch, type IssueWatchStatus,
+} from '../contracts/issue-watch.js';
 import type { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
 import type { RoutineSchedule } from './schedule.js';
 
 const CHECK = 'gitee-issue-check';
+export const ISSUE_BLOCK = 'gitee-issue-block';
+const PROBE = 'gitee-issue-probe';
+const PROBE_LIFETIME = 5 * 60_000;
+const RETRY_PROBE = '上次试读已失效，请重新试读。';
 const MAX_CONCURRENT = 2;
 const CHANGED = '计划已变更，请重新核对 Gitee Issue';
 const INVALID = '无法确认 Gitee Issue 的身份或状态。请核对仓库、编号和访问权限。';
@@ -32,18 +39,37 @@ export function validatedIssueWatch(value: unknown, source: AppSource | undefine
 /** Private per-plan state. A preview can observe a newer state while an earlier change is still being handled. */
 export interface IssueCheck extends IssueWatchStatus {
   issueId: number;
+  principalKey?: string;
   pendingTaskId?: string;
 }
 
+type SavedProbe = IssueProbe & {
+  revision: number; blockId: string; appSource: AppSource; issueId: number; lastTaskId?: string;
+};
+export type IssueRecovery = { expectedRevision: number; blockId: string; appSource?: AppSource; probeId?: string };
+
+/** Written in the pause transaction. A new episode gets its own id even if the same Issue fails again. */
+export function blockIssue(store: ProductStore, routineId: string) {
+  const block: IssueBlock = { id: randomUUID(), routineId, createdAt: new Date().toISOString() };
+  store.put(ISSUE_BLOCK, routineId, block);
+}
+
+export class IssueAccessError extends AppError {}
+
 export function withIssueStatus(store: ProductStore, routine: BotRoutine): BotRoutine {
-  const check = routine.issueWatch && store.get<IssueCheck>(CHECK, routine.id);
-  if (!check) return routine;
+  if (!routine.issueWatch) return routine;
+  const issueBlock = routine.paused && store.get<IssueBlock>(ISSUE_BLOCK, routine.id);
+  const view = issueBlock ? { ...routine, issueBlock } : routine;
+  const check = store.get<IssueCheck>(CHECK, routine.id);
+  if (!check) return view;
   const { state, baseline, checkedAt } = check;
-  return { ...routine, issueWatchStatus: { state, baseline, checkedAt } };
+  return { ...view, issueWatchStatus: { state, baseline, checkedAt } };
 }
 
 export function forgetIssueCheck(store: ProductStore, id: string) {
   store.remove(CHECK, id);
+  store.remove(ISSUE_BLOCK, id);
+  store.remove(PROBE, id);
 }
 
 export function recordIssueCheck(store: ProductStore, id: string, check: IssueCheck, taskId?: string) {
@@ -82,7 +108,8 @@ export class IssueWatchService {
   current(routine: BotRoutine) {
     if (this.closed) return;
     const latest = this.store.get<BotRoutine>('bot-routine', routine.id);
-    if (!latest || latest.deleted || latest.paused || latest.revision !== routine.revision || latest.botId !== routine.botId
+    if (!latest || latest.deleted || latest.paused !== routine.paused
+      || latest.revision !== routine.revision || latest.botId !== routine.botId
       || latest.nextRunAt !== routine.nextRunAt || latest.lastTaskId !== routine.lastTaskId
       || latest.issueWatch?.number !== routine.issueWatch?.number || !sameAppSource(latest.appSource, routine.appSource)
       || this.store.get<BotDefinition>('bot', latest.botId)?.status !== 'active') return;
@@ -90,16 +117,65 @@ export class IssueWatchService {
   }
 
   check(routine: BotRoutine, accept: (latest: BotRoutine, check: IssueCheck) => void) {
+    if (routine.paused) throw new AppError(CHANGED, 409);
     if (!this.available(routine.id)) throw new AppError('正在核对 Gitee Issue，请稍后再试。', 409);
     const job = this.read(routine).then(observation => {
       const latest = this.current(routine);
       if (!latest) throw new AppError(CHANGED, 409);
       this.tasks.freezeConnectorContext(latest.botId, latest.appSource);
       const saved = this.store.get<IssueCheck>(CHECK, routine.id);
-      if (saved && saved.issueId !== observation.issueId) throw new AppError(INVALID, 409);
+      if (saved && saved.issueId !== observation.issueId) throw new IssueAccessError(INVALID, 409);
       accept(latest, { ...saved, baseline: saved?.baseline ?? observation.state, ...observation, checkedAt: new Date().toISOString() });
     }).finally(() => this.pending.delete(routine.id));
     this.pending.set(routine.id, job);
+    return job;
+  }
+
+  /** A successful probe never repairs a grant or changes the last observation. Confirm against a fresh read. */
+  recover(
+    routine: BotRoutine, input: IssueRecovery,
+    resume: (latest: BotRoutine, source: AppSource, check: IssueCheck) => BotRoutine,
+  ) {
+    const { id, appSource: original, revision, lastTaskId } = routine;
+    const { blockId, probeId } = input;
+    const block = () => this.store.get<IssueBlock>(ISSUE_BLOCK, id);
+    if (!original || !routine.paused || revision !== input.expectedRevision || block()?.id !== blockId) {
+      throw new AppError(CHANGED, 409);
+    }
+    if (!this.available(id)) throw new AppError('正在核对 Gitee Issue，请稍后再试。', 409);
+    const probe = probeId ? this.store.get<SavedProbe>(PROBE, id) : undefined;
+    if (probeId && (!probe || input.appSource || probe.probeId !== probeId || probe.blockId !== blockId
+      || probe.revision !== revision || probe.lastTaskId !== lastTaskId || Date.now() - Date.parse(probe.checkedAt) > PROBE_LIFETIME)) {
+      throw new AppError(RETRY_PROBE, 409);
+    }
+    const appSource = probe?.appSource ?? input.appSource ?? original;
+    if (appSource.connectorId !== 'gitee' || appSource.resource !== original.resource) throw new AppError(CHANGED, 409);
+    this.store.remove(PROBE, id);
+    const job = this.read(routine, false, appSource).then(observation => {
+      const latest = this.current(routine);
+      if (!latest || block()?.id !== blockId) throw new AppError(CHANGED, 409);
+      this.tasks.freezeConnectorContext(latest.botId, appSource);
+      const saved = this.store.get<IssueCheck>(CHECK, id);
+      const { state, issueId, principalKey } = observation;
+      const checkedAt = new Date().toISOString();
+      const sameAccount = sameAppSource(appSource, original) || (!!principalKey && saved?.principalKey === principalKey);
+      if (saved && sameAccount && saved.issueId !== issueId) {
+        throw new AppError('这个编号已指向另一条 Issue。请重新选择跟进对象，或为新 Issue 单独添加计划。', 409);
+      }
+      const resetBaseline = !saved || !sameAccount;
+      const baseline = resetBaseline ? state : saved.baseline;
+      if (probe) {
+        if (probe.issueId !== issueId || probe.resetBaseline !== resetBaseline || probe.baseline !== baseline) {
+          throw new AppError(RETRY_PROBE, 409);
+        }
+        return resume(latest, appSource, { ...observation, baseline, checkedAt });
+      }
+      const preview: IssueProbe = { probeId: randomUUID(), state, checkedAt, resetBaseline, baseline };
+      const record: SavedProbe = { ...preview, blockId, revision, lastTaskId, issueId, appSource };
+      this.store.put(PROBE, id, record);
+      return preview;
+    }).finally(() => this.pending.delete(id));
+    this.pending.set(id, job);
     return job;
   }
 
@@ -119,8 +195,8 @@ export class IssueWatchService {
     return job;
   }
 
-  private async read(routine: BotRoutine, draft = false) {
-    const { botId, appSource, issueWatch } = routine;
+  private async read(routine: BotRoutine, draft = false, appSource = routine.appSource) {
+    const { botId, issueWatch } = routine;
     const current = () => !this.closed && (draft || !!this.current(routine));
     if (!current() || !appSource || !issueWatch || routine.trigger) throw new AppError(CHANGED, 409);
     const { number } = validatedIssueWatch(issueWatch, appSource, routine.schedule!);
@@ -132,15 +208,19 @@ export class IssueWatchService {
       });
       const item = asRecord(result.items[0]);
       const state = GITEE_ISSUE_STATES.find(value => value === item.state);
-      if (!state || item.number !== number || typeof item.id !== 'number') throw new AppError(INVALID, 409);
-      return { issueId: item.id, state };
+      if (!state || item.number !== number || typeof item.id !== 'number') throw new IssueAccessError(INVALID, 409);
+      return { issueId: item.id, state, principalKey: grant.principalKey };
     } catch (error) {
       if (!(error instanceof ConnectorError)) throw error;
       if (error.kind === 'needs_reauth' && current() && this.connectors.matchesBinding('gitee', grant)) {
         this.connectors.markNeedsReauth('gitee');
       }
       const transient = error.kind === 'rate_limited' || error.kind === 'unavailable';
-      throw new AppError(error.message, transient ? 503 : 409);
+      if (transient) throw new AppError(error.message, 503);
+      if (error.kind === 'forbidden') throw new IssueAccessError('Gitee 拒绝读取，请核对原账号和仓库权限。', 409);
+      if (error.kind === 'needs_reauth') throw new IssueAccessError('Gitee 授权已失效，请重新连接原账号。', 409);
+      if (error.kind === 'not_found') throw new IssueAccessError('找不到原 Issue，请核对仓库、编号和访问权限。', 409);
+      throw new IssueAccessError(error.message, 409);
     }
   }
 

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { hook, ToolTask, type HookRegistration, type ToolExecutionResult } from '@earendil-works/pi-durable';
 import type { ProductStore } from '../storage/product-store.js';
+import type { TaskRecord } from '../contracts/domain.js';
 import { runIdFor, type RunScopeApi } from './run-scope.js';
 
 /** Identical calls in a row, each with an unchanged result, that count as a loop (R1-08). */
@@ -137,10 +138,17 @@ function blockedRepeat(store: ProductStore, taskId: string, call: { name: string
 }
 
 /** Pi's hooks around every tool call; returning nothing keeps the call and its result as they are. */
-export function loopGuardHook(store: ProductStore): HookRegistration {
+export function loopGuardHook(store: ProductStore, readTools?: ReadonlySet<string>): HookRegistration {
   return hook(ToolTask, {
     async beforeTool(call, api, context) {
-      const block = blockedRepeat(store, await runIdFor(api as RunScopeApi, context), call);
+      const runId = await runIdFor(api as RunScopeApi, context);
+      const task = store.get<TaskRecord>('task', runId);
+      if (task?.status === 'cancelled' || task?.cancellationPending) return { block: '任务已停止。' };
+      if (task && readTools && !readTools.has(call.name)) {
+        if (task.steerFrom) return { block: '修改后的任务只能读取资料。' };
+        if (!task.actionStarted) store.put('task', runId, { ...task, actionStarted: true });
+      }
+      const block = blockedRepeat(store, runId, call);
       return block ? { block } : undefined;
     },
     async afterTool(call, result, api, context) {

@@ -14,6 +14,7 @@ describe('tool registry', () => {
   it('lists every tool with its effect, as the acceptance snapshot', () => {
     expect(TOOL_SPECS.map(spec => `${spec.name}:${spec.effect}`)).toEqual([
       'simulate_work:read',
+      'load_app_tools:read',
       'create_bot:internal_write',
       'manage_routine:internal_write',
       'delegate_to_bot:internal_write',

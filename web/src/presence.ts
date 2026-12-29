@@ -38,7 +38,7 @@ export function presenceText(
   const more = others > 0 ? `另有 ${others} 项任务` : '';
   const request = `「${preview(current.prompt)}」`;
   if (current.status === 'queued') {
-    return { headline: `${name} 排队中`, detail: `${request}· ${['等前面的任务完成', more].filter(Boolean).join(' · ')}` };
+    return { headline: `${name} 排队中`, detail: `${request}· ${['等待开始', more].filter(Boolean).join(' · ')}` };
   }
   const rest = [elapsed(current.createdAt, now), more, '关掉页面也会继续'].filter(Boolean).join(' · ');
   return { headline: `${name} 正在${current.step ?? '处理'}`, detail: `${request}· ${rest}` };

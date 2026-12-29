@@ -231,18 +231,19 @@
 .memory-entry p{font-size:12px;line-height:1.7;overflow-wrap:anywhere;margin:0 0 4px}
 .memory-form{display:grid;gap:var(--space-3);width:100%;min-width:0}
 .memory-form label{display:grid;gap:var(--space-1);margin:0;color:var(--text-2);font-size:var(--font-footnote);font-weight:500}
-.memory-form :is(input,textarea){
+.memory-form :is(input,textarea,select){
   box-sizing:border-box;width:100%;min-width:0;min-height:var(--control-l);margin:0;padding:var(--space-2) var(--space-3);
   border:1px solid var(--line-strong);border-radius:var(--radius-s);background:var(--bg);color:var(--text);
   font-family:inherit;font-size:var(--font-body);font-weight:400;line-height:var(--leading-ui);
 }
 .memory-form textarea{resize:vertical}
-.memory-form :is(input,textarea):focus-visible{outline:2px solid var(--accent-text);outline-offset:1px}
+.memory-form :is(input,textarea,select):focus-visible{outline:2px solid var(--accent-text);outline-offset:1px}
+.memory-form small{color:var(--text-2);line-height:var(--leading-reading)}
 .memory-form-error{font-size:var(--font-footnote);line-height:var(--leading-ui);color:var(--danger-text)}
 .memory-form-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:var(--space-2)}
 .memory-form-actions .settings-button{font-size:var(--font-body);font-weight:400;line-height:var(--leading-reading)}
 @media(max-width:600px){
-  .memory-form :is(input,textarea){font-size:var(--font-headline)}
+  .memory-form :is(input,textarea,select){font-size:var(--font-headline)}
 }
 
 

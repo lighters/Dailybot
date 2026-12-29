@@ -86,6 +86,24 @@ test('the model input leaves out internal task bookkeeping', async () => {
   expect(Array.isArray(background.history)).toBe(true);
 });
 
+test('unchanged background is shared up to history, while the last paragraph still binds the exact request', () => {
+  const original = {
+    ...baseTask(), memoryContext: [{ id: 'm', content: '中文优先', revision: 1 }],
+    librarySnapshot: [{ noteId: 'n', revision: 3, title: '会议', length: 875, contentHash: 'internal' }],
+    history: [{ role: 'assistant', content: '之前' }],
+  };
+  const next = { ...original, runId: 'another', createdAt: '2026-12-15', history: [], prompt: '新问题\n\n{"runId":"other"}' };
+  const one = buildModelInput(original);
+  const two = buildModelInput(next);
+  const prefix = (input: string) => input.slice(0, input.indexOf(',"history":'));
+  expect(prefix(one)).toContain('中文优先');
+  expect(prefix(one)).toContain('会议');
+  expect(prefix(one)).toBe(prefix(two));
+  expect(two).not.toContain('internal');
+  expect(two.endsWith(next.prompt)).toBe(true);
+  expect(Object.keys(JSON.parse(two.split('\n\n')[0])).slice(-2)).toEqual(['createdAt', 'runId']);
+});
+
 test('the instructions do not claim earlier questions were answered, so a retry after a failed turn still works', () => {
   const instructions = buildConversationInstructions({
     task: { ...baseTask(), prompt: '再试一次' },

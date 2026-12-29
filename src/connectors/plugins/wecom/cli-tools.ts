@@ -91,7 +91,14 @@ const readDoc: ConnectorReadTool<typeof readDocParameters, { process: ConnectorP
     const link = wecomPageLink(data.url);
     const url = link?.kind === 'doc' && link.docid === body.docid ? link.url : '';
     const items = [{ name: field(data.name), url, content }];
-    return { items, urls: url ? [url] : [], truncated, ...(missing ? { coverage: { unavailable: 1 } } : {}) };
+    const revision = asNumber(data.version);
+    const mismatch = (!!link && !url) || (data.docid !== undefined && data.docid !== body.docid);
+    const coverage = {
+      ...(missing ? { unavailable: 1 } : {}),
+      ...(mismatch ? { documentMismatch: true } : {}),
+      ...(revision !== undefined ? { documentRevision: revision } : {}),
+    };
+    return { items, urls: url ? [url] : [], truncated: truncated || data.truncated === true, coverage };
   },
 };
 

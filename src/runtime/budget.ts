@@ -1,4 +1,5 @@
 import { modelFetch, TransportError } from '../models/transport.js';
+import { contextUsage } from './context-usage.js';
 import { randomUUID } from 'node:crypto';
 import {
   createAssistantMessageEventStream,
@@ -251,7 +252,9 @@ export class RequestBudget {
         // An unresolvable run still gets its failure event, so the stream always ends.
         const task = input ? this.store.get<TaskRecord>('task', input.runId) : undefined;
         const kind = BUDGET_ERROR_PATTERN.test(message) ? 'budget' : 'timeout';
-        if (task && message !== APP_SOURCE_CHANGED) this.store.put('task', task.runId, { ...task, modelFailure: { kind } });
+        if (task && task.status !== 'cancelled' && message !== APP_SOURCE_CHANGED) {
+          this.store.put('task', task.runId, { ...task, modelFailure: { kind } });
+        }
         if (ledger.callId) this.store.db.prepare('UPDATE calls SET status=? WHERE id=?').run('error', ledger.callId);
         stream.push(failureEvent(model, message));
       } finally { release?.(); }
@@ -356,6 +359,8 @@ export class RequestBudget {
       }
     };
     // SDK retries are disabled: every upstream attempt owns a durable reservation.
+    const startedAt = performance.now();
+    let firstTextMs: number | null = null;
     const upstream = target.provider.streamSimple(target.model, transcript, {
       ...target.options,
       signal,
@@ -373,6 +378,9 @@ export class RequestBudget {
     let heldStart: AssistantMessageEvent | undefined;
     let outcome: AttemptOutcome = { type: 'error' };
     for await (const event of upstream) {
+      if (firstTextMs === null && event.type === 'text_delta' && event.delta.trim()) {
+        firstTextMs = performance.now() - startedAt;
+      }
       // Some adapters announce `start` before sending the HTTP request; holding it keeps a rejected request switchable.
       if (target.fallback && event.type === 'start' && !observed) {
         heldStart = event;
@@ -384,9 +392,10 @@ export class RequestBudget {
         const reason = event.type === 'error' && target.fallback && !observed && !signal.aborted
           ? classifyFailure({ status, freeError, transportCode: diagnostic?.code, message: message.errorMessage })
           : undefined;
+        const context = contextUsage(input, target.model, transcript, performance.now() - startedAt, firstTextMs);
         this.store.db
           .prepare('UPDATE calls SET status=?,usage=?,fallback_reason=? WHERE id=?')
-          .run(event.type, JSON.stringify(message.usage), reason ?? null, callId);
+          .run(event.type, JSON.stringify({ ...message.usage, context }), reason ?? null, callId);
         const kind = signal.aborted ? 'timeout' : message.errorMessage === 'Connection error.' ? 'network' : 'provider';
         const streamFailure: TaskRecord['modelFailure'] = { kind, stage: observed ? 'stream' : 'connect' };
         const failure = event.type === 'error' ? diagnostic ?? streamFailure : undefined;

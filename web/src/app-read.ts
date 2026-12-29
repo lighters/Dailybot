@@ -1,12 +1,14 @@
 import type { TaskRecord } from '../../src/contracts/domain';
+import type { AppSource } from '../../src/contracts/app-source';
 import type { AppReadProof, TaskStep } from '../../src/contracts/events';
 import { validAppReadUrl } from '../../src/contracts/work-link';
 
 export type ReadTask = Pick<TaskRecord, 'taskId' | 'appSource' | 'appSourceReceipt' | 'messageRecalledAt'>
-  & { status?: TaskRecord['status'] };
+  & { status?: TaskRecord['status']; error?: string };
 export type ReadEntry = { proof: AppReadProof; link?: { url: string; label: string } };
+export type RepairSource = (source: AppSource, service?: string) => void;
 
-export function supportsReads(task?: ReadTask): task is ReadTask {
+export function supportsReads(task?: ReadTask): task is ReadTask & { appSource: AppSource } {
   return !!task?.appSource && !task.messageRecalledAt && ['gitee', 'wecom', 'feishu'].includes(task.appSource.connectorId);
 }
 
@@ -24,7 +26,7 @@ export function readEntries(task: ReadTask, steps: TaskStep[]) {
     if (status !== 'succeeded' && proof.status !== 'failed') continue;
     const url = proof.url;
     const link = proof.status === 'read' && validAppReadUrl(url, task.appSource, task.appSourceReceipt)
-      ? { url, label: linkLabel(url) } : undefined;
+      ? { url, label: linkLabel(url) + (task.appSourceReceipt?.wecomPage === 'doc' ? '（当前版）' : '') } : undefined;
     entries.set(toolCallId, { proof, link });
   }
   return entries;

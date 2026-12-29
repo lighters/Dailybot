@@ -132,14 +132,23 @@ export class MailTriggerService {
     private modelAvailability?: () => ModelAvailability,
   ) {}
 
-  /** Starts each due plan's poll without waiting; a plan whose poll is still out is skipped. */
-  tick(routines: readonly BotRoutine[], now: number): void {
-    if (this.closed) return;
+  /** Return the next poll deadline. Only a due plan waiting for a free session needs the old one-second retry. */
+  tick(routines: readonly BotRoutine[], now: number): number {
+    let next = Infinity;
+    if (this.closed) return next;
     for (const routine of routines) {
-      if (this.polling.size >= MAIL_POLLS_AT_ONCE) return;
-      if (!this.eligible(routine) || this.polling.has(routine.id)) continue;
-      if (now - (this.lastPoll.get(routine.id) ?? -Infinity) < MAIL_POLL_INTERVAL_MS) continue;
+      if (!this.eligible(routine)) continue;
+      const due = (this.lastPoll.get(routine.id) ?? -Infinity) + MAIL_POLL_INTERVAL_MS;
+      if (due > now) {
+        next = Math.min(next, due);
+        continue;
+      }
+      if (this.polling.size >= MAIL_POLLS_AT_ONCE || this.polling.has(routine.id)) {
+        next = Math.min(next, now + 1000);
+        continue;
+      }
       this.lastPoll.set(routine.id, now);
+      next = Math.min(next, now + MAIL_POLL_INTERVAL_MS);
       // A failure no check foresaw is shown on the plan and retried at the next interval, never left unhandled.
       const started = this.poll(routine.id).catch(() => {
         if (!this.closed) this.noteFailure(routine.id);
@@ -147,6 +156,7 @@ export class MailTriggerService {
       this.started.add(started);
       void started.finally(() => this.started.delete(started));
     }
+    return next;
   }
 
   private eligible(routine: BotRoutine | undefined): routine is BotRoutine & { trigger: MailTrigger } {

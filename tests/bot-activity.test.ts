@@ -169,7 +169,7 @@ describe('presence', () => {
       detail: `「${'a'.repeat(28)}…」· 已用 12 秒 · 关掉页面也会继续`,
     });
     const waiting = { ...on('queued'), current: { taskId: 't', status: 'queued' as const, prompt: '汇总进展', createdAt: since } };
-    expect(presenceText('周报助手', waiting, NOW)).toEqual({ headline: '周报助手 排队中', detail: '「汇总进展」· 等前面的任务完成' });
+    expect(presenceText('周报助手', waiting, NOW)).toEqual({ headline: '周报助手 排队中', detail: '「汇总进展」· 等待开始' });
   });
 
   it('is silent for an idle assistant, whatever happened last', () => {

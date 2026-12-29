@@ -1,3 +1,4 @@
+import { MeetingEvidence, ResultPractice } from './review-panels';
 import { pageFacts, pageNotices, pageVersionLabel, type PageFacts } from '../../src/contracts/page-facts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Deliverable, DeliveryComparison, DeliveryPeriod } from '../../src/contracts/deliverable';
@@ -6,6 +7,7 @@ import type { PageDetail } from '../../src/contracts/pages';
 import { api, ApiError } from './api';
 import { coalesced, subscribeProductEvents } from './events';
 import { ResultChanges } from './ResultChanges';
+import { canCheckMeeting } from '../../src/contracts/meeting-evidence';
 import { PeriodChanges, readDelivery, type Edition } from './PeriodChanges';
 import { versionLabels } from './ResultsPanel';
 import { shanghaiTime } from './shanghai-time';
@@ -293,6 +295,8 @@ function HistoryPage({ result, onBack, onOpen, onOpenPeriod, restorePrevious, on
           {!comparingPeriods && comparisonError && <p role="alert">{comparisonError}</p>}
           {!comparingPeriods && comparisonId && !comparison && !comparisonError && <p role="status">正在读取对比版本…</p>}
           {comparison && <ResultChanges before={comparison.response} after={current.response} />}
+          {currentTask && canCheckMeeting(currentTask, current.response) &&
+            <MeetingEvidence taskId={selected.taskId} botId={selected.botId} online={!!currentTask.appSource} />}
           <div className="task-artifact-actions">
             <CopyResultButton text={current.response} />
             <SettingsButton type="button" disabled={busy} onClick={() => void save(selected.excluded !== false)}>
@@ -317,6 +321,7 @@ function HistoryPage({ result, onBack, onOpen, onOpenPeriod, restorePrevious, on
             )}
           </div>
           {privateActions && onSchedule && <p className="results-note">{SCHEDULE_NOTE}</p>}
+          {privateActions && <ResultPractice result={selected} facts={current.facts ?? pageFacts(selected, currentTask)} />}
           {currentTask?.messageRecalledAt && <p className="results-note">原请求已撤回，无法据此创建计划。</p>}
           {currentTask?.parentTaskId && !group && <p className="results-note">交办成果仅供查看，不能用于个人计划。</p>}
           {group && <p className="results-note">群聊成果不存入个人资料；继续讨论请回原群聊。</p>}

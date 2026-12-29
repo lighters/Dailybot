@@ -5,6 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import type { Credential } from '@earendil-works/pi-ai';
 import type { BotRoutine } from '../../bots/workspace.js';
 import { routineAppSource } from '../../routines/app-source.js';
+import { blockIssue } from '../../routines/issue-watch.js';
 import {
   APP_RESOURCE_LIMIT, APP_SOURCE_CHANGED, type AppSource, type AppSourceReceipt, grantTitle, MAX_GRANTED_RESOURCES,
   sendOnly, wecomPageKind,
@@ -611,7 +612,10 @@ export class ConnectorService {
         this.pauseDependentRoutines(id);
         this.removeGrants(id);
       }
-      if (replaces) this.invalidatePendingWrites(id);
+      if (replaces) {
+        this.invalidatePendingWrites(id);
+        this.invalidateDocuments(id);
+      }
       this.store.put(CONNECTOR_INSTALL, id, install);
       this.store.put(CONNECTOR_REVISION, id, { revision: install.connectionRevision });
       if (install.credentialGeneration) {
@@ -848,6 +852,7 @@ export class ConnectorService {
       await rm(this.stateDirFor(id), { recursive: true, force: true });
     }
     this.store.transaction(() => {
+      if (this.installed(id)) this.invalidateDocuments(id);
       this.store.remove(CONNECTOR_INSTALL, id);
       // Their login directories were just deleted; the account names they recorded go with them.
       for (const { connectionRevision, credentialGeneration } of this.store.listByIdPrefix<ConnectorInstall>(
@@ -881,12 +886,18 @@ export class ConnectorService {
         if (routine.paused || routine.deleted) continue;
         const source = routineAppSource(this.store, routine);
         if (source && source.connectorId !== id) continue;
+        if (routine.issueWatch && source?.connectorId === 'gitee') blockIssue(this.store, routine.id);
         this.store.put('bot-routine', routine.id, {
           ...routine, paused: true, revision: (routine.revision ?? 1) + 1,
           lastError: source ? APP_SOURCE_CHANGED : '连接账号已更换，请重新授权并确认计划', updatedAt: new Date().toISOString(),
         });
       }
     }
+  }
+
+  /** Only an invalidation signal. A client with an open quotation must discard it without fetching again. */
+  private invalidateDocuments(id: string, botId?: string): void {
+    if (id === 'wecom' || id === 'feishu') this.store.appendEvent({ type: 'document-access.revoked', botId, data: {} });
   }
 
   private invalidatePendingWrites(id: string): void {
@@ -927,6 +938,7 @@ export class ConnectorService {
     if (!install || install.status === 'needs_reauth') return;
     const next: ConnectorInstall = { ...install, status: 'needs_reauth', updatedAt: new Date().toISOString() };
     this.store.put(CONNECTOR_INSTALL, id, next);
+    this.invalidateDocuments(id);
   }
 
   private checkConnectionChange(id: string) {
@@ -1197,6 +1209,7 @@ export class ConnectorService {
     // Credential loading and program/version preparation await; revoke or switch can happen during either.
     assertAllowed();
     const result = await connection.read(tool, args, repo);
+    if (result.coverage?.documentMismatch) throw new ConnectorError('not_found', '返回的原件与所选文档不符，请重新核对。');
     // Do not hand a late result to the model or count it as a successful read after a revocation.
     assertAllowed();
     return result;
@@ -1372,6 +1385,9 @@ export class ConnectorService {
     const grant: ConnectorGrant = { botId, connectorId: id, resources: wanted, titles, updatedAt: new Date().toISOString() };
     this.store.transaction(() => {
       this.store.put(CONNECTOR_GRANT, grantId(botId, id), grant);
+      if (current.some(resource => (resource.startsWith('page:') || resource === 'account:meetings') && !wanted.includes(resource))) {
+        this.invalidateDocuments(id, botId);
+      }
       const unresolved = this.store.listWhere<ExternalAction>('external-action', {
         botId, status: ['sending', 'outcome_unknown'],
       });

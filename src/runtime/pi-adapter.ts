@@ -86,7 +86,7 @@ import type { WeatherCapability } from '../capabilities/weather.js';
 import { createComputerTool } from '../tools/computer-tool.js';
 import type { ComputerCapability } from '../computer/capability.js';
 import { readComputerSettings } from '../computer/settings.js';
-import { allToolSpecs, assertRegistered, visibleToolNames, type ToolSpec } from '../tools/registry.js';
+import { allToolSpecs, assertRegistered, taskToolPlan, type ToolSpec } from '../tools/registry.js';
 import type { AnyConnectorPlugin } from '../connectors/framework/contract.js';
 import type { ConnectorService } from '../connectors/framework/service.js';
 import { createConnectorTools } from '../connectors/framework/tools.js';
@@ -229,6 +229,12 @@ export class PiAdapter implements RuntimePort {
         );
       }
       const lastMessage = transcript.messages.at(-1);
+      if (t.steerFrom && lastMessage?.role !== 'toolResult') {
+        return fauxAssistantMessage(
+          fauxToolCall('simulate_work', { runId: t.runId }, { id: `simulate:${t.runId}` }),
+          { stopReason: 'toolUse' }
+        );
+      }
       const intent = pageIntent(t.prompt);
       const routine = intent === 'revise' && t.pageReference?.action === 'revise' ? undefined : fauxRoutineArgs(t);
       const profile = t.origin !== 'routine' && t.botSnapshot.isMain ? fauxBotProfile(t.prompt) : undefined;
@@ -723,7 +729,7 @@ export class PiAdapter implements RuntimePort {
     const computerTools = computer
       ? [createComputerTool({ computer, waiting: runId => tasks.get(runId).questionId !== undefined })]
       : [];
-    const appReads = new AppReads();
+    const appReads = new AppReads(store);
     const toolSet = [
       simulate,
       create,
@@ -751,7 +757,10 @@ export class PiAdapter implements RuntimePort {
     assertRegistered(toolSet.map(tool => tool.name), toolSpecs);
     const registry = createRegistry();
     registry.install(
-      defineExtension({ name: 'dailybot.simulation', tools: toolSet, hooks: [loopGuardHook(store)] })
+      defineExtension({
+        name: 'dailybot.simulation', tools: toolSet,
+        hooks: [loopGuardHook(store, new Set(toolSpecs.filter(spec => spec.effect === 'read').map(spec => spec.name)))],
+      })
     );
     const harness = await Harness.open(
       await openNodeSqliteStorage(path),
@@ -799,7 +808,7 @@ export class PiAdapter implements RuntimePort {
       const live = isLiveTask(task);
       // Asked once, so the tools and the instructions agree even if search is connected meanwhile.
       const searchAvailable = this.searchAvailable();
-      const visible = visibleToolNames(
+      const { initial: visible, deferred } = taskToolPlan(
         task,
         { live, searchAvailable },
         this.toolSet.map(t => t.name),
@@ -828,7 +837,8 @@ export class PiAdapter implements RuntimePort {
           if (!specs.length) return [];
           const canWrite = specs.some(spec => spec.effect === 'external_send' && visible.has(spec.name));
           const name = task.appSourceReceipt?.service ?? specs[0].connectorName ?? grant.connectorId;
-          return [{ name, resources: grant.resources, canWrite }];
+          const load = deferred.has(grant.connectorId) ? grant.connectorId : undefined;
+          return [{ name, resources: [...grant.resources].sort(), canWrite, load }];
         }),
         toolNames: tools.map(t => t.name),
       });

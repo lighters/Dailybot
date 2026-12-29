@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import {
   chmodSync,
   existsSync,
@@ -45,7 +46,8 @@ import {
 let sandbox = '';
 
 beforeEach(() => {
-  sandbox = mkdtempSync(join(tmpdir(), 'dailybot-update-state-'));
+  // Leave room for the socket inside updates/snapshots under the long per-user macOS temporary path.
+  sandbox = mkdtempSync(join(tmpdir(), 'db-up-'));
 });
 
 afterEach(() => {
@@ -228,7 +230,7 @@ describe('update state', () => {
     // A socket cannot be copied; unlike chmod 000 this also fails when the tests run as root.
     const server = createServer();
     const socketPath = join(snap, 'sock');
-    await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+    await once(server.listen(socketPath), 'listening');
     let failure: unknown;
     try {
       restoreDataDir(data, snap, root, 'T2');

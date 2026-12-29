@@ -74,6 +74,8 @@ test('GET /api/health returns version and scheduler times from a running app', a
   expect(body.ok).toBe(true);
   expect(body.schemaVersion).toBeGreaterThan(0);
   expect(typeof body.scheduler.dispatcherTickAt).toBe('string');
+  expect(typeof body.scheduler.dispatcherWakeAt).toBe('string');
+  expect(typeof body.scheduler.routineWakeAt).toBe('string');
   expect(JSON.stringify(body)).not.toContain(dir);
   // Which install answers: derived from the data directory, without showing the path.
   expect(body.instance).toBe(instanceId(dir));

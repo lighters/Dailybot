@@ -1,3 +1,5 @@
+import { PRACTICE_ACTIONS, type PracticeChange } from '../contracts/result-practice.js';
+import { ResultPracticeService } from '../tasks/result-practice.js';
 import { pageFacts, type PageFacts } from '../contracts/page-facts.js';
 import { withDigest, DIGEST_ITEMS_MAX } from '../contracts/digest.js';
 import { DELIVERABLE_SELECTIONS, type Deliverable, type DeliverableSelection } from '../contracts/deliverable.js';
@@ -17,9 +19,12 @@ import type { ModelPreference } from '../models/routing/policy.js';
 import { ENTERPRISE_CODE_MAX } from '../models/enterprise.js';
 import { registerGroupRoutes } from './group-routes.js';
 import { checkAppRead } from './read-check.js';
+import { registerMeetingEvidence } from './meeting-evidence.js';
+import { canCheckMeeting } from '../contracts/meeting-evidence.js';
 import { botResponsibility } from '../bots/responsibility.js';
 import { BOT_RESPONSIBILITY_SCHEMA } from '../contracts/bot-responsibility.js';
 import { pendingItems } from '../tasks/pending.js';
+import { delegationReports, delegationResult } from '../tasks/delegation-report.js';
 import { GOAL_ACTIONS, type GoalAction } from '../contracts/goals.js';
 import {
   AppError, BOT_PURPOSE_MAX, CHAT_PAGE, CHAT_PAGE_MAX, MESSAGE_MAX, PLAN_NAME_MAX, PLAN_PROMPT_MAX,
@@ -31,7 +36,7 @@ import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment, deliverableDownload } from '../artifacts/chat-artifact.js';
 import { pageHtml } from '../artifacts/page-export.js';
 import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
-import { MEMORY_MAX_CHARACTERS, MEMORY_WHEN_MAX } from '../contracts/memory.js';
+import { MEMORY_MAX_CHARACTERS, MEMORY_WHEN_MAX, type MemoryLayer } from '../contracts/memory.js';
 import { QUOTE_LISTING_CHARACTERS, REACTION_EMOJIS } from '../contracts/message-actions.js';
 import { QUESTION_ANSWER_MAX, QUESTION_MAX_ITEMS } from '../contracts/questions.js';
 import { searchUsage, updateSearchBudget } from '../capabilities/web.js';
@@ -109,6 +114,13 @@ const REDEEM_BODY_SCHEMA = {
   properties: { code: { type: 'string', minLength: 1, maxLength: INVITE_CODE_MAX_LENGTH, pattern: '\\S' } },
 };
 const requestId = { type: 'string', minLength: 1, maxLength: 160 };
+type MemoryFields = { content: string; when?: string; layer?: MemoryLayer };
+const memoryFields = {
+  content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
+  when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
+  // The service validates the discriminated date fields. Do not silently strip an invalid expiry.
+  layer: { type: 'object' },
+};
 const RECENT_COMMANDS = 5;
 const LOCAL_ONLY = '请在这台电脑上操作';
 const LOGIN_LOCAL_ONLY = '扫码登录只能在运行 Dailybot 的这台电脑上进行';
@@ -162,7 +174,7 @@ const routineSourceSchema = {
 // a task whose message was recalled also leaves without its request text.
 // The frozen group record is what the model read; like history it stays in the task and is never handed out again, so
 // a message recalled later does not come back through an older task.
-function presentTask({ groupTranscript: _read, manualIssueNumber: _issue, ...source }: TaskRecord): TaskRecord {
+function presentTask({ groupTranscript: _read, manualIssueNumber: _issue, historyIds: _ids, ...source }: TaskRecord): TaskRecord {
   // The client needs reference identity for Stage updates, never the frozen model-only body or title.
   const task = source.pageReference
     ? { ...source, pageReference: { ...source.pageReference, content: '', title: '' } }
@@ -533,7 +545,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       bot,
       messages,
       tasks: tasks.map(presentChatTask),
-      delegatedTasks: delegatedTasks.map(presentChatTask),
+      delegatedTasks: delegationReports(app.store, tasks, delegatedTasks, presentChatTask),
       proposals,
       questions,
       commands,
@@ -780,30 +792,28 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   server.post<{
     Params: { id: string };
-    Body: { content: string; when?: string; requestId: string };
+    Body: MemoryFields & { requestId: string };
   }>('/api/bots/:id/memories', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'],
     properties: {
-      content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
-      when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
+      ...memoryFields,
       requestId,
     },
   } } }, async (request, reply) => reply.code(201).send(app.memory.add(request.params.id, request.body)));
   server.patch<{
     Params: { id: string; memoryId: string };
-    Body: { expectedRevision: number; content: string; when?: string };
+    Body: MemoryFields & { expectedRevision: number };
   }>('/api/bots/:id/memories/:memoryId', {
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['expectedRevision', 'content'],
       properties: {
         expectedRevision: { type: 'integer', minimum: 1 },
-        content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
-        when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
+        ...memoryFields,
       },
     } },
   }, async request => {
-    const { expectedRevision, content, when } = request.body;
-    return app.memory.update(request.params.id, request.params.memoryId, expectedRevision, content, when);
+    const { expectedRevision, content, when, layer } = request.body;
+    return app.memory.update(request.params.id, request.params.memoryId, expectedRevision, content, when, layer);
   });
   server.delete<{ Params: { id: string; memoryId: string } }>('/api/bots/:id/memories/:memoryId', async request =>
     app.memory.remove(request.params.id, request.params.memoryId));
@@ -829,27 +839,25 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   }, async request => app.goals.link(request.params.id, request.body.expectedRevision, request.body.routineId, request.body.linked));
   // Memories every assistant uses (R4-01); only the user writes them, here, and each task freezes them like its own.
   server.get('/api/memories', async () => ({ memories: app.memory.listShared() }));
-  server.post<{ Body: { content: string; when?: string; requestId: string } }>('/api/memories', { schema: { body: {
+  server.post<{ Body: MemoryFields & { requestId: string } }>('/api/memories', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'],
     properties: {
-      content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
-      when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
+      ...memoryFields,
       requestId,
     },
   } } }, async (request, reply) => reply.code(201).send(app.memory.addShared(request.body)));
-  server.patch<{ Params: { memoryId: string }; Body: { expectedRevision: number; content: string; when?: string } }>(
+  server.patch<{ Params: { memoryId: string }; Body: MemoryFields & { expectedRevision: number } }>(
     '/api/memories/:memoryId',
     { schema: { body: {
       type: 'object', additionalProperties: false, required: ['expectedRevision', 'content'],
       properties: {
         expectedRevision: { type: 'integer', minimum: 1 },
-        content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
-        when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
+        ...memoryFields,
       },
     } } },
     async request => {
-      const { expectedRevision, content, when } = request.body;
-      return app.memory.updateShared(request.params.memoryId, expectedRevision, content, when);
+      const { expectedRevision, content, when, layer } = request.body;
+      return app.memory.updateShared(request.params.memoryId, expectedRevision, content, when, layer);
     },
   );
   server.delete<{ Params: { memoryId: string } }>('/api/memories/:memoryId', async request =>
@@ -912,6 +920,27 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     if (task.botSnapshot.ownerId !== owner) throw new AppError('成果不属于当前工作区', 403);
     return task;
   };
+  registerMeetingEvidence(server, app, ownedTask);
+  const practices = new ResultPracticeService(app.store, app.proposals, app.skills);
+  server.get('/api/deliverables/weekly', async (_request, reply) => {
+    reply.header('cache-control', 'no-store');
+    return practices.weekly(workspaceOwner());
+  });
+  const practice = (id: string, change?: PracticeChange) => {
+    const result = app.deliverables.get(id);
+    if (!result) throw new AppError('成果不存在', 404);
+    return practices.practice(result, ownedTask(result.taskId), change);
+  };
+  server.get<{ Params: { id: string } }>('/api/deliverables/:id/practice', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    return practice(request.params.id);
+  });
+  server.post<{ Params: { id: string }; Body: PracticeChange }>('/api/deliverables/:id/practice', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['action', 'version'],
+      properties: { action: { type: 'string', enum: PRACTICE_ACTIONS }, version: { type: 'integer', minimum: 1 } },
+    } },
+  }, async request => practice(request.params.id, request.body));
   // The owner is read once per request: a list checks every candidate result against it.
   const visibleDeliverable = (owner: string | undefined, facts?: Map<string, PageFacts>) => (deliverable: Deliverable) => {
     try {
@@ -950,6 +979,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.get<{ Params: { id: string } }>('/api/pages/:id', async request => {
     const detail = app.pages.read(request.params.id);
     const task = ownedTask(detail.deliverable.taskId);
+    if (canCheckMeeting(task, detail.content)) detail.meetingEvidence = true;
     if (detail.appSource) {
       const steps = app.store.chatSteps(task.botId, [task.taskId]).filter(step => step.appRead);
       if (steps.length) return { ...detail, appReadSteps: steps };
@@ -1006,6 +1036,14 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       properties: { expectedRevision: { type: 'integer', minimum: 1 } },
     } } }, async request => app.workspace.checkIssueNow(request.params.id, request.params.routineId, request.body.expectedRevision)
   );
+  server.post<{
+    Params: { id: string; routineId: string }; Body: Parameters<Application['workspace']['recoverIssue']>[2];
+  }>('/api/bots/:id/routines/:routineId/issue-watch/recover', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['expectedRevision', 'blockId'],
+      properties: { expectedRevision: { type: 'integer', minimum: 1 }, blockId: requestId, probeId: requestId, appSource: appSourceSchema },
+    } },
+  }, async request => app.workspace.recoverIssue(request.params.id, request.params.routineId, request.body));
   server.post<{
     Params: { id: string; routineId: string };
     Body: { requestId: string; expectedRevision?: number };
@@ -1184,6 +1222,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.delete<{ Params: { id: string; attachmentId: string } }>('/api/bots/:id/attachments/:attachmentId', async request =>
     app.library.discard(request.params.id, request.params.attachmentId));
   server.get<{ Params: { id: string } }>('/api/tasks/:id', async request => presentTask(app.tasks.get(request.params.id)));
+  server.get<{ Params: { id: string; child: string } }>('/api/tasks/:id/delegations/:child/result', async (request, reply) => {
+    const owner = workspaceOwner();
+    reply.header('cache-control', 'no-store');
+    return delegationResult(ownedTask(request.params.id, owner), ownedTask(request.params.child, owner));
+  });
   server.get<{ Params: { id: string } }>('/api/tasks/:id/steps', async request => {
     const task = app.tasks.get(request.params.id);
     const steps = app.tasks.steps(task.taskId);
@@ -1230,6 +1273,31 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.post<{ Params: { id: string; messageId: string } }>('/api/bots/:id/messages/:messageId/recall', async request => {
     const { message, task } = await app.recallMessage(request.params.id, request.params.messageId);
     return { message, ...(task ? { task: presentTask(task) } : {}) };
+  });
+  server.post<{
+    Params: { id: string; taskId: string };
+    Body: { content: string; revision: number; requestId: string };
+  }>('/api/bots/:id/tasks/:taskId/steer', {
+    // Fastify strips unknown properties by default. Never silently drop an attempted change to the source or grants.
+    preValidation: async request => {
+      const body = request.body;
+      if (!Number.isSafeInteger(body?.revision) || typeof body?.content !== 'string' || typeof body?.requestId !== 'string'
+        || Object.keys(body).some(key => !['content', 'revision', 'requestId'].includes(key))) {
+        throw new AppError('只能调整这次的文字要求，沿用原有资料和权限', 400);
+      }
+    },
+    schema: { body: {
+      type: 'object', required: ['content', 'revision', 'requestId'], additionalProperties: false,
+      properties: {
+        content: { type: 'string', minLength: 1, maxLength: MESSAGE_MAX }, revision: { type: 'integer', minimum: 1 }, requestId,
+      },
+    } },
+  }, async (request, reply) => {
+    const { content, revision, requestId: key } = request.body;
+    const { id, taskId } = request.params;
+    const successor = app.tasks.steer(id, taskId, revision, content, key);
+    app.dispatcher.stopForCorrection(taskId);
+    return reply.code(202).send(presentTask(successor));
   });
   server.post<{ Params: { id: string } }>('/api/tasks/:id/cancel', async request => {
     await app.cancelTask(request.params.id);

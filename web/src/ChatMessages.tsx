@@ -1,23 +1,28 @@
 import { taskSimulation } from '../../src/contracts/page-facts';
-import { sameAppSource } from '../../src/contracts/app-source';
+import { APP_SOURCE_CHANGED, sameAppSource } from '../../src/contracts/app-source';
+import type { RepairSource } from './app-read';
 import { withDigest } from '../../src/contracts/digest';
+import { SteerTaskDialog } from './SteerTask';
 import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CHAT_PAGE_MAX,
   canRetrySimulation,
+  canSteer,
   isLiveTask,
   taskDelegations,
   type ActionProposal,
+  type BotActivity,
   type BotDefinition,
   type ChatMessage,
   type MessageQuote,
   type TaskRecord,
 } from '../../src/contracts/domain';
-import type { PendingItem } from '../../src/tasks/pending';
+import type { PendingItem, PendingTarget } from '../../src/tasks/pending';
+import type { ListedDelegation } from '../../src/tasks/delegation-report';
 import type { Deliverable } from '../../src/contracts/deliverable';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { dayKey, dayLabel } from './chat-timeline';
-import { DelegationCard, DelegationQueue } from './Delegation';
+import { DelegationActions, DelegationCard, DelegationQueue } from './Delegation';
 import { MessageActions, quoteExcerpt } from './MessageActions';
 import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
@@ -44,6 +49,8 @@ import { DigestCard } from './DigestCard';
 import { PageCard } from './PageCard';
 import { pointsAtDraft } from './Deliverable';
 import { TaskSteps } from './TaskSteps';
+import { canCheckMeeting } from '../../src/contracts/meeting-evidence';
+import { MeetingEvidence } from './review-panels';
 import type { Presence } from './presence';
 import { CommandCard } from './CommandCard';
 import type { CommandRun } from '../../src/computer/commands.js';
@@ -62,7 +69,7 @@ export type Chat = {
   bot: BotDefinition;
   messages: ChatMessage[];
   tasks: TaskRecord[];
-  delegatedTasks?: TaskRecord[];
+  delegatedTasks?: ListedDelegation[];
   pages?: Deliverable[];
   proposals?: ActionProposal[];
   questions?: UserQuestion[];
@@ -73,6 +80,7 @@ export type Chat = {
 export type ChatMessagesProps = {
   bot: BotDefinition;
   bots: BotDefinition[];
+  activity?: Record<string, BotActivity>;
   chat: Chat;
   taskSteps: Record<string, TaskStep[]>;
   deltas: Record<string, string>;
@@ -107,6 +115,7 @@ export type ChatMessagesProps = {
   onboardingSkipped?: boolean;
   onSkipOnboarding?: () => void;
   onOpenMarket?: (app?: string, options?: { task: WorkTask }) => void;
+  onRepairSource?: RepairSource;
   hasDraft?: boolean;
   /** The free model is open and not connected, so connect prompts lead to its invite code. */
   offerFreeModel?: boolean;
@@ -123,6 +132,9 @@ export type ChatMessagesProps = {
   cancellingTaskId?: string;
   /** Stops a running or queued task; each task's own row in the chat carries its button. */
   onCancelTask: (taskId: string) => void;
+  onNewTask?: () => void;
+  onSteered?: () => Promise<void> | void;
+  onContinueFinished?: (task: TaskRecord, message: ChatMessage, text: string) => boolean;
   onConfirmProposal: (proposalId: string, editedText?: string) => Promise<void>;
   onDismissProposal: (proposalId: string) => Promise<void>;
   /** A question card was answered or skipped; the chat reloads to show the follow-up. */
@@ -309,7 +321,7 @@ function FailedTaskNotice({ task, supersededBy: later, onDraft, onResend, onOpen
     <div className="failed-task-notice" role="status">
       <p>{friendlyTaskError(task) ?? '这次回复没有完成。'}</p>
       <div className="failed-task-actions">
-        <button className="settings-button" type="button" onClick={() => onResend(task)}>重新发送</button>
+        {!task.steerFrom && <SettingsButton onClick={() => onResend(task)}>重新发送</SettingsButton>}
         <SettingsButton onClick={() => onDraft(task.prompt, task.appSource)}>编辑后重发</SettingsButton>
         {task.modelFailure?.kind !== 'budget' && <button className="settings-button" type="button" onClick={() => onOpenModels()}>
           检查模型连接
@@ -416,8 +428,8 @@ function PublishedDigest({ task, message, onReply, onAddDraft }: {
 
 const messageClock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
 
-function tasksById(tasks: TaskRecord[] = []) {
-  const index = new Map<string, TaskRecord>();
+function tasksById<T extends TaskRecord>(tasks: T[] = []) {
+  const index = new Map<string, T>();
   // Keep the first match, including its hand-off restrictions, as in the original task lookups.
   for (const task of tasks) if (!index.has(task.taskId)) index.set(task.taskId, task);
   return index;
@@ -522,10 +534,14 @@ function useHistoryProps(props: ChatMessagesProps, index: ChatIndex) {
   const { chat, bot, bots, mode, computerLocal, retryingTaskId, retryingSimulationId } = props;
   return {
     index, chat, bot, bots, mode, computerLocal, retryingTaskId, retryingSimulationId,
+    activity: props.activity,
+    cancellingTaskId: props.cancellingTaskId,
+    onCancelTask: useChatAction(props.onCancelTask),
     onReact: useChatAction(props.onReact),
     onReply: useChatAction(props.onReply),
     onRecall: useChatAction(props.onRecall),
     onDraft: useChatAction(props.onDraft),
+    onRepairSource: useChatAction(props.onRepairSource),
     onAddDraft: useChatAction(props.onAddDraft),
     onOpenModels: useChatAction(props.onOpenModels),
     onOpenBot: useChatAction(props.onOpenBot),
@@ -566,7 +582,8 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
   const creation = record?.createdBotId;
   const scheduledLabel = record && scheduledExecutionLabel(record);
   const userLabel = record?.origin === 'delegation' ? '来自主助手的任务' : scheduledLabel || '你';
-  const author = message.role === 'user' ? userLabel : bot.name;
+  const userName = record?.steerFrom ? `你 · 第 ${record.revision} 版 · 只读` : userLabel;
+  const author = message.role === 'user' ? userName : bot.name;
   const isFailedReply = record && taskOutcome(record).reply === 'failed' && /model_error/i.test(message.content);
   const displayContent = isFailedReply ? friendlyTaskError(record) ?? '聊天回复未完成。' : message.content;
   const isAssistantTask = message.role === 'assistant' && record;
@@ -630,7 +647,7 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
       )}
       {isAssistantTask && (
         <>
-          <TaskSteps steps={props.steps} task={record} />
+          <TaskSteps steps={props.steps} task={record} onRepair={props.onRepairSource} />
           <TaskCommands {...props} taskId={record.taskId} botName={bot.name} />
         </>
       )}
@@ -652,6 +669,8 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
         <PublishedDigest task={record} message={message} onReply={props.onReply} onAddDraft={props.onAddDraft} />
       )}
       {resultCard && record && <TaskPages {...props} taskId={record.taskId} />}
+      {isAssistantTask && canCheckMeeting(record, pages[0]?.page?.content ?? record.response) &&
+        <MeetingEvidence taskId={record.taskId} botId={record.botId} online={!!record.appSource} />}
       {isAssistantTask && !resultCard && props.onSaveResult && record.status === 'succeeded'
         && !record.routineResult && !record.questionId && !record.messageRecalledAt
         && record.origin !== 'summary' && record.origin !== 'delegation'
@@ -680,8 +699,9 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
             <QuestionCard key={q.questionId} question={q} onSettled={props.onQuestionSettled ?? noQuestionReload} />
           ))}
       {isUserTask && record.appSource && !record.messageRecalledAt && !index.replies.has(record.taskId)
-        && (record.status === 'failed' || record.status === 'cancelled') && props.steps?.some(step => step.appRead) &&
-          <TaskSteps steps={props.steps} task={record} />}
+        && (record.status === 'failed' || record.status === 'cancelled')
+        && (record.error === APP_SOURCE_CHANGED || props.steps?.some(step => step.appRead)) &&
+          <TaskSteps steps={props.steps} task={record} onRepair={props.onRepairSource} />}
       {isUserTask && record.status === 'failed' && !record.routineResult && !index.replies.has(record.taskId)
         && !pages.length && (
         sideEffectSaved(record)
@@ -697,7 +717,9 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
           )
       )}
       {isUserTask && record.status === 'cancelled' && !index.replies.has(record.taskId) && (
-        <p className="task-stopped-note">已停止，这项任务不会继续执行。</p>
+        <p className="task-stopped-note">{record.supersededBy
+          ? record.cancellationPending ? '新版要求已收到，正在停止原任务。' : '新版要求已收到，原任务已停止。'
+          : '已停止，这项任务不会继续执行。'}</p>
       )}
       {isUserTask && (
         <>
@@ -709,11 +731,15 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
               receipt={receipt}
               last={position === receipts.length - 1}
               child={index.delegated.get(receipt.childTaskId)}
+              current={props.activity?.[receipt.botId]?.current}
+              cancellingTaskId={props.cancellingTaskId}
+              onCancelTask={props.onCancelTask}
               color={props.bots.find(candidate => candidate.botId === receipt.botId)?.color}
               onOpenBot={props.onOpenBot}
             />
           ))}
           <DelegationQueue task={record} delegated={chat.delegatedTasks ?? []} />
+          <DelegationActions task={record} cancellingTaskId={props.cancellingTaskId} onCancelTask={props.onCancelTask} />
         </>
       )}
       {message.role === 'assistant' && creation && (
@@ -772,8 +798,9 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
 
 type RunningTaskProps = Pick<
   ChatMessagesProps,
-  'chat' | 'bots' | 'computerLocal' | 'onDecideCommand' | 'onStopCommand' | 'cancellingTaskId' | 'onCancelTask'
+  'chat' | 'bots' | 'computerLocal' | 'onDecideCommand' | 'onStopCommand' | 'cancellingTaskId' | 'onCancelTask' | 'onNewTask'
 > & {
+  onSteer: (task: TaskRecord) => void;
   task: TaskRecord;
   bot: BotDefinition;
   steps?: TaskStep[];
@@ -781,14 +808,19 @@ type RunningTaskProps = Pick<
 };
 
 /** A task still going: its status row with its own stop button, then its steps, command cards and streamed text. */
-function RunningTask({ task, bot, steps, partialText, cancellingTaskId, onCancelTask, ...commandProps }: RunningTaskProps) {
+function RunningTask({
+  task, bot, steps, partialText, cancellingTaskId, onCancelTask, onSteer, onNewTask, ...commandProps
+}: RunningTaskProps) {
   const cancelling = cancellingTaskId === task.taskId || Boolean(task.cancellationPending);
+  const chatTask = (task.origin ?? 'chat') === 'chat' && !task.parentTaskId && !task.groupId && bot.status === 'active';
+  const status = task.waitingForStop ? '已收到修改，正在停止原任务' : task.status === 'queued' ? '等待开始' : '正在处理';
   return (
     <div className="running-task-card">
       <div className="running-task-head">
         <span role="status">
-          {recoveryStatusText(task) ?? (task.status === 'queued' ? '排队中 · 等前面的任务完成' : '正在处理')}
+          {recoveryStatusText(task) ?? status}
         </span>
+        {chatTask && !task.messageRecalledAt && <span className="running-subject">{task.prompt}</span>}
         <button
           type="button"
           className="inline-cancel-button"
@@ -799,7 +831,11 @@ function RunningTask({ task, bot, steps, partialText, cancellingTaskId, onCancel
           {cancelling ? '正在停止…' : '停止'}
         </button>
       </div>
-      <p className="running-task-note">本次输入与资料已冻结；追加消息会作为新的任务排队。</p>
+      {chatTask && !cancelling && !task.waitingForStop && <div className="running-task-actions">
+        {canSteer(task) && <SettingsButton onClick={() => onSteer(task)}>改这次</SettingsButton>}
+        <SettingsButton onClick={onNewTask}>另开一件</SettingsButton>
+        <p className="running-task-note">新消息会另开任务，可能先完成。</p>
+      </div>}
       <ModelUsageBadge usage={task.modelUsage} />
       <TaskSteps steps={steps} task={task} />
       <TaskCommands {...commandProps} taskId={task.taskId} botName={bot.name} />
@@ -820,6 +856,7 @@ function RunningTask({ task, bot, steps, partialText, cancellingTaskId, onCancel
 
 export function ChatMessages(props: ChatMessagesProps) {
   const { chat, bot } = props;
+  const [target, setTarget] = useState<Pick<TaskRecord, 'botId' | 'taskId' | 'revision'>>();
   // Relative dividers only change at the Shanghai day boundary.
   const now = props.now ?? new Date();
   const today = dayKey(now.toISOString());
@@ -830,6 +867,13 @@ export function ChatMessages(props: ChatMessagesProps) {
   const orphanDigests = tasks.filter(task => task.digest?.length && !task.messageRecalledAt
     && (task.status === 'failed' || task.status === 'cancelled') && !index.replies.has(task.taskId));
   const running = chat.tasks.filter(t => ['queued', 'running'].includes(t.status));
+  const editing = target?.botId === bot.botId ? index.tasks.get(target.taskId) : undefined;
+  const reply = editing && index.replies.get(editing.taskId);
+  const continueFinished = props.onContinueFinished;
+  const followUp = continueFinished && editing?.status === 'succeeded' && editing.revision === target?.revision
+    && !editing.messageRecalledAt && !editing.supersededBy && !editing.actionStarted && !editing.responseTruncated
+    && !editing.questionId && !editing.proposalIds?.length && reply && !reply.recalledAt
+    ? (text: string) => continueFinished(editing, reply, text) : undefined;
   const orphanPageTasks = [...index.pagesByTask.keys()].filter(id => !index.replies.has(id));
   const userMessageCount = chat.messages.filter(m => m.role === 'user').length;
   const effectiveAvailability = availabilityFromMode(props.mode ?? '', props.availability);
@@ -897,12 +941,16 @@ export function ChatMessages(props: ChatMessagesProps) {
           onStopCommand={props.onStopCommand}
           cancellingTaskId={props.cancellingTaskId}
           onCancelTask={props.onCancelTask}
+          onNewTask={props.onNewTask}
+          onSteer={({ taskId, botId, revision }) => setTarget({ taskId, botId, revision })}
           task={t}
           bot={bot}
           steps={props.taskSteps[t.taskId]}
           partialText={props.deltas[t.taskId]}
         />
       ))}
+      {target && target.botId === bot.botId && <SteerTaskDialog target={target} current={editing} onFollowUp={followUp}
+        onClose={() => setTarget(undefined)} onChanged={props.onSteered} />}
     </>
   );
 }
@@ -915,7 +963,7 @@ export function ConversationUpdates({ botId, summary, pending, onOpen }: {
   botId: string;
   summary?: ReturnSummary;
   pending: PendingItem[];
-  onOpen: (item: { botId: string; taskId: string; kind?: PendingItem['kind'] }) => void;
+  onOpen: (item: PendingTarget) => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   if (!summary && pending.length === 0) return null;

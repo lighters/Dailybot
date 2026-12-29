@@ -3,7 +3,7 @@ import { realpathSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openApplication, type AppOptions } from './bootstrap.js';
-import { ProductStore } from '../storage/product-store.js';
+import type { ProductStore } from '../storage/product-store.js';
 import { WorkDatabase, WorkRepository, SharedWorkBudget, WorkArtifactRepository } from '../storage/work-store.js';
 import { AppError, text } from '../contracts/domain.js';
 import type { BotResult, CapabilityGrant, DelegationRecord, DelegationRequest, SourceDefinition, WorkContext } from '../contracts/work.js';
@@ -19,11 +19,12 @@ import { ScopedTaskAdmission } from '../tasks/work-admission.js';
 export async function openWorkApplication(options: AppOptions) {
   const dir = resolve(options.dataDir);
   const base = await openApplication(options);
-  let store: ProductStore | undefined; let productConnection: ProductStore | undefined;
+  let store: ProductStore | undefined;
   try {
     store = new WorkDatabase(join(dir, 'work.sqlite'));
-    productConnection = new ProductStore(join(dir, 'product.sqlite'));
-    const workStore = store; const product = productConnection;
+    // Publish child admissions on the same store the dispatcher observes. A separate connection misses commit events.
+    const workStore = store;
+    const product = base.store;
     const admission = new ScopedTaskAdmission(product, base.bots, options.delayMs ?? 1000);
     const runs = new WorkRepository(workStore);
     const budget = new SharedWorkBudget(workStore, id => runs.run(id));
@@ -183,8 +184,15 @@ export async function openWorkApplication(options: AppOptions) {
         await delegations.cancel(id);
       },
       async recover() { const children = await delegations.recover(); const published = await artifacts.recover(); return { children, published }; },
-      async close() { if (closed) return; closed = true; await delegations.suspend(); await artifacts.flush(); await base.close(); product.close(); workStore.close(); },
+      async close() {
+        if (closed) return;
+        closed = true;
+        await delegations.suspend();
+        await artifacts.flush();
+        await base.close();
+        workStore.close();
+      },
     };
-  } catch (error) { productConnection?.close(); store?.close(); await base.close(); throw error; }
+  } catch (error) { store?.close(); await base.close(); throw error; }
 }
 export type WorkApplication = Awaited<ReturnType<typeof openWorkApplication>>;

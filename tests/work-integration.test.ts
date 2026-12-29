@@ -27,7 +27,15 @@ it('reads authorized notes, executes two durable Faux children and publishes an 
   const read = await app.gateway.invoke('local-files.read', { sourceId: 'notes', relativePath: 'notes.txt' }, 'read-notes');
   const requests = [a, b].map((bot, index) => app.delegationRequest({ delegationId: `child-${index}`, parentRunId: 'meeting', botId: bot.botId,
     objective: bot.purpose, evidenceRefs: read.evidenceRefs, grantRefs: [`grant-${bot.botId}`], maxRequests: 6 }));
+  const queued = new Set<string>();
+  const unsubscribe = app.base.store.onEvent(events => {
+    for (const event of events) {
+      if (event.type === 'task.updated' && event.data.status === 'queued' && event.taskId) queued.add(event.taskId);
+    }
+  });
   const summary = await app.delegations.executeMany(requests);
+  unsubscribe();
+  expect(queued.size).toBe(2);
   expect(summary.results).toHaveLength(2);
   expect(summary.status).toBe('partial'); // Faux output is explicitly insufficient for real specialist acceptance.
   expect(summary.results.every(r => r.summary.includes('模拟'))).toBe(true);

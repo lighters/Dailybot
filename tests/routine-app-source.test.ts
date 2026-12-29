@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createHttpServer } from '../src/api/routes.js';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import type { BotRoutine } from '../src/bots/workspace.js';
+import { APP_SOURCE_CHANGED } from '../src/contracts/app-source.js';
 
 const selected = { connectorId: 'gitee', resource: 'team/widgets', revision: 1 };
 const other = { ...selected, resource: 'team/docs' };
@@ -60,6 +61,17 @@ function result() {
   app.tasks.finish(task.taskId, 'succeeded', '# 项目报告\n\n项目进展');
   return { taskId: task.taskId, materials: 'latest' as const, title: '项目报告' };
 }
+
+test('an in-flight correction cannot broaden a grant or keep using an app after revocation', async () => {
+  const selectedJob = app.tasks.send(botId, '本次只读指定仓库', 'selected', { appSource: selected });
+  const general = app.tasks.send(botId, '检查仓库', 'general');
+  await revoke();
+  expect(() => app.tasks.steer(botId, selectedJob.taskId, 1, '查本周', 'edit-one')).toThrow(APP_SOURCE_CHANGED);
+  expect(app.tasks.get(selectedJob.taskId).supersededBy).toBeUndefined();
+  const narrowed = app.tasks.steer(botId, general.taskId, 1, '查本周', 'edit-two');
+  expect(narrowed.connectorGrants?.[0].resources).toEqual([other.resource]);
+  await app.dispatcher.cancel(general.taskId);
+});
 
 test('the plan form saves only an already granted readable resource and its host-supplied title', async () => {
   const api = server = await createHttpServer(app);

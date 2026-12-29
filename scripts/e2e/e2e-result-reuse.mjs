@@ -123,8 +123,19 @@ try {
     await button(page, '关闭面板').click();
     assert.equal(await page.locator('#chat-composer').inputValue(), '原会话未发出的草稿');
     if (!startInGroup) assert.match(await page.locator('.library-context-line').innerText(), /这次不附带资料/u);
+    // The first render under the new heading must already own its draft. Waiting for the final value hides a flash.
+    await page.evaluate(name => {
+      const observer = new MutationObserver(() => {
+        const composer = document.querySelector('#chat-composer');
+        if (!composer || document.querySelector('.bot-heading strong')?.textContent !== name) return;
+        observer.disconnect();
+        window.firstOwnerDraft = composer.value;
+      });
+      observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    }, seed.ownerName);
     await rail(page, `.bot-item[data-bot-id="${seed.owner}"]`);
     await page.waitForFunction(name => document.querySelector('.bot-heading strong')?.textContent === name, seed.ownerName);
+    assert.equal(await page.evaluate(() => window.firstOwnerDraft), '');
     assert.equal(await page.locator('#chat-composer').inputValue(), '');
     await button(page, '打开' + seed.amended.title).last().click();
     const reader = page.locator('.page-document');

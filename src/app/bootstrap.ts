@@ -100,6 +100,7 @@ export async function openApplication(options: AppOptions) {
   let store: ProductStore | undefined; let runtime: PiAdapter | undefined;
   let modelService: ModelService | undefined;
   let workspaceService: WorkspaceService | undefined;
+  let dispatcherService: Dispatcher | undefined;
   try {
     store = new ProductStore(join(dir, 'product.sqlite'));
     store.pruneEvents(new Date());
@@ -238,7 +239,7 @@ export async function openApplication(options: AppOptions) {
     for (const task of store.pendingCancellations()) {
       await runtime.cancel(task.runId); tasks.settleCancel(task.taskId);
     }
-    const dispatcher = new Dispatcher(tasks, runtime, store, options.testHooks ?? {}, options.dispatcherNow);
+    const dispatcher = dispatcherService = new Dispatcher(tasks, runtime, store, options.testHooks ?? {}, options.dispatcherNow);
     const product = store; const pi = runtime; let closed = false;
     const archiveBot = async (id: string) => {
       bots.beginArchive(id);
@@ -280,7 +281,16 @@ export async function openApplication(options: AppOptions) {
       onDelta: (listener: (delta: { taskId: string; text: string }) => void) =>
         pi.onDelta(listener),
       activeDeltas: () => pi.activeDeltas(),
-      cancelTask: (id: string) => dispatcher.cancel(id),
+      cancelTask: (id: string) => {
+        let task = tasks.get(id);
+        // The user's stop can arrive after a later revision has already started. Never follow a different chain.
+        while (task.supersededBy) {
+          const next = tasks.get(task.supersededBy);
+          if (next.steerFrom !== task.taskId || next.botId !== task.botId || next.revision !== task.revision + 1) break;
+          task = next;
+        }
+        return dispatcher.cancel(task.taskId);
+      },
       // The recall already saved the cancellation intent; the dispatcher stops the run and settles it.
       recallMessage: async (botId: string, messageId: string, conversation = botId) => {
         const result = tasks.recall(botId, messageId, conversation);
@@ -301,6 +311,8 @@ export async function openApplication(options: AppOptions) {
         version: buildInfo,
         routineTickAt: workspace.lastTickAt,
         dispatcherTickAt: dispatcher.lastTickAt,
+        routineWakeAt: workspace.nextWakeAt,
+        dispatcherWakeAt: dispatcher.nextWakeAt,
         recoveryPersistenceFailed: dispatcher.hasRecoveryFailure(),
         instance: hostInstance,
       }),
@@ -321,6 +333,7 @@ export async function openApplication(options: AppOptions) {
         if (closed) return;
         closed = true;
         workspace.close();
+        dispatcher.stop();
         await Promise.all([workspace.mailTriggers?.close(), workspace.issueWatches?.close()]);
         await models.close();
         try {
@@ -346,11 +359,19 @@ export async function openApplication(options: AppOptions) {
     };
   } catch (error) {
     workspaceService?.close();
-    await workspaceService?.issueWatches?.close();
-    await modelService?.close();
-    await runtime?.close();
-    store?.close();
-    lock.release();
+    dispatcherService?.stop();
+    try {
+      await Promise.all([workspaceService?.mailTriggers?.close(), workspaceService?.issueWatches?.close()]);
+      await modelService?.close();
+    } finally {
+      try {
+        if (dispatcherService) await dispatcherService.close();
+        else await runtime?.close();
+      } finally {
+        store?.close();
+        lock.release();
+      }
+    }
     throw error;
   }
 }

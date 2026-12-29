@@ -19,7 +19,7 @@ import { draftAlreadySent, readPendingSend, resendRequest, type ChatRequest } fr
 import { pendingFresh } from './pending-send';
 import { clearSentDraft, readChatDraft, sameDraft, writeChatDraft } from './chat-draft';
 import { marketChanged } from './market-changes';
-import { sameAppSource, type AppSource } from '../../src/contracts/app-source';
+import { APP_SOURCE_CHANGED, sameAppSource, type AppSource } from '../../src/contracts/app-source';
 import { AppSourceChip, PriorAppSource } from './AppSourceChip';
 import { workLink, type WorkLink } from '../../src/contracts/work-link';
 import { WorkLinkHint } from './WorkLinkHint';
@@ -79,7 +79,7 @@ import { GroupConversation, PageCompanion, pageCompanionFeedback } from './Group
 import { GroupDetails } from './GroupDetails';
 import { GroupDialog } from './GroupDialog';
 import { PendingPanel } from './PendingPanel';
-import type { PendingItem } from '../../src/tasks/pending';
+import type { PendingItem, PendingTarget } from '../../src/tasks/pending';
 import { CONNECT_TOAST_MS } from './ConnectModelDialog';
 import {
   isConnectReturnOwned,
@@ -120,6 +120,7 @@ const GROUP_PREFIX = 'group:';
 const groupIdOf = (selected: string) => selected.startsWith(GROUP_PREFIX) ? selected.slice(GROUP_PREFIX.length) : undefined;
 
 const NOT_IN_CHAT = '在聊天里没有找到这条回复，它可能已经撤回。';
+const SOURCE_NOT_SENT = '消息未发送，草稿已保留。';
 const OLDER_THAN_CHAT = `这条回复早于聊天能显示的最近 ${CHAT_PAGE_MAX} 条消息。成果可以在“成果”的预览与版本里看全文。`;
 const CONTEXT_READ_FAILED = '资料刷新失败，当前列表可能未更新。稍后会自动重试。';
 const RESULTS_CONNECTION_FAILED = '连接不到 Dailybot，请确认它在这台电脑上运行后刷新成果。';
@@ -486,10 +487,12 @@ export function App() {
   const notificationOpenedBot = useRef<string | undefined>(undefined);
   const [webEnabled, setWebEnabled] = useState(true);
   const [routineDraft, setRoutineDraft] = useState<RoutineDraft & { fromResult?: Deliverable }>();
+  const [pendingIssue, setPendingIssue] = useState<Extract<PendingItem, { kind: 'routine' }>>();
   const [importing, setImporting] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState(() => settingsSectionFromHash(location.hash));
   const [marketEntry, setMarketEntry] = useState<{
+    repair?: AppSource;
     appId?: string; botId: string; original: string; cleaned?: string; link?: WorkLink; domain?: ServiceDomain; task?: WorkTask;
   }>();
   const settingsRef = useRef(settings);
@@ -534,8 +537,10 @@ export function App() {
   const [taskSteps, setTaskSteps] = useState<Record<string, TaskStep[]>>({});
   const [deltas, setDeltas] = useState<Record<string, string>>({});
   const [streams] = useState(() => new ChatStreams(setDeltas));
+  const visibleDelegations = useRef(new Set<string>());
   useLayoutEffect(() => {
     streams.showing(chat?.bot.botId === selected ? chat.tasks : []);
+    visibleDelegations.current = new Set(chat?.bot.botId === selected ? chat.delegatedTasks?.map(item => item.taskId) : []);
   }, [chat, selected, streams]);
   const stepReads = useRef(new Map<string, StepRead>());
   const stepWindow = useRef<StepWindow | undefined>(undefined);
@@ -557,6 +562,7 @@ export function App() {
   const openingChat = useRef(true);
   const [showJump, setShowJump] = useState(false);
   const [cancellingTaskId, setCancellingTaskId] = useState<string>();
+  const stoppingTasks = useRef(new Set<string>());
   // The message waiting for the user to confirm its recall.
   const [recalling, setRecalling] = useState<string>();
   const [recallBusy, setRecallBusy] = useState(false);
@@ -800,6 +806,7 @@ export function App() {
           const groupOpen = groupIdOf(selectedRef.current) !== undefined;
           if (
             eventsTouch([e], { botId: selectedRef.current }) ||
+            (e.type === 'task.updated' && e.taskId && visibleDelegations.current.has(e.taskId)) ||
             e.type === 'bot.updated' ||
             e.type === 'settings.updated' ||
             e.type === 'group.updated' ||
@@ -815,7 +822,7 @@ export function App() {
             shouldRefresh = true;
           } else if (
             e.type === 'task.updated' || e.type === 'notification.updated' || e.type === 'proposal.updated' ||
-            e.type === 'command.updated' || e.type === 'question.updated' || e.type === 'goal.updated'
+            e.type === 'command.updated' || e.type === 'question.updated' || e.type === 'goal.updated' || e.type === 'routine.updated'
           ) {
             // Another Bot's update refreshes the sidebar, pending cards and goals without reloading the open chat.
             shouldRefreshActivity = true;
@@ -873,10 +880,19 @@ export function App() {
     readSteps(stepWindow.current);
     return () => { stepWindow.current = undefined; };
   }, [chat, selected, readSteps]);
+  // The heading and composer must change together. A passive effect can expose the previous chat's
+  // text, quote and material choices under the new assistant's name until the next paint.
+  useLayoutEffect(() => {
+    const saved = readChatDraft(localStorage, selected);
+    setReplyTo(undefined);
+    setDraft(saved.text);
+    setSelectedNoteIds(saved.noteIds);
+    setAppSource(saved.appSource);
+    localStorage.setItem('dailybot.selected', selected);
+  }, [selected]);
   useEffect(() => {
     leaveContextVisit();
     contextVisit.current.active = true;
-    localStorage.setItem('dailybot.selected', selected);
     // Before this assistant's first fetch: a widened page belonged to the chat just left.
     chatLimit.current = CHAT_PAGE;
     invalidateChatReads();
@@ -901,11 +917,6 @@ export function App() {
     pendingPage.current = undefined;
     if (requestedPage?.conversation === selected) void hydratePage(requestedPage.page, selected, false, requestedPage.detail);
     setDelegationOpen(false);
-    setReplyTo(undefined);
-    const saved = readChatDraft(localStorage, selected);
-    setDraft(saved.text);
-    setSelectedNoteIds(saved.noteIds);
-    setAppSource(saved.appSource);
     // An assistant's page has no place beside a group, nor a group's page beside an assistant.
     const isGroup = groupIdOf(selected) !== undefined;
     setPanel(previous => (isGroup ? previous === 'assistant' : previous === 'group') ? undefined : previous);
@@ -1075,7 +1086,9 @@ export function App() {
     setError('原消息已撤回，文档已关闭。');
   }
   async function cancelTask(id: string) {
-    if (cancellingTaskId) return;
+    // A specialist still winding down must not block stopping its parent or another conversation.
+    if (stoppingTasks.current.has(id)) return;
+    stoppingTasks.current.add(id);
     setCancellingTaskId(id);
     setError('');
     try {
@@ -1084,7 +1097,8 @@ export function App() {
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setCancellingTaskId(undefined);
+      stoppingTasks.current.delete(id);
+      setCancellingTaskId(current => current === id ? undefined : current);
     }
   }
   useEffect(() => {
@@ -1172,6 +1186,20 @@ export function App() {
   }
   // A card's line goes after what is already typed instead of replacing it.
   const addDraft = (value: string) => insertDraft(draft.trim() ? `${draft.trimEnd()}\n${value}` : value);
+  // If the original answer won the race, start a normal, editable follow-up. Never submit it for the user.
+  function continueFinished(task: TaskRecord, message: ChatMessage, text: string) {
+    const saved = readChatDraft(localStorage, selected);
+    if (selectedRef.current !== task.botId || saved.text || saved.noteIds || saved.appSource !== undefined) return false;
+    const result = botDeliverables[task.taskId];
+    if (result && !result.excluded && result.botId === selected && !result.groupId) {
+      reviseFrom(result);
+      insertDraft(text);
+    } else {
+      replyToMessage(message);
+      insertDraft(text, task.appSource);
+    }
+    return true;
+  }
   const unfilled = firstPlaceholder(draft) !== undefined;
   // Quoting is optional context. Editing an existing result inherits its read scope at admission.
   const priorTaskId = revision?.taskId ?? replyTo?.taskId;
@@ -1292,6 +1320,7 @@ export function App() {
   }
   function switchBot(id: string) {
     if (id !== selectedRef.current) {
+      setPendingIssue(undefined);
       setRoutineDraft(undefined);
       setPageReturn(undefined);
       leaveContextVisit();
@@ -1410,6 +1439,7 @@ export function App() {
   // One panel beside the chat: a header entry opens its section, and pressing the open one closes it.
   function openPanel(section: PanelSection) {
     cancelPendingOpen();
+    setPendingIssue(undefined);
     setRoutineDraft(undefined);
     if (activePage) closePage();
     else pageRequest.current += 1;
@@ -1438,7 +1468,13 @@ export function App() {
   // Opening a result from the panel switches Bot first; the message is scrolled to once that chat is on screen.
   // A result or a plan run: both open the reply in its chat.
   // A card opens in its chat, where it is decided; a group's card opens in its group.
-  function openResult(deliverable: { botId: string; taskId: string; groupId?: string; kind?: PendingItem['kind'] }) {
+  function openResult(deliverable: PendingTarget) {
+    if (deliverable.kind === 'routine') {
+      switchBot(deliverable.botId);
+      openPanel('assistant');
+      setPendingIssue(deliverable);
+      return;
+    }
     setPanel(undefined);
     if (deliverable.groupId) {
       const botId = `${GROUP_PREFIX}${deliverable.groupId}`;
@@ -1655,7 +1691,13 @@ export function App() {
         void refresh(false);
         return false;
       }
-      if (shownSource && e instanceof ApiError && e.status === 409) marketChanged('source');
+      if (shownSource && e instanceof ApiError && e.status === 409) {
+        marketChanged('source');
+        if (e.message === APP_SOURCE_CHANGED) {
+          if (currentContextVisit(id, visit)) setError(SOURCE_NOT_SENT);
+          return false;
+        }
+      }
       setError((e as Error).message);
       return false;
     } finally { setSending(false); }
@@ -2057,9 +2099,18 @@ export function App() {
     }
     location.hash = settingsHash(section);
   }
-  function openMarket(appId?: string, options: { cleaned?: string; link?: WorkLink; domain?: ServiceDomain; task?: WorkTask } = {}) {
+  function openMarket(appId?: string, options: {
+    cleaned?: string; link?: WorkLink; domain?: ServiceDomain; task?: WorkTask; repair?: AppSource;
+  } = {}) {
     setMarketEntry({ appId, botId: selected, original: draft, ...options });
     openSettings('connections');
+  }
+  function repairSource(source: AppSource, service?: string) {
+    if (error === SOURCE_NOT_SENT) setError('');
+    const link = !service && source.connectorId === 'feishu' ? workLink(draft) : undefined;
+    const domain = service === 'Lark' ? 'larksuite.com' : service === '飞书' ? 'feishu.cn'
+      : link?.resource === source.resource ? link.domain : undefined;
+    openMarket(source.connectorId, { repair: source, domain });
   }
   const sources = useComposerSources({
     botId: current?.status === 'active' && !sending && !settings && !inherited ? current.botId : undefined,
@@ -2096,6 +2147,7 @@ export function App() {
       botId: current.botId,
       name: current.name,
       hasDraft: Boolean(marketDraft.trim()),
+      repair: target?.repair,
       link: target?.link,
       requestedDomain: target?.domain,
       task: target?.task,
@@ -2270,7 +2322,7 @@ export function App() {
         onScroll={onMessagesScroll}
       >
         {showingChat && <ConversationUpdates
-          key={selected}
+          key={`updates:${selected}`}
           botId={selected}
           summary={returnSummary}
           pending={currentPending}
@@ -2278,10 +2330,17 @@ export function App() {
         />}
         {showingChat && (
           <ChatMessages
+            key={`messages:${selected}`}
+            onNewTask={() => composerInput.current?.focus()}
+            onSteered={refresh}
+            onContinueFinished={current.status === 'active' && !sending && !importing && !contextLoading
+              && !draft && !replyTo && !revision && !activePage && !attachments.length
+              && !selectedNoteIds && appSource === undefined ? continueFinished : undefined}
             onShowEarlier={showEarlier}
             bot={current}
             bots={bots}
             chat={chat}
+            activity={chat.delegatedTasks?.some(item => item.status === 'running') ? activity : undefined}
             taskSteps={taskSteps}
             deltas={deltas}
             retryingTaskId={retryingTaskId}
@@ -2302,6 +2361,7 @@ export function App() {
             onboardingSkipped={onboardingSkipped}
             onSkipOnboarding={handleSkipOnboarding}
             onOpenMarket={current.status === 'active' && !sending ? openMarket : undefined}
+            onRepairSource={current.status === 'active' && !sending ? repairSource : undefined}
             hasDraft={hasMaterial || (!!draft.trim() && !isStarterDraft(draft))}
             deliverables={botDeliverables}
             onOpenPage={openChatPage}
@@ -2391,6 +2451,7 @@ export function App() {
             botId={selected}
             source={shownSource}
             locked={!!inherited}
+            onRepair={current.status === 'active' ? repairSource : undefined}
             disabled={sending}
             scheduleLabel={issueWatch ? '跟进状态' : undefined}
             onSchedule={appSource && draft.trim() && draft.length <= PLAN_PROMPT_MAX && !unfilled
@@ -2634,13 +2695,15 @@ export function App() {
           />
           </>) : detailsBot ? (
           <BotDetails
-            key={`${detailsBot.botId}:${routineDraft?.fromComposer ? 'app-draft' :
+            key={`${detailsBot.botId}:${pendingIssue?.id ?? ''}:${routineDraft?.fromComposer ? 'app-draft' :
               routineDraft?.source?.taskId ?? routineDraft?.goal?.goalId ?? ''}`}
             bot={detailsBot}
             goals={goals}
             onRefreshGoals={() => void refreshActivity()}
             tasks={chat?.bot.botId === detailsBot.botId ? chat.tasks : []}
             routineDraft={routineDraft}
+            pendingIssue={pendingIssue?.botId === detailsBot.botId ? pendingIssue : undefined}
+            onRepairSource={current?.botId === detailsBot.botId && !sending ? repairSource : undefined}
             draftNavigation={separateDraft ? {
               back: returnFromPlan,
               showPlans: () => { switchBot(detailsBot.botId); openPanel('assistant'); },

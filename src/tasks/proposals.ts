@@ -32,7 +32,7 @@ import { LIBRARY_FULL_MESSAGE, LIBRARY_NOTE_CHARACTERS, LIBRARY_TITLE_CHARACTERS
 import type { LibraryRevisionRecord } from '../contracts/domain.js';
 import { GROUP_BUSY, GROUP_KIND, type GroupChat } from '../contracts/group-chat.js';
 import {
-  MEMORY_FULL_MESSAGE, MEMORY_MAX_CHARACTERS, MEMORY_MAX_ENTRIES, SHARED_MEMORY_FULL_MESSAGE,
+  MEMORY_FULL_MESSAGE, MEMORY_MAX_CHARACTERS, MEMORY_MAX_ENTRIES, SHARED_MEMORY_FULL_MESSAGE, currentMemory, currentRequestOnly,
 } from '../contracts/memory.js';
 
 const LIBRARY_CHANGED = '资料已被修改，草稿没有覆盖；请让助手按最新版本重写';
@@ -621,6 +621,9 @@ export class ProposalService {
     if (task.status === 'cancelled' || task.messageRecalledAt) return { rejected: true, reason: TASK_STOPPED };
     if (task.fromCard) return { rejected: true, reason: FROM_CARD };
     const content = input.content.trim();
+    if (task.steerFrom || currentRequestOnly(task.prompt) || currentRequestOnly(input.instruction)) {
+      return { rejected: true, reason: '临时要求只用于本次。如需多次使用，请在记忆中选择短期安排和截止日。' };
+    }
     if (!content || content.length > MEMORY_MAX_CHARACTERS) {
       return { rejected: true, reason: `记忆内容需在 1–${MEMORY_MAX_CHARACTERS} 字之间` };
     }
@@ -648,7 +651,8 @@ export class ProposalService {
       .listWhere<ActionProposal>('action-proposal', { botId: task.botId, status: ['pending'] })
       .filter(p => p.tool === 'remember');
     // A fact every assistant already keeps is not proposed again for one of them.
-    const known = [...this.memory.listShared().map(m => m.content), ...saved.map(m => m.content), ...pending.map(p => p.args.content)];
+    const active = [...this.memory.listShared(), ...saved].filter(m => currentMemory(m));
+    const known = [...active.map(m => m.content), ...pending.map(p => p.args.content)];
     if (known.some(value => typeof value === 'string' && value.trim() === content)) {
       return { rejected: true, reason: '这条内容已经记住或正在等你确认' };
     }

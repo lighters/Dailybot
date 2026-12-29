@@ -2,7 +2,7 @@
 
 `pnpm check` 覆盖代码规则、类型、Vitest、Web 和 Electron 构建。浏览器与桌面端验收单独执行 `pnpm e2e --all`。脚本使用隔离数据、合成服务和真实渲染器，早期场景还可以复现 `outputs/` 的历史截图与 JSON。
 
-本轮共 142 个 `e2e*.mjs` 脚本。全量执行后，核对每个文件都有且仅有一次成功退出。需要复核截图时增加 `--keep`，在输出目录中查看对应脚本的 `out/` 与日志。成功场景默认清理，失败场景保留供排查。
+本轮共 148 个 `e2e*.mjs` 脚本。全量执行后，核对每个文件都有且仅有一次成功退出。需要复核截图时增加 `--keep`，在输出目录中查看对应脚本的 `out/` 与日志。成功场景默认清理，失败场景保留供排查。
 
 Magpie 专项：`pnpm e2e e2e-magpie.mjs --keep` 自建隔离假网关，真实产品 HTTP/Pi/账本，
 覆盖连接前不探测、坏目录/401/断网、目录检查无推理、实际聊天、刷新、断开和预算保持，产出三宽截图与 JSON。
@@ -22,6 +22,28 @@ Stage即时新版与伴随、切换清引用、真实MD/HTML下载及安全、�
 
 企业授权专项：`pnpm e2e e2e-enterprise.mjs --keep` 使用独立临时网关、合成上游与真实产品 HTTP/Pi，
 覆盖未授权、无效输入保留、启用、刷新、一次真实本地调用、停用及三宽浅深色；不访问真实 s2api 账号。
+
+## 连续交办与原文核对
+
+安装[运行前提](#前提)后，在同一提交运行。下面列的是定向复测，完整回归仍使用 `pnpm e2e --all`。
+
+```sh
+pnpm build
+pnpm e2e e2e-steer.mjs e2e-issue-recovery.mjs e2e-meeting-evidence.mjs --keep
+pnpm e2e e2e-app-tools.mjs e2e-helper-progress.mjs e2e-adopt-skill.mjs --keep
+pnpm e2e e2e-memory-editor.mjs e2e-memory-retry.mjs e2e-result-reuse.mjs e2e-return-inbox.mjs e2e-workspace-return.mjs
+```
+
+| 脚本 | 从用户入口验证 |
+| --- | --- |
+| `e2e-steer` | 选择一项改口，另开任务，丢失响应后查询回执，双端抢改仅一份生效，失败草稿留在原端。 |
+| `e2e-issue-recovery` | 从待处理返回 Gitee 计划，手动试读后确认。另测从聊天回到连接与资源选择，不使用真实扫码。 |
+| `e2e-meeting-evidence` | 从聊天、成果阅读和历史版本打开原文，比较两期、标出缺失日期，保存修改原因。 |
+| `e2e-app-tools` | 对比未点名与明确点名应用时的工具清单、真实 Pi 工具调用及模拟接口请求。 |
+| `e2e-helper-progress` | 查看各项协作进度和结果，分别停止一项或整项。 |
+| `e2e-adopt-skill` | 显式采用、撤销、跨端更新统计，从相同格式预览保存技能，保存后不自动启用。 |
+
+另用 `tests/recall-cancel-recovery.test.ts` 与 `tests/app-tools-recovery.test.ts` 强制终止独立宿主，验证改口回执、恢复后的原授权及撤权。浏览器刷新不覆盖这两个边界。
 
 ## 国内应用与插件市场
 
@@ -171,6 +193,7 @@ kill %1
 | `e2e-library-draft.mjs` | R2-09 助手写资料草稿（种子：`seed-library-draft.mts`） | `library-draft-*` 截图与 JSON |
 | `e2e-skills.mjs` | R2-05 技能：设置里添加、助手详情里启用、下一条任务冻结 | `skills-*` 截图与 JSON |
 | `e2e-skill-draft.mjs` | R2-05 技能草稿卡确认、从 SKILL.md 导入（种子：`seed-skill-draft.mts`） | `skill-draft-*`、`skill-import-*` 截图与 JSON |
+| `e2e-adopt-skill.mjs` | 本机显式采用、撤销、格式复用与跨设备预览确认（隔离合成种子 `seed-adopt-skill.mts`） | `adoption-*.png`、`adoption.json` |
 | `e2e-skill-history.mjs` | R2-05 技能历史版本恢复与交办适用范围：展开历史列表恢复第 1 版生成第 3 版、勾选 `forHandoffs`（交办时也可用）并保存，核 `/api/skills` 落库与页面无报错；1280 / 1920 / 375 无横向溢出（`noSeed` 空隔离宿主、`outOnly` 参数只有输出目录；已登记 `pnpm e2e`，失败退出码 1） | `skill-history-*`、`skill-handoff-*` 截图与 `skill-history-e2e-20261022.json` |
 | `e2e-profile-proposal.mjs` | R4-06 职责修改提议：卡片写原因、与现在的职责逐行对比（含新增与删除）、在助手详情里设置的说明；1280 / 1920 / 375 无横向滚动、文字不小于 11px；待处理写“修改职责”、点一行回到卡片；键盘从对比框 Tab 到“更新职责”有焦点环，Enter 确认后写“已更新职责（第 2 版）”、标题变为“与原来的职责相比”、助手详情显示新职责（种子：`seed.mts` 之后再跑 `seed-profile-proposal.mts <目录>`，写入后再启动宿主；参数：种子输出的 JSON、输出目录；会改数据；失败退出码 1） | `profile-*` 截图（PNG，提交前转为 JPEG）与 `profile-proposal-e2e.json` |
 | `e2e-memory-editor.mjs` | 两个独立浏览器会话分别从同一版编辑 Bot 和共用记忆，断言 409 保留草稿、取消后重开最新版，并保存至第 3 版。 | 隔离宿主 HTTP 回执和页面断言 |

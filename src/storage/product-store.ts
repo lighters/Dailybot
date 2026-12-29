@@ -9,6 +9,10 @@ import { QUESTION_KIND } from '../contracts/questions.js';
 import { GROUP_KIND, GROUP_REVISION_KIND, type GroupChat, type GroupChatRevision } from '../contracts/group-chat.js';
 import { migrateProductStore, type MigrationStep } from './migrations.js';
 
+// A batch is delivered only after commit. Subscribers can ignore unrelated changes without re-reading the event log.
+type EventNotice = Pick<ProductEvent, 'type' | 'taskId' | 'data'>;
+type EventListener = (events: readonly EventNotice[]) => void;
+
 export interface ProductStoreOptions {
   backupDir?: string;
   steps?: readonly MigrationStep[];
@@ -17,8 +21,8 @@ export interface ProductStoreOptions {
 export class ProductStore {
   readonly db: DatabaseSync;
   private inTransaction = false;
-  private pendingNotify = false;
-  private listeners = new Set<() => void>();
+  private pendingEvents: EventNotice[] = [];
+  private listeners = new Set<EventListener>();
 
   constructor(path: string, options?: ProductStoreOptions) {
     this.db = new DatabaseSync(path);
@@ -49,25 +53,17 @@ export class ProductStore {
     return Number(row?.user_version ?? 0);
   }
 
-  onEvent(listener: () => void): () => void {
+  onEvent(listener: EventListener): () => void {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
     };
   }
 
-  private notify() {
-    if (this.inTransaction) {
-      this.pendingNotify = true;
-    } else {
-      this.emitListeners();
-    }
-  }
-
-  private emitListeners() {
+  private emitListeners(events: readonly EventNotice[]) {
     for (const listener of this.listeners) {
       try {
-        listener();
+        listener(events);
       } catch {
         // Suppress listener errors
       }
@@ -81,15 +77,16 @@ export class ProductStore {
       const value = fn();
       this.db.exec('COMMIT');
       this.inTransaction = false;
-      if (this.pendingNotify) {
-        this.pendingNotify = false;
-        this.emitListeners();
+      if (this.pendingEvents.length) {
+        const events = this.pendingEvents;
+        this.pendingEvents = [];
+        this.emitListeners(events);
       }
       return value;
     } catch (e) {
       this.db.exec('ROLLBACK');
       this.inTransaction = false;
-      this.pendingNotify = false;
+      this.pendingEvents = [];
       throw e;
     }
   }
@@ -112,7 +109,8 @@ export class ProductStore {
       return undefined;
     }
     const seq = Number(res.lastInsertRowid);
-    this.notify();
+    if (this.inTransaction) this.pendingEvents.push(input);
+    else this.emitListeners([input]);
     return seq;
   }
 
@@ -399,7 +397,7 @@ export class ProductStore {
       };
       this.put(GROUP_REVISION_KIND, `${group.groupId}:${group.revision}`, revision);
       this.appendEvent({ type: 'group.updated', data: { groupId: group.groupId, status: group.status } });
-    } else if (kind === 'settings' || kind === 'bot-capability') {
+    } else if (kind === 'settings' || kind === 'bot-capability' || (kind === 'skill' && val.status === 'archived')) {
       this.appendEvent({
         type: 'settings.updated',
         botId,
@@ -513,6 +511,29 @@ export class ProductStore {
 
   chat(botId: string): ChatMessage[] {
     return (this.db.prepare('SELECT * FROM messages WHERE bot_id=? ORDER BY seq').all(botId) as MessageRow[]).map(chatMessage);
+  }
+
+  survivingMessages(botId: string, ids: string[]): Set<string> {
+    const rows = this.db.prepare(`
+      SELECT m.id FROM messages m WHERE m.bot_id=? AND m.id IN (SELECT value FROM json_each(?))
+      AND m.recalled_at IS NULL AND NOT EXISTS (
+        SELECT 1 FROM messages r WHERE r.task_id=m.task_id AND r.bot_id=m.bot_id AND r.recalled_at IS NOT NULL
+      )
+    `).all(botId, JSON.stringify(ids)) as { id: string }[];
+    return new Set(rows.map(row => row.id));
+  }
+
+  /** SQL bounds the rows before crossing into JS. The summary and the chat use the same recall boundary. */
+  contextWindow(botId: string, afterSeq: number, limit: number, order: 'earliest' | 'latest'): ChatMessage[] {
+    const rows = this.db.prepare(`
+      SELECT m.* FROM messages m
+      WHERE m.bot_id = ? AND m.seq > ? AND m.role IN ('user', 'assistant') AND m.recalled_at IS NULL
+        AND (m.task_id IS NULL OR NOT EXISTS (
+          SELECT 1 FROM messages r WHERE r.bot_id = m.bot_id AND r.task_id = m.task_id AND r.recalled_at IS NOT NULL
+        ))
+      ORDER BY m.seq ${order === 'earliest' ? 'ASC' : 'DESC'} LIMIT ?
+    `).all(botId, afterSeq, limit) as MessageRow[];
+    return (order === 'latest' ? rows.reverse() : rows).map(chatMessage);
   }
 
   chatPage(botId: string, limit: number): ChatMessage[] {
