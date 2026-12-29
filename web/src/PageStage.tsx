@@ -1,3 +1,4 @@
+import { ResultPractice } from './ResultPractice';
 import { pageNotices, pageVersionLabel } from '../../src/contracts/page-facts';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { PageDetail } from '../../src/contracts/pages';
@@ -128,6 +129,7 @@ export function PageStage({ detail, onClose, onExport, onReview }: PageStageProp
               }} steps={detail.appReadSteps}/>
             </aside>}
           <MessageContent content={body} documentId={documentId} showContents={false} />
+          <ResultPractice result={deliverable} facts={detail} />
         </article>
         </div>
       </div>

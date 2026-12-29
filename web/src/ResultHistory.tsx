@@ -1,3 +1,4 @@
+import { ResultPractice } from './ResultPractice';
 import { pageFacts, pageNotices, pageVersionLabel, type PageFacts } from '../../src/contracts/page-facts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Deliverable, DeliveryComparison, DeliveryPeriod } from '../../src/contracts/deliverable';
@@ -317,6 +318,7 @@ function HistoryPage({ result, onBack, onOpen, onOpenPeriod, restorePrevious, on
             )}
           </div>
           {privateActions && onSchedule && <p className="results-note">{SCHEDULE_NOTE}</p>}
+          {privateActions && <ResultPractice result={selected} facts={current.facts ?? pageFacts(selected, currentTask)} />}
           {currentTask?.messageRecalledAt && <p className="results-note">原请求已撤回，无法据此创建计划。</p>}
           {currentTask?.parentTaskId && !group && <p className="results-note">交办成果仅供查看，不能用于个人计划。</p>}
           {group && <p className="results-note">群聊成果不存入个人资料；继续讨论请回原群聊。</p>}
