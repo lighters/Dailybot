@@ -1287,11 +1287,12 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       }
     },
     schema: { body: {
-    type: 'object', required: ['content', 'revision', 'requestId'], additionalProperties: false,
-    properties: {
-      content: { type: 'string', minLength: 1, maxLength: MESSAGE_MAX }, revision: { type: 'integer', minimum: 1 }, requestId,
-    },
-  } } }, async (request, reply) => {
+      type: 'object', required: ['content', 'revision', 'requestId'], additionalProperties: false,
+      properties: {
+        content: { type: 'string', minLength: 1, maxLength: MESSAGE_MAX }, revision: { type: 'integer', minimum: 1 }, requestId,
+      },
+    } },
+  }, async (request, reply) => {
     const { content, revision, requestId: key } = request.body;
     const { id, taskId } = request.params;
     const successor = app.tasks.steer(id, taskId, revision, content, key);
