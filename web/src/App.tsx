@@ -880,10 +880,19 @@ export function App() {
     readSteps(stepWindow.current);
     return () => { stepWindow.current = undefined; };
   }, [chat, selected, readSteps]);
+  // The heading and composer must change together. A passive effect can expose the previous chat's
+  // text, quote and material choices under the new assistant's name until the next paint.
+  useLayoutEffect(() => {
+    const saved = readChatDraft(localStorage, selected);
+    setReplyTo(undefined);
+    setDraft(saved.text);
+    setSelectedNoteIds(saved.noteIds);
+    setAppSource(saved.appSource);
+    localStorage.setItem('dailybot.selected', selected);
+  }, [selected]);
   useEffect(() => {
     leaveContextVisit();
     contextVisit.current.active = true;
-    localStorage.setItem('dailybot.selected', selected);
     // Before this assistant's first fetch: a widened page belonged to the chat just left.
     chatLimit.current = CHAT_PAGE;
     invalidateChatReads();
@@ -908,11 +917,6 @@ export function App() {
     pendingPage.current = undefined;
     if (requestedPage?.conversation === selected) void hydratePage(requestedPage.page, selected, false, requestedPage.detail);
     setDelegationOpen(false);
-    setReplyTo(undefined);
-    const saved = readChatDraft(localStorage, selected);
-    setDraft(saved.text);
-    setSelectedNoteIds(saved.noteIds);
-    setAppSource(saved.appSource);
     // An assistant's page has no place beside a group, nor a group's page beside an assistant.
     const isGroup = groupIdOf(selected) !== undefined;
     setPanel(previous => (isGroup ? previous === 'assistant' : previous === 'group') ? undefined : previous);
