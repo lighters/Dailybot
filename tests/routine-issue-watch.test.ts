@@ -7,6 +7,7 @@ import { openApplication, type Application } from '../src/app/bootstrap.js';
 import type { BotRoutine } from '../src/bots/workspace.js';
 import { NO_CLOSING_MARK } from '../src/contracts/group-chat.js';
 import { buildConversationInstructions, buildModelInput } from '../src/runtime/instructions.js';
+import { pendingItems } from '../src/tasks/pending.js';
 
 const source = { connectorId: 'gitee', resource: 'team/widgets', revision: 1 };
 const other = { ...source, resource: 'team/docs' };
@@ -20,13 +21,14 @@ let dir: string;
 let botId: string;
 let requests: string[];
 let respond: () => Response | Promise<Response>;
+let login: string;
 
 async function open() {
   app = await openApplication({
     dataDir: dir, delayMs: 1, testSimulation: true,
     connectorFetch: async (input, init) => {
       const url = new URL(String(input));
-      if (url.pathname === '/api/v5/user') return Response.json({ login: 'fixture' });
+      if (url.pathname === '/api/v5/user') return Response.json({ login });
       if (url.pathname === '/api/v5/user/repos') return Response.json([source, other].map(s => ({ full_name: s.resource })));
       const repo = url.pathname.match(/^\/api\/v5\/repos\/(team\/(?:widgets|docs))$/u);
       if (repo) return Response.json({ full_name: repo[1] });
@@ -40,6 +42,7 @@ async function open() {
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'dailybot-issue-watch-'));
   requests = [];
+  login = 'fixture';
   respond = () => Response.json(issue);
   await open();
   botId = app.bots.create({ name: '项目助理' }, 'bot').bot.botId;
@@ -59,6 +62,7 @@ const current = () => app.workspace.details(botId).routines[0];
 const due = () => Date.parse(current().nextRunAt!);
 const tick = () => app.workspace.tick(due());
 const call = `GET https://gitee.com${path}`;
+const pending = () => pendingItems(app.store, app.questions, app.computer.commands);
 
 async function checkedForm() {
   const api = server = await createHttpServer(app);
@@ -496,6 +500,186 @@ test.each([401, 403, 404])('a refused Issue request (%i) pauses the plan without
   expect(JSON.stringify(current())).not.toContain('private-upstream-error');
   expect(current().issueWatchStatus).toBeUndefined();
   expect(app.tasks.list()).toEqual([]);
+  expect(pending()).toMatchObject([{ kind: 'routine', botId, routineId: current().id }]);
+});
+
+test('a pre-admission 403 is one actionable plan incident across retries, edits and restart', async () => {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  await tick();
+  const before = current().issueWatchStatus;
+  await tick();
+  expect(pending()).toEqual([]);
+  respond = () => new Response('private-upstream-error', { status: 403 });
+  await Promise.all([tick(), tick()]);
+  await tick();
+  expect(current().paused).toBe(true);
+  const incident = pending();
+  expect(incident).toMatchObject([{
+    kind: 'routine', id: expect.any(String), botId, routineId: id, summary: expect.stringContaining(plan.name),
+    label: expect.stringContaining(issue.number),
+  }]);
+  expect(incident[0]).not.toHaveProperty('taskId');
+  expect(JSON.stringify(incident)).not.toContain('private-upstream-error');
+  expect(current().issueWatchStatus?.baseline).toBe(before?.baseline);
+  expect(app.workspace.upcomingPlans()).toEqual([]);
+  expect(app.tasks.list()).toEqual([]);
+  expect(app.store.calls()).toBe(0);
+  await app.close();
+  await open();
+  expect(pending()).toEqual(incident);
+  app.workspace.updateRoutine(botId, id, { prompt: '整理最新变化' }, current().revision);
+  expect(pending()).toEqual(incident);
+  expect(requests).toEqual([call, call, call]);
+  app.workspace.deleteRoutine(botId, id, current().revision);
+  expect(pending()).toEqual([]);
+});
+
+test('a deliberate pause or transient outage never creates an access incident', async () => {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  respond = () => new Response('', { status: 503 });
+  await tick();
+  expect(pending()).toEqual([]);
+  app.workspace.setRoutine(botId, id, true);
+  await tick();
+  expect(pending()).toEqual([]);
+  expect(requests).toEqual([call]);
+});
+
+async function recovery(status = 403) {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  await tick();
+  respond = () => new Response('', { status });
+  await tick();
+  const api = server = await createHttpServer(app);
+  const target = { blockId: pending()[0].id, expectedRevision: current().revision };
+  const url = `/api/bots/${botId}/routines/${id}/issue-watch/recover`;
+  return (input: object = {}) => api.inject({ method: 'POST', url, payload: { ...target, ...input } });
+}
+
+test('a trial read keeps the plan paused and confirmation compares the current state against the last delivery', async () => {
+  const recover = await recovery();
+  const before = current();
+  expect(() => app.workspace.setRoutine(botId, before.id, false, before.revision)).toThrow('试读');
+  expect((await recover({ probeId: 'stale' })).statusCode).toBe(409);
+  expect((await recover({ appSource: other })).statusCode).toBe(409);
+  expect((await recover({ blockId: 'wrong' })).statusCode).toBe(409);
+  expect(requests).toHaveLength(2);
+  expect((await recover()).statusCode).toBe(409);
+  expect(pending()).toHaveLength(1);
+  respond = () => Response.json({ ...issue, state: 'progressing' });
+  const probe = await recover();
+  expect(probe.statusCode, probe.body).toBe(200);
+  expect(probe.json()).toMatchObject({ probeId: expect.any(String), state: 'progressing', baseline: 'open', resetBaseline: false });
+  expect(probe.body).not.toContain('fixture');
+  expect(current()).toEqual(before);
+  expect(app.tasks.list()).toEqual([]);
+  const { probeId } = probe.json();
+  respond = () => Response.json({ ...issue, state: 'closed' });
+  const confirmed = await recover({ probeId });
+  expect(confirmed.statusCode, confirmed.body).toBe(200);
+  expect(current()).toMatchObject({ paused: false, issueWatchStatus: { state: 'closed', baseline: 'open' } });
+  expect(current().issueBlock).toBeUndefined();
+  expect(pending()).toEqual([]);
+  expect((await recover({ probeId })).statusCode).toBe(409);
+  expect(requests).toEqual(Array(5).fill(call));
+  expect(app.tasks.list()).toHaveLength(1);
+  const task = app.tasks.get(current().lastTaskId!);
+  expect(task.routineExecution?.issueChange).toEqual({ number: issue.number, from: 'open', to: 'closed' });
+  expect(task.connectorGrants?.[0].resources).toEqual([source.resource]);
+  app.tasks.finish(task.taskId, 'succeeded', '已经关闭');
+  expect(current().issueWatchStatus?.baseline).toBe('closed');
+  respond = () => new Response('', { status: 403 });
+  await tick();
+  expect(pending()).toHaveLength(1);
+  expect(pending()[0].id).not.toEqual(before.issueBlock?.id);
+  expect((await recover({ probeId })).statusCode).toBe(409);
+});
+
+test('a stale trial, revoked grant or changed Issue cannot resume the old watch', async () => {
+  const recover = await recovery();
+  respond = () => Response.json(issue);
+  const original = current();
+  const stale = (await recover()).json().probeId;
+  const { probeId } = (await recover()).json();
+  expect((await recover({ probeId: stale })).statusCode).toBe(409);
+  expect(requests).toHaveLength(4);
+  respond = () => Response.json({ ...issue, id: 999 });
+  expect((await recover({ probeId })).statusCode).toBe(409);
+  expect((await recover()).statusCode).toBe(409);
+  await app.connectors.setGrant(botId, 'gitee', []);
+  const count = requests.length;
+  expect((await recover()).statusCode).toBe(409);
+  expect((await recover({ probeId })).statusCode).toBe(409);
+  expect(requests).toHaveLength(count);
+  expect(current()).toEqual(original);
+  expect(pending()).toHaveLength(1);
+  expect(app.tasks.list()).toEqual([]);
+});
+
+test.each(['edit', 'revoke', 'delete', 'resubmit'])('a recovery in flight remains bound to the plan and grant on %s', async action => {
+  const recover = await recovery();
+  respond = () => Response.json(issue);
+  const { id, revision } = current();
+  const { probeId } = (await recover()).json();
+  expect(probeId).toBeTruthy();
+  const { entered, release } = holdCheck();
+  const restoring = recover({ probeId }).then(result => result);
+  await entered;
+  try {
+    if (action === 'edit') app.workspace.updateRoutine(botId, id, { name: '改名' }, revision);
+    if (action === 'revoke') await app.connectors.setGrant(botId, 'gitee', []);
+    if (action === 'delete') app.workspace.deleteRoutine(botId, id, revision);
+    if (action === 'resubmit') expect((await recover({ probeId })).statusCode).toBe(409);
+  } finally {
+    release();
+  }
+  const result = await restoring;
+  if (action === 'resubmit') {
+    expect(result.statusCode).toBe(200);
+    expect(app.tasks.list()).toHaveLength(1);
+    return;
+  }
+  expect(result.statusCode).toBe(409);
+  expect(app.tasks.list()).toEqual([]);
+  if (action === 'delete') expect(pending()).toEqual([]);
+  else {
+    expect(current()).toMatchObject({ paused: true, issueWatchStatus: { state: 'open', baseline: 'open' } });
+    expect(pending()).toHaveLength(1);
+  }
+});
+
+test.each([true, false])('reselecting the same repository after login compares only matching identities (same=%s)', async same => {
+  const recover = await recovery(401);
+  if (!same) login = 'another-fixture';
+  await app.connectors.install('gitee', { token: 'test-only' });
+  const reselected = { ...source, revision: 2 };
+  if (!same) {
+    expect((await recover({ appSource: reselected })).statusCode).toBe(409);
+    await app.connectors.setGrant(botId, 'gitee', [source.resource]);
+  }
+  expect((await recover()).statusCode).toBe(409);
+  expect(requests).toHaveLength(2);
+  respond = () => Response.json({ ...issue, state: 'closed' });
+  const probe = await recover({ appSource: reselected });
+  expect(probe.statusCode, probe.body).toBe(200);
+  expect(probe.json()).toMatchObject({ resetBaseline: !same, state: 'closed', baseline: same ? 'open' : 'closed' });
+  expect(current()).toMatchObject({ paused: true, appSource: source, issueWatchStatus: { baseline: 'open' } });
+  const { probeId } = probe.json();
+  const result = await recover({ probeId });
+  expect(result.statusCode, result.body).toBe(200);
+  expect(current()).toMatchObject({ paused: false, appSource: reselected, issueWatchStatus: { baseline: same ? 'open' : 'closed' } });
+  expect(pending()).toEqual([]);
+  expect(app.tasks.list()).toHaveLength(same ? 1 : 0);
+});
+
+test('switching accounts flags an active Issue plan without reading as the replacement', async () => {
+  const { id } = app.workspace.createRoutine(botId, plan);
+  await tick();
+  login = 'different';
+  await app.connectors.install('gitee', { token: 'replacement' });
+  expect(pending()).toMatchObject([{ kind: 'routine', routineId: id }]);
+  expect(current().paused).toBe(true);
+  expect(requests).toEqual([call]);
 });
 
 function holdCheck() {
@@ -589,6 +773,7 @@ test('a calendar plan ends after its final check even when it did not run', asyn
   await tick();
   expect(current().paused).toBe(true);
   expect(current().lastError).toContain('截止日期');
+  expect(pending()).toEqual([]);
   expect(current().issueWatchStatus?.baseline).toBe('open');
   expect(app.tasks.list()).toEqual([]);
 });

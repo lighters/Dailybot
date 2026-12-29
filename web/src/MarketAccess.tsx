@@ -36,7 +36,11 @@ export function MarketAccess({ entry, grant, assistant, task, picking, disabled,
   const first = useRef(true);
   const pick = useRef<HTMLButtonElement>(null);
   const { resources, titles } = grant;
-  const readable = resources.filter(id => !sendOnly(entry.id, id) && (!task || taskFits(task.kind, entry.id, id)));
+  const repair = assistant.repair?.connectorId === entry.id ? assistant.repair : undefined;
+  const replaced = repair && repair.revision !== entry.install?.revision;
+  // Never substitute a different grant, even when it is the only one this assistant still has.
+  const readable = resources.filter(id => !sendOnly(entry.id, id) && (!task || taskFits(task.kind, entry.id, id))
+    && (!repair || (!replaced && repair.resource === id)));
   const link = assistant.link?.connectorId === entry.id ? assistant.link : undefined;
   const direct = link && linkSource(link, entry, grant, resolved);
   // A draft link must never silently use the assistant's sole other resource.
@@ -86,6 +90,13 @@ export function MarketAccess({ entry, grant, assistant, task, picking, disabled,
           onClick={() => { setSaved(false); onPick(true); }}
         >{resources.length ? '调整授权' : '选择资料'}</SettingsButton>}
       </div>
+      {repair && !picking && <p role="status">
+        原资料 · <bdi>{replaced ? repair.resource : grantTitle(titles, repair.resource)}</bdi>。
+        {replaced ? '连接已变更，请核对账号和授权后回到原处重新选择资料。'
+          : !readable.length ? '助手已无法读取这项资料，请核对账号并重新授权。'
+            : '请核对上方账号及原资料的访问权限，确认后回到原处重试。'}
+        草稿和计划不会自动更改。
+      </p>}
       {picking && !reviewing ? (
         <ResourcePicker
           task={task}
@@ -132,15 +143,17 @@ export function MarketAccess({ entry, grant, assistant, task, picking, disabled,
               receipt={{ service: appName(entry), title: grantTitle(titles, resource), wecomPage }}
               disabled={disabled}
               hasDraft={assistant.hasDraft}
-              onPrepare={() => { if (prompt && source) assistant.onPrepare(prompt, source, task ? 'append' : undefined); }}
+              onPrepare={repair ? undefined : () => {
+                if (prompt && source) assistant.onPrepare(prompt, source, task ? 'append' : undefined);
+              }}
               onReload={onReload}
             />
           </div>
           <p>{link?.kind === 'wiki' && '只读已核对的原文档。'}
             {source && readCheckKind(entry.id, resource, wecomPage) && '试读不调用模型。'}
-            {assistant.hasDraft ? (task ? '在草稿后追加任务要求，替换应用资料。' : '保留草稿正文，替换应用资料。') : '起草后由你发送。'}</p>
+            {!repair && (assistant.hasDraft ? (task ? '在草稿后追加任务要求，替换应用资料。' : '保留草稿正文，替换应用资料。') : '起草后由你发送。')}</p>
         </>
-      ) : resources.length ? (
+      ) : !repair && resources.length ? (
         <p>{task ? '已授权的资料不适合这项任务，请调整授权。' : '已选会话仅支持确认后发送消息。要整理资料，请另选文档、日程或会议。'}</p>
       ) : null}
     </div>

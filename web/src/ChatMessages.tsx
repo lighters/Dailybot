@@ -1,5 +1,6 @@
 import { taskSimulation } from '../../src/contracts/page-facts';
-import { sameAppSource } from '../../src/contracts/app-source';
+import { APP_SOURCE_CHANGED, sameAppSource } from '../../src/contracts/app-source';
+import type { RepairSource } from './app-read';
 import { withDigest } from '../../src/contracts/digest';
 import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -13,7 +14,7 @@ import {
   type MessageQuote,
   type TaskRecord,
 } from '../../src/contracts/domain';
-import type { PendingItem } from '../../src/tasks/pending';
+import type { PendingItem, PendingTarget } from '../../src/tasks/pending';
 import type { Deliverable } from '../../src/contracts/deliverable';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { dayKey, dayLabel } from './chat-timeline';
@@ -107,6 +108,7 @@ export type ChatMessagesProps = {
   onboardingSkipped?: boolean;
   onSkipOnboarding?: () => void;
   onOpenMarket?: (app?: string, options?: { task: WorkTask }) => void;
+  onRepairSource?: RepairSource;
   hasDraft?: boolean;
   /** The free model is open and not connected, so connect prompts lead to its invite code. */
   offerFreeModel?: boolean;
@@ -526,6 +528,7 @@ function useHistoryProps(props: ChatMessagesProps, index: ChatIndex) {
     onReply: useChatAction(props.onReply),
     onRecall: useChatAction(props.onRecall),
     onDraft: useChatAction(props.onDraft),
+    onRepairSource: useChatAction(props.onRepairSource),
     onAddDraft: useChatAction(props.onAddDraft),
     onOpenModels: useChatAction(props.onOpenModels),
     onOpenBot: useChatAction(props.onOpenBot),
@@ -630,7 +633,7 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
       )}
       {isAssistantTask && (
         <>
-          <TaskSteps steps={props.steps} task={record} />
+          <TaskSteps steps={props.steps} task={record} onRepair={props.onRepairSource} />
           <TaskCommands {...props} taskId={record.taskId} botName={bot.name} />
         </>
       )}
@@ -680,8 +683,9 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
             <QuestionCard key={q.questionId} question={q} onSettled={props.onQuestionSettled ?? noQuestionReload} />
           ))}
       {isUserTask && record.appSource && !record.messageRecalledAt && !index.replies.has(record.taskId)
-        && (record.status === 'failed' || record.status === 'cancelled') && props.steps?.some(step => step.appRead) &&
-          <TaskSteps steps={props.steps} task={record} />}
+        && (record.status === 'failed' || record.status === 'cancelled')
+        && (record.error === APP_SOURCE_CHANGED || props.steps?.some(step => step.appRead)) &&
+          <TaskSteps steps={props.steps} task={record} onRepair={props.onRepairSource} />}
       {isUserTask && record.status === 'failed' && !record.routineResult && !index.replies.has(record.taskId)
         && !pages.length && (
         sideEffectSaved(record)
@@ -915,7 +919,7 @@ export function ConversationUpdates({ botId, summary, pending, onOpen }: {
   botId: string;
   summary?: ReturnSummary;
   pending: PendingItem[];
-  onOpen: (item: { botId: string; taskId: string; kind?: PendingItem['kind'] }) => void;
+  onOpen: (item: PendingTarget) => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   if (!summary && pending.length === 0) return null;

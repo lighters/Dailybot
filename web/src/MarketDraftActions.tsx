@@ -14,7 +14,7 @@ type Props = {
   receipt: AppSourceReceipt;
   disabled: boolean;
   hasDraft: boolean;
-  onPrepare: () => void;
+  onPrepare?: () => void;
   onReload: (intent?: 'reconnect') => void;
 };
 const labels = { doc: '试读正文', sheet: '试读表目录', messages: '试读群消息', issues: '试读 Issue' };
@@ -86,10 +86,10 @@ export function MarketDraftActions({ botId, appId, source, receipt, disabled, ha
               title="读取所选资料以核对权限，不调用模型">
               {loading ? '正在试读…' : check || error ? '再次试读' : labels[kind]}
             </SettingsButton>)}
-        <SettingsButton className="primary" data-market-prepare={appId}
+        {onPrepare && <SettingsButton className="primary" data-market-prepare={appId}
           disabled={disabled || !source || loading || reload} onClick={onPrepare}>
           {hasDraft ? '附到草稿' : '起草任务'}
-        </SettingsButton>
+        </SettingsButton>}
       </div>
       {error && <div className="market-read-check" role="alert">{error.message}</div>}
       {check && kind && proof && (

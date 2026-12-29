@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import type { IssueWatch, IssueWatchStatus } from '../../src/contracts/issue-watch';
+import type { IssueBlock, IssueWatch, IssueWatchStatus } from '../../src/contracts/issue-watch';
 import { RESOURCE_INPUT_CHARACTERS } from '../../src/contracts/work-link';
 import { api, ApiError } from './api';
 import { issueSummary } from './issue-watch';
@@ -9,6 +9,7 @@ import './issue-watch.css';
 export interface WatchFields {
   issueWatch?: IssueWatch;
   issueWatchStatus?: IssueWatchStatus;
+  issueBlock?: IssueBlock;
 }
 
 type Saved = WatchFields & { id: string; revision?: number; paused: boolean };
@@ -48,7 +49,7 @@ export function IssueCheck({ botId, plan, disabled, onChecked }: {
           {checking ? '核对中…' : '立即核对'}
         </button>}
       </div>
-      {plan.paused ? <span>恢复计划后可以核对状态。</span> : <span>
+      {plan.paused ? <span>{plan.issueBlock ? '请先检查授权并试读，再确认恢复计划。' : '恢复计划后可以核对状态。'}</span> : <span>
         {!status ? '首次核对只记录状态。' : status.state !== status.baseline ? '自动运行成功后才更新比较起点。' : ''}
         立即核对不调用模型，不改变下次核对时间。
       </span>}

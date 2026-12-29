@@ -5,6 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import type { Credential } from '@earendil-works/pi-ai';
 import type { BotRoutine } from '../../bots/workspace.js';
 import { routineAppSource } from '../../routines/app-source.js';
+import { blockIssue } from '../../routines/issue-watch.js';
 import {
   APP_RESOURCE_LIMIT, APP_SOURCE_CHANGED, type AppSource, type AppSourceReceipt, grantTitle, MAX_GRANTED_RESOURCES,
   sendOnly, wecomPageKind,
@@ -881,6 +882,7 @@ export class ConnectorService {
         if (routine.paused || routine.deleted) continue;
         const source = routineAppSource(this.store, routine);
         if (source && source.connectorId !== id) continue;
+        if (routine.issueWatch && source?.connectorId === 'gitee') blockIssue(this.store, routine.id);
         this.store.put('bot-routine', routine.id, {
           ...routine, paused: true, revision: (routine.revision ?? 1) + 1,
           lastError: source ? APP_SOURCE_CHANGED : '连接账号已更换，请重新授权并确认计划', updatedAt: new Date().toISOString(),

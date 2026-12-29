@@ -26,6 +26,7 @@ export function issueNumber(input: string, repo: string) {
 }
 
 const labels: Record<GiteeIssueState, string> = { open: '待处理', progressing: '进行中', closed: '已关闭', rejected: '已拒绝' };
+export const issueStateLabel = (state: GiteeIssueState) => labels[state];
 
 export function issueChangeLabel({ number, from, to }: IssueChange) {
   return `#${number} · ${labels[from]} → ${labels[to]}`;

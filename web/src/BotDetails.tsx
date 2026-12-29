@@ -2,6 +2,8 @@ import { SettingsButton } from './SettingsButton';
 import { sameAppSource, type AppSource, type AppSourceReceipt } from '../../src/contracts/app-source';
 import { PlanAppSource, planSourceLabel } from './PlanAppSource';
 import { IssueCheck, IssueWatchField, type WatchFields } from './IssueWatchField';
+import { IssueRecovery } from './IssueRecovery';
+import type { RepairSource } from './app-read';
 import { issueChangeLabel, issueInDraft, issueNumber, issueSummary } from './issue-watch';
 import { marketChanged } from './market-changes';
 import { SettingsSwitch } from './SettingsSwitch';
@@ -331,6 +333,8 @@ type BotDetailsProps = {
   onRetryTask?: (id: string) => void;
   retryingTaskId?: string;
   routineDraft?: RoutineDraft;
+  pendingIssue?: WatchFields['issueBlock'];
+  onRepairSource?: RepairSource;
   draftNavigation?: { back: () => void; showPlans: () => void };
 };
 
@@ -369,6 +373,7 @@ export function BotDetails(props: BotDetailsProps) {
   const [busy, setBusy] = useState(false);
   // A draft from a chat result opens the form already filled; the parent remounts this panel for each new draft.
   const [addingRoutine, setAddingRoutine] = useState(Boolean(routineDraft));
+  const [recovery, setRecovery] = useState(props.pendingIssue);
   const [routineName, setRoutineName] = useState(routineDraft?.name ?? '');
   const [prompt, setPrompt] = useState(routineDraft?.prompt ?? '');
   const [source, setSource] = useState<RoutineSource | undefined>(
@@ -796,6 +801,25 @@ export function BotDetails(props: BotDetailsProps) {
       </div>
     );
   }
+  if (recovery) {
+    const plan = data?.routines.find(item => item.id === recovery.routineId);
+    return <>
+      <div className="panel-subhead">
+        <button className="panel-round" aria-label="返回详情" onClick={() => setRecovery(undefined)}><Icon name="back"/></button>
+        <strong className="panel-top-title">计划 · <bdi>{bot.name}</bdi></strong>
+      </div>
+      <div className="panel-form">
+        {errorBox}
+        {plan?.issueBlock?.id === recovery.id ?
+          <IssueRecovery key={plan.revision} botId={bot.botId} plan={plan} disabled={!active || detailsUnavailable}
+            onRefresh={() => void readDetails()} onRepair={props.onRepairSource}
+            onEdit={editingRoutine ? undefined : () => { setRecovery(undefined); openRoutine(plan); }} />
+          : data && <p className="details-caption" role="status">
+            {plan && !plan.paused ? '计划已恢复。' : '这次暂停已处理或计划已变更。'}请返回详情查看最新状态。
+          </p>}
+      </div>
+    </>;
+  }
   if (addingRoutine) {
     const planInitial = editingRoutine ?? routineDraft;
     const originalReceipt = sameAppSource(planApp, planInitial?.appSource) ? planInitial?.appSourceReceipt : undefined;
@@ -829,6 +853,8 @@ export function BotDetails(props: BotDetailsProps) {
           {readNote}
           {editingRoutine && (
             <div className="routine-last-run">
+              {!stalePlan && editingRoutine.issueBlock &&
+                <SettingsButton disabled={busy} onClick={() => setRecovery(editingRoutine.issueBlock)}>检查并恢复计划</SettingsButton>}
               <span>{lastTaskId ? '最近运行' : '还没有运行过'}</span>
               {lastTrigger && <span className="run-trigger">{lastTrigger}</span>}
               {lastTask && <TaskOutcome task={lastTask} />}
@@ -1357,7 +1383,7 @@ export function BotDetails(props: BotDetailsProps) {
                       delivery={r.lastTaskId ? data.deliveries?.[r.lastTaskId] : undefined}
                       skillName={skills ? skills.find(skill => skill.skillId === r.skillId)?.name ?? null : undefined}
                       disabled={busy || !active}
-                      onToggle={() =>
+                      onToggle={() => r.issueBlock ? setRecovery(r.issueBlock) :
                         void mutate(async () => {
                           try {
                             await api(`/api/bots/${bot.botId}/routines/${r.id}/state`, {

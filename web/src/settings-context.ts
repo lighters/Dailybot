@@ -11,6 +11,7 @@ export interface MarketAssistant {
   name: string;
   hasDraft: boolean;
   link?: WorkLink;
+  repair?: AppSource;
   requestedDomain?: WorkLink['domain'];
   task?: WorkTask;
   onPrepare: (prompt: string, source?: AppSource, mode?: 'append') => void;

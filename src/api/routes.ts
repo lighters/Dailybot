@@ -1007,6 +1007,14 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     } } }, async request => app.workspace.checkIssueNow(request.params.id, request.params.routineId, request.body.expectedRevision)
   );
   server.post<{
+    Params: { id: string; routineId: string }; Body: Parameters<Application['workspace']['recoverIssue']>[2];
+  }>('/api/bots/:id/routines/:routineId/issue-watch/recover', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['expectedRevision', 'blockId'],
+      properties: { expectedRevision: { type: 'integer', minimum: 1 }, blockId: requestId, probeId: requestId, appSource: appSourceSchema },
+    } },
+  }, async request => app.workspace.recoverIssue(request.params.id, request.params.routineId, request.body));
+  server.post<{
     Params: { id: string; routineId: string };
     Body: { requestId: string; expectedRevision?: number };
   }>('/api/bots/:id/routines/:routineId/run', {
