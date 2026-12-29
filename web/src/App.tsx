@@ -2278,6 +2278,9 @@ export function App() {
         />}
         {showingChat && (
           <ChatMessages
+            key={selected}
+            onNewTask={() => composerInput.current?.focus()}
+            onSteered={refresh}
             onShowEarlier={showEarlier}
             bot={current}
             bots={bots}

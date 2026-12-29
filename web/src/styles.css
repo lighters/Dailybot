@@ -885,7 +885,16 @@ button:hover:not(:disabled){background-color:var(--surface-2)}
 .running-task-card{margin-bottom:16px}
 .running-task-head>[role=status]{display:flex;align-items:center;gap:10px}
 .running-task-head>[role=status]::before{content:"";width:6px;height:6px;flex-shrink:0;border-radius:50%;background:var(--accent-text)}
-.running-task-note{margin:0 0 0 16px;font-size:var(--font-footnote);line-height:var(--leading-reading);color:var(--text-3)}
+.running-task-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px 16px}
+.running-task-note{margin:0;font-size:var(--font-footnote);line-height:var(--leading-reading);color:var(--text-2)}
+.running-subject{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.running-task-head>[role=status]{flex-shrink:0;max-width:75%}
+.steer-dialog{max-height:90dvh;overflow:auto;font-size:14px}
+.steer-dialog blockquote{max-height:18dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;
+  margin:14px 0;padding:0 12px;border-left:2px solid var(--accent-text);color:var(--text-2)}
+.steer-dialog p{margin:8px 0;color:var(--text-2);font-size:var(--font-footnote);line-height:var(--leading-reading)}
+.steer-dialog textarea{display:block;width:100%;resize:vertical;min-height:78px;margin-top:8px;padding:10px;line-height:1.5;
+  border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:12px;font-size:16px}
 .running-task-card>.task-steps-timeline{margin:4px 0 0 16px}
 /* A task still going: its status and its own stop button in one quiet row, above its steps. */
 .running-task-head{display:flex;align-items:center;gap:12px;min-height:44px;margin-bottom:4px;font-size:14px;color:var(--text-2)}

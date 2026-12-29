@@ -229,6 +229,12 @@ export class PiAdapter implements RuntimePort {
         );
       }
       const lastMessage = transcript.messages.at(-1);
+      if (t.steerFrom && lastMessage?.role !== 'toolResult') {
+        return fauxAssistantMessage(
+          fauxToolCall('simulate_work', { runId: t.runId }, { id: `simulate:${t.runId}` }),
+          { stopReason: 'toolUse' }
+        );
+      }
       const intent = pageIntent(t.prompt);
       const routine = intent === 'revise' && t.pageReference?.action === 'revise' ? undefined : fauxRoutineArgs(t);
       const profile = t.origin !== 'routine' && t.botSnapshot.isMain ? fauxBotProfile(t.prompt) : undefined;
@@ -751,7 +757,10 @@ export class PiAdapter implements RuntimePort {
     assertRegistered(toolSet.map(tool => tool.name), toolSpecs);
     const registry = createRegistry();
     registry.install(
-      defineExtension({ name: 'dailybot.simulation', tools: toolSet, hooks: [loopGuardHook(store)] })
+      defineExtension({
+        name: 'dailybot.simulation', tools: toolSet,
+        hooks: [loopGuardHook(store, new Set(toolSpecs.filter(spec => spec.effect === 'read').map(spec => spec.name)))],
+      })
     );
     const harness = await Harness.open(
       await openNodeSqliteStorage(path),

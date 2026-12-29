@@ -15,6 +15,7 @@ const RECOVERY_MESSAGES = {
 
 export class Dispatcher {
   private pending = new Map<string, Promise<void>>();
+  private replacing = new Map<string, Promise<void>>();
   private recovering = new Set<string>();
   private failures = new Map<string, unknown>();
   private failureListeners = new Set<(id: string, error: unknown) => void>();
@@ -39,7 +40,7 @@ export class Dispatcher {
     this.lastTickAt = this.now();
     if (this.closing) return;
     for (const task of this.tasks.active()) {
-      if (task.cancellationPending || this.pending.has(task.taskId) || this.failures.has(task.taskId)) continue;
+      if (task.waitingForStop || task.cancellationPending || this.pending.has(task.taskId) || this.failures.has(task.taskId)) continue;
       if (task.recoveryRetry) {
         if (Date.parse(task.recoveryRetry.nextAttemptAt) > this.lastTickAt.getTime()) continue;
         if (this.hasActiveDescendant(task.taskId)) continue;
@@ -119,10 +120,24 @@ export class Dispatcher {
       controller.abort();
     }
   }
+  /** Acknowledge the durable request immediately, but never release its replacement before abort settles. */
+  stopForCorrection(id: string) {
+    if (this.replacing.has(id) || !this.tasks.get(id).cancellationPending) return;
+    const work = this.cancel(id).catch(error => {
+      if (this.closing) return;
+      // Startup will retry pending cancellation. Refuse to start a second run on an uncertain stop.
+      this.failures.set(id, error);
+      const nextId = this.tasks.get(id).supersededBy;
+      if (nextId && this.tasks.get(nextId).status === 'queued') {
+        this.tasks.finish(nextId, 'failed', undefined, '未能确认原任务已停止，修改未执行。请检查任务状态。');
+      }
+    }).finally(() => this.replacing.delete(id));
+    this.replacing.set(id, work);
+  }
   async cancel(id: string) {
     const t = this.tasks.get(id);
     if (!['queued', 'running'].includes(t.status) && !t.cancellationPending) return;
-    this.tasks.requestCancel(id);
+    if (!t.cancellationPending) this.tasks.requestCancel(id);
     await this.hooks.afterCancelIntent?.(id);
     await Promise.all(this.tasks.children(id).map(child => this.cancel(child.taskId)));
     await this.runtime.cancel(id);
@@ -137,6 +152,7 @@ export class Dispatcher {
     clearInterval(this.timer);
     await this.runtime.close();
     await Promise.allSettled(this.pending.values());
+    await Promise.allSettled(this.replacing.values());
     if (this.failures.size) throw this.failures.values().next().value;
   }
 }

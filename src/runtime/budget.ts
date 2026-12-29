@@ -251,7 +251,9 @@ export class RequestBudget {
         // An unresolvable run still gets its failure event, so the stream always ends.
         const task = input ? this.store.get<TaskRecord>('task', input.runId) : undefined;
         const kind = BUDGET_ERROR_PATTERN.test(message) ? 'budget' : 'timeout';
-        if (task && message !== APP_SOURCE_CHANGED) this.store.put('task', task.runId, { ...task, modelFailure: { kind } });
+        if (task && task.status !== 'cancelled' && message !== APP_SOURCE_CHANGED) {
+          this.store.put('task', task.runId, { ...task, modelFailure: { kind } });
+        }
         if (ledger.callId) this.store.db.prepare('UPDATE calls SET status=? WHERE id=?').run('error', ledger.callId);
         stream.push(failureEvent(model, message));
       } finally { release?.(); }

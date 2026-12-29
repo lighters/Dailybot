@@ -1231,6 +1231,30 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     const { message, task } = await app.recallMessage(request.params.id, request.params.messageId);
     return { message, ...(task ? { task: presentTask(task) } : {}) };
   });
+  server.post<{
+    Params: { id: string; taskId: string };
+    Body: { content: string; revision: number; requestId: string };
+  }>('/api/bots/:id/tasks/:taskId/steer', {
+    // Fastify strips unknown properties by default. Never silently drop an attempted change to the source or grants.
+    preValidation: async request => {
+      const body = request.body;
+      if (!Number.isSafeInteger(body?.revision) || typeof body?.content !== 'string' || typeof body?.requestId !== 'string'
+        || Object.keys(body).some(key => !['content', 'revision', 'requestId'].includes(key))) {
+        throw new AppError('只能调整这次的文字要求，沿用原有资料和权限', 400);
+      }
+    },
+    schema: { body: {
+    type: 'object', required: ['content', 'revision', 'requestId'], additionalProperties: false,
+    properties: {
+      content: { type: 'string', minLength: 1, maxLength: MESSAGE_MAX }, revision: { type: 'integer', minimum: 1 }, requestId,
+    },
+  } } }, async (request, reply) => {
+    const { content, revision, requestId: key } = request.body;
+    const { id, taskId } = request.params;
+    const successor = app.tasks.steer(id, taskId, revision, content, key);
+    app.dispatcher.stopForCorrection(taskId);
+    return reply.code(202).send(presentTask(successor));
+  });
   server.post<{ Params: { id: string } }>('/api/tasks/:id/cancel', async request => {
     await app.cancelTask(request.params.id);
     return presentTask(app.tasks.get(request.params.id));

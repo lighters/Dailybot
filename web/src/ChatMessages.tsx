@@ -1,10 +1,12 @@
 import { taskSimulation } from '../../src/contracts/page-facts';
 import { sameAppSource } from '../../src/contracts/app-source';
 import { withDigest } from '../../src/contracts/digest';
+import { SteerTaskDialog } from './SteerTask';
 import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CHAT_PAGE_MAX,
   canRetrySimulation,
+  canSteer,
   isLiveTask,
   taskDelegations,
   type ActionProposal,
@@ -123,6 +125,8 @@ export type ChatMessagesProps = {
   cancellingTaskId?: string;
   /** Stops a running or queued task; each task's own row in the chat carries its button. */
   onCancelTask: (taskId: string) => void;
+  onNewTask?: () => void;
+  onSteered?: () => Promise<void> | void;
   onConfirmProposal: (proposalId: string, editedText?: string) => Promise<void>;
   onDismissProposal: (proposalId: string) => Promise<void>;
   /** A question card was answered or skipped; the chat reloads to show the follow-up. */
@@ -309,7 +313,7 @@ function FailedTaskNotice({ task, supersededBy: later, onDraft, onResend, onOpen
     <div className="failed-task-notice" role="status">
       <p>{friendlyTaskError(task) ?? '这次回复没有完成。'}</p>
       <div className="failed-task-actions">
-        <button className="settings-button" type="button" onClick={() => onResend(task)}>重新发送</button>
+        {!task.steerFrom && <SettingsButton onClick={() => onResend(task)}>重新发送</SettingsButton>}
         <SettingsButton onClick={() => onDraft(task.prompt, task.appSource)}>编辑后重发</SettingsButton>
         {task.modelFailure?.kind !== 'budget' && <button className="settings-button" type="button" onClick={() => onOpenModels()}>
           检查模型连接
@@ -566,7 +570,8 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
   const creation = record?.createdBotId;
   const scheduledLabel = record && scheduledExecutionLabel(record);
   const userLabel = record?.origin === 'delegation' ? '来自主助手的任务' : scheduledLabel || '你';
-  const author = message.role === 'user' ? userLabel : bot.name;
+  const userName = record?.steerFrom ? `你 · 第 ${record.revision} 版 · 只读` : userLabel;
+  const author = message.role === 'user' ? userName : bot.name;
   const isFailedReply = record && taskOutcome(record).reply === 'failed' && /model_error/i.test(message.content);
   const displayContent = isFailedReply ? friendlyTaskError(record) ?? '聊天回复未完成。' : message.content;
   const isAssistantTask = message.role === 'assistant' && record;
@@ -697,7 +702,9 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
           )
       )}
       {isUserTask && record.status === 'cancelled' && !index.replies.has(record.taskId) && (
-        <p className="task-stopped-note">已停止，这项任务不会继续执行。</p>
+        <p className="task-stopped-note">{record.supersededBy
+          ? record.cancellationPending ? '新版要求已收到，正在停止原任务。' : '新版要求已收到，原任务已停止。'
+          : '已停止，这项任务不会继续执行。'}</p>
       )}
       {isUserTask && (
         <>
@@ -772,8 +779,9 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
 
 type RunningTaskProps = Pick<
   ChatMessagesProps,
-  'chat' | 'bots' | 'computerLocal' | 'onDecideCommand' | 'onStopCommand' | 'cancellingTaskId' | 'onCancelTask'
+  'chat' | 'bots' | 'computerLocal' | 'onDecideCommand' | 'onStopCommand' | 'cancellingTaskId' | 'onCancelTask' | 'onNewTask'
 > & {
+  onSteer: (task: TaskRecord) => void;
   task: TaskRecord;
   bot: BotDefinition;
   steps?: TaskStep[];
@@ -781,14 +789,19 @@ type RunningTaskProps = Pick<
 };
 
 /** A task still going: its status row with its own stop button, then its steps, command cards and streamed text. */
-function RunningTask({ task, bot, steps, partialText, cancellingTaskId, onCancelTask, ...commandProps }: RunningTaskProps) {
+function RunningTask({
+  task, bot, steps, partialText, cancellingTaskId, onCancelTask, onSteer, onNewTask, ...commandProps
+}: RunningTaskProps) {
   const cancelling = cancellingTaskId === task.taskId || Boolean(task.cancellationPending);
+  const chatTask = (task.origin ?? 'chat') === 'chat' && !task.parentTaskId && !task.groupId && bot.status === 'active';
+  const status = task.waitingForStop ? '已收到修改，正在停止原任务' : task.status === 'queued' ? '等待开始' : '正在处理';
   return (
     <div className="running-task-card">
       <div className="running-task-head">
         <span role="status">
-          {recoveryStatusText(task) ?? (task.status === 'queued' ? '排队中 · 等前面的任务完成' : '正在处理')}
+          {recoveryStatusText(task) ?? status}
         </span>
+        {chatTask && !task.messageRecalledAt && <span className="running-subject">{task.prompt}</span>}
         <button
           type="button"
           className="inline-cancel-button"
@@ -799,7 +812,11 @@ function RunningTask({ task, bot, steps, partialText, cancellingTaskId, onCancel
           {cancelling ? '正在停止…' : '停止'}
         </button>
       </div>
-      <p className="running-task-note">本次输入与资料已冻结；追加消息会作为新的任务排队。</p>
+      {chatTask && !cancelling && !task.waitingForStop && <div className="running-task-actions">
+        {canSteer(task) && <SettingsButton onClick={() => onSteer(task)}>改这次</SettingsButton>}
+        <SettingsButton onClick={onNewTask}>另开一件</SettingsButton>
+        <p className="running-task-note">新消息会另开任务，可能先完成。</p>
+      </div>}
       <ModelUsageBadge usage={task.modelUsage} />
       <TaskSteps steps={steps} task={task} />
       <TaskCommands {...commandProps} taskId={task.taskId} botName={bot.name} />
@@ -820,6 +837,7 @@ function RunningTask({ task, bot, steps, partialText, cancellingTaskId, onCancel
 
 export function ChatMessages(props: ChatMessagesProps) {
   const { chat, bot } = props;
+  const [target, setTarget] = useState<Pick<TaskRecord, 'botId' | 'taskId' | 'revision'>>();
   // Relative dividers only change at the Shanghai day boundary.
   const now = props.now ?? new Date();
   const today = dayKey(now.toISOString());
@@ -897,12 +915,16 @@ export function ChatMessages(props: ChatMessagesProps) {
           onStopCommand={props.onStopCommand}
           cancellingTaskId={props.cancellingTaskId}
           onCancelTask={props.onCancelTask}
+          onNewTask={props.onNewTask}
+          onSteer={({ taskId, botId, revision }) => setTarget({ taskId, botId, revision })}
           task={t}
           bot={bot}
           steps={props.taskSteps[t.taskId]}
           partialText={props.deltas[t.taskId]}
         />
       ))}
+      {target && target.botId === bot.botId && <SteerTaskDialog target={target} current={index.tasks.get(target.taskId)}
+        onClose={() => setTarget(undefined)} onChanged={props.onSteered} />}
     </>
   );
 }

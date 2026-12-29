@@ -21,6 +21,8 @@ import {
   type ModelSelection,
   isLiveTask,
   canRetrySimulation,
+  canSteer,
+  CORRECTION_SEPARATOR,
   MESSAGE_MAX,
   taskDelegations,
   type BotSummary,
@@ -602,6 +604,7 @@ export class TaskService {
       throw new AppError('要重新发送的消息不存在', 404);
     }
     if (origin.messageRecalledAt) throw new AppError('这条消息已撤回，不能重新发送', 409);
+    if (origin.steerFrom || origin.supersededBy) throw new AppError('这次要求已经修改过，请在聊天里发出新的请求', 409);
     if (origin.simulationRetryOf) throw new AppError('这次只读重答不能重新发送，请在聊天里发出新的请求', 409);
     if (origin.status !== 'failed' && origin.status !== 'cancelled') throw new AppError('这条消息还没有结束，不能重新发送', 409);
     // Running the request again would repeat what it already saved (a second Bot, plan or hand-off).
@@ -623,6 +626,54 @@ export class TaskService {
   admittedRequest(botId: string, requestId: string): TaskRecord {
     const admitted = this.store.onceResult<TaskRecord>(`message:${text(requestId, '请求标识', 160)}`);
     if (!admitted || admitted.botId !== botId) throw new AppError('这条消息没有送达', 404);
+    return this.get(admitted.taskId);
+  }
+
+  /** Commit the cancellation intent, new input and receipt together. Dispatch waits for the old run to stop. */
+  steer(botId: string, sourceId: string, revision: number, content: string, requestId: string): TaskRecord {
+    content = text(content, '本次调整', MESSAGE_MAX);
+    requestId = text(requestId, '请求标识', 160);
+    const signature = JSON.stringify({ botId, steerFrom: sourceId, revision, content });
+    const admitted = this.store.once(`message:${requestId}`, signature, () => {
+      const source = this.get(sourceId);
+      if (source.botId !== botId || source.groupId || source.parentTaskId) throw new AppError('任务不存在', 404);
+      if (source.revision !== revision || !canSteer(source) || this.children(sourceId).length
+        || this.deliverableService?.forTask(sourceId) || this.bots.get(botId).status !== 'active'
+        || this.store.db.prepare('SELECT 1 FROM command_runs WHERE task_id=? LIMIT 1').get(sourceId)) {
+        throw new AppError('任务已变化、已结束或已开始操作。请查看最新状态，原任务未被修改。', 409);
+      }
+      const remaining = source.maxRequests - this.store.calls(source.runId);
+      if (remaining < 1) throw new AppError('这次任务的模型预算已用完，无法继续修改。原任务未被修改。', 409);
+      const current = this.freezeConnectorContext(botId, source.appSource).connectorGrants ?? [];
+      const connectorGrants = source.connectorGrants?.flatMap(grant => {
+        const active = current.find(item => item.connectorId === grant.connectorId
+          && item.principalKey === grant.principalKey && item.connectionRevision === grant.connectionRevision);
+        const resources = grant.resources.filter(resource => active?.resources.includes(resource));
+        return resources.length ? [{ ...grant, resources }] : [];
+      });
+      if (source.appSource && !connectorGrants?.length) throw new AppError('原资料的授权已变化，请重新选择。', 409);
+      const taskId = randomUUID();
+      const now = new Date().toISOString();
+      const prompt = text(source.prompt + CORRECTION_SEPARATOR + content, '修改后的完整要求', MESSAGE_MAX);
+      // Copy only the original inputs. Do not re-select notes, consume drafts, or pick up new grants.
+      const task: TaskRecord = {
+        taskId, runId: taskId, botId, origin: 'chat', revision: revision + 1, steerFrom: sourceId, waitingForStop: true,
+        prompt, createdAt: now, updatedAt: now, phase: '已收到修改，正在停止原任务', status: 'queued',
+        maxRequests: remaining, delayMs: source.delayMs, model: source.model, modelRoute: source.modelRoute,
+        botSnapshot: source.botSnapshot, history: source.history, summarySnapshot: source.summarySnapshot,
+        libraryContext: source.libraryContext, librarySnapshot: source.librarySnapshot, quote: source.quote,
+        memoryContext: source.memoryContext, skillSnapshot: source.skillSnapshot, capabilities: source.capabilities,
+        goalContext: source.goalContext, goalsOmitted: source.goalsOmitted, goalAssignment: source.goalAssignment,
+        appSource: source.appSource, appSourceReceipt: source.appSourceReceipt, connectorGrants,
+      };
+      this.assertAdmissible(task);
+      this.markCancelling(sourceId);
+      this.patch(sourceId, { supersededBy: taskId });
+      this.store.put('task', taskId, task);
+      this.store.message(botId, 'user', content, taskId);
+      this.store.db.prepare('INSERT INTO outbox VALUES(?,?,?)').run(taskId, taskId, 'pending');
+      return { taskId, botId };
+    });
     return this.get(admitted.taskId);
   }
 
@@ -1150,6 +1201,7 @@ export class TaskService {
       const ids = cards.filter(card => card.taskId === current?.taskId).map(card => card.answerTaskId);
       if (current.replyRetryTaskId) ids.push(current.replyRetryTaskId);
       if (current.simulationRetryTaskId) ids.push(current.simulationRetryTaskId);
+      if (current.supersededBy) ids.push(current.supersededBy);
       ids.push(...resentAnswers.filter(candidate => candidate.resendOf === current?.taskId).map(candidate => candidate.taskId));
       for (const id of ids) {
         const derived = id && !found.has(id) ? this.store.get<TaskRecord>('task', id) : undefined;
@@ -1230,6 +1282,13 @@ export class TaskService {
   }
   settleCancel(id: string) {
     this.store.transaction(() => {
+      const successor = this.get(id).supersededBy;
+      if (successor) {
+        const next = this.get(successor);
+        if (next.steerFrom === id && next.status === 'queued' && next.waitingForStop) {
+          this.patch(successor, { waitingForStop: undefined, phase: '已更新要求，等待执行' });
+        }
+      }
       const savedPage = this.deliverableService?.forTask(id)?.page;
       this.patch(id, {
         cancellationPending: false, recoveryRetry: undefined,

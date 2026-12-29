@@ -58,6 +58,12 @@ export interface TaskRecord {
   status: TaskStatus; response?: string; error?: string; conversationId?: string;
   phase: string; maxRequests: number; delayMs: number; createdAt: string; updatedAt: string;
   cancellationPending?: boolean;
+  /** A user correction is a fresh read-only run. The two records share no runtime or output. */
+  steerFrom?: string;
+  supersededBy?: string;
+  waitingForStop?: boolean;
+  /** Set before the first non-read tool is handed control, including writes not yet reflected in the timeline. */
+  actionStarted?: boolean;
   /** A document selected in this conversation, frozen at admission; opening it alone grants no modification. */
   pageReference?: PageReference;
   /** Infrastructure repair only; a model failure remains terminal. Missing on tasks admitted by older versions. */
@@ -294,6 +300,7 @@ export const CHAT_PAGE = 200;
 export const CHAT_PAGE_MAX = 1000;
 /** The longest message the user sends to an assistant or a group. */
 export const MESSAGE_MAX = 8000;
+export const CORRECTION_SEPARATOR = '\n\n【本次调整】\n';
 /** The longest part of a request one assistant is handed; a confirmed hand-off card sends it as one message. */
 export const HANDOFF_OBJECTIVE_MAX = MESSAGE_MAX;
 /** The most of the user's material, in characters, one handed-off assistant gets; the rest is cut and marked. */
@@ -324,8 +331,19 @@ export function isLiveTask(task: TaskRecord): boolean {
   return (task.modelRoute?.candidates.length ?? 0) > 0 || task.model?.mode === 'chatgpt';
 }
 
+/** Only a user's own, still read-only chat may be redirected. The host also checks durable receipts. */
+export function canSteer(task: TaskRecord): boolean {
+  return (task.origin ?? 'chat') === 'chat' && (task.status === 'running' || task.status === 'queued')
+    && !task.groupId && !task.parentTaskId && !task.fromCard && !task.messageRecalledAt && !task.cancellationPending
+    && !task.simulationRetryOf && !task.replyRetryOf && !task.userAnswers && !task.resendOf && !task.questionId
+    && !task.revisionOf && !task.pageReference && !task.routineExecution && !task.actionStarted && !task.supersededBy
+    && !task.waitingForStop && !task.createdBotId && !task.routineResult && !task.proposalIds?.length
+    && task.prompt.length + CORRECTION_SEPARATOR.length < MESSAGE_MAX
+    && !task.digest && !taskDelegations(task).length;
+}
+
 export function canRetrySimulation(task: TaskRecord): boolean {
-  return task.status === 'succeeded' && !isLiveTask(task) && (task.origin ?? 'chat') === 'chat'
+  return task.status === 'succeeded' && !task.steerFrom && !isLiveTask(task) && (task.origin ?? 'chat') === 'chat'
     && !task.groupId && !task.parentTaskId && !task.fromCard && !task.messageRecalledAt
     && !task.createdBotId && !task.routineResult && !taskDelegations(task).length && !task.questionId;
 }

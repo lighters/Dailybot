@@ -390,6 +390,9 @@ export function buildConversationInstructions(options: {
   );
   parts.push(...memoryLines(task), ...pageLines(task, toolNames));
 
+  if (task.steerFrom) {
+    parts.push('这是用户对正在处理的请求的修改。冲突时以最后的本次调整为准。只读处理，不能写入、交办、执行命令或对外发送。');
+  }
   if (hasQuestion) parts.push(ASK_USER_INSTRUCTION);
   if (task.userAnswers) parts.push(USER_ANSWERS_INSTRUCTION);
   if (task.quote) parts.push(QUOTE_INSTRUCTION);

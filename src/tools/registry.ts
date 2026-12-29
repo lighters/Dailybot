@@ -150,7 +150,7 @@ export function visibleToolNames(
     // and nothing that could carry the assistant's materials to a host the mail names.
     if (task.mailSnapshot && (spec.effect !== 'read' || spec.outbound)) return false;
     // Connecting after a simulated reply authorizes a real answer, without replaying its saved actions or cards.
-    if (task.simulationRetryOf && spec.effect !== 'read') return false;
+    if ((task.simulationRetryOf || task.steerFrom) && spec.effect !== 'read') return false;
     if (task.appSource) {
       if (spec.connector) {
         if (spec.effect !== 'read' || spec.connector !== task.appSource.connectorId) return false;

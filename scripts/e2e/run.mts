@@ -61,6 +61,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-work-links.mjs': { outOnly: true, noSeed: true, host: 'market-host.mts', dataDir: true },
   'e2e-skill-editor.mjs': { noSeed: true, outOnly: true },
   'e2e-chat-lost-response.mjs': {},
+  'e2e-steer.mjs': { host: 'interactive-host.mts' },
   'e2e-group-lost-send.mjs': {},
   'e2e-enterprise.mjs': { outOnly: true, noSeed: true, host: 'enterprise-host.mts' },
   'e2e-workspace-layout.mjs': { slow: ['20000'] },

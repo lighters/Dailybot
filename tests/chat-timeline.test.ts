@@ -89,8 +89,29 @@ describe('running task controls', () => {
     const html = render([message('a', '2026-10-17T09:00:00+08:00')], tasks);
     expect(html.match(/aria-label="停止这项任务"/g)).toHaveLength(2);
     expect(html).toContain('正在处理');
-    expect(html).toContain('排队中 · 等前面的任务完成');
+    expect(html).toContain('等待开始');
+    expect(html).toContain('新消息会另开任务，可能先完成');
+    expect(html).not.toContain('等前面的任务完成');
+    expect(html).toContain('整理周会纪要');
+    expect(html.match(/>改这次</gu)).toHaveLength(2);
+    expect(html.match(/>另开一件</gu)).toHaveLength(2);
     expect(html).not.toContain('status-band');
+  });
+
+  it('only redirects eligible tasks, and shows what became of the old version', () => {
+    const prior = { ...message('a', bot.createdAt), taskId: 'old' };
+    const updated = { ...message('b', bot.createdAt), taskId: 'next' };
+    const html = render([prior, updated], [
+      task({ taskId: 'old', status: 'cancelled', supersededBy: 'next' }),
+      task({ taskId: 'next', steerFrom: 'old', revision: 2, status: 'queued', waitingForStop: true }),
+      task({ taskId: 'scheduled', origin: 'routine' }),
+      task({ taskId: 'changed', actionStarted: true }),
+    ]);
+    expect(html).not.toContain('改这次');
+    expect(html).toContain('新版要求已收到');
+    expect(html).toContain('第 2 版');
+    expect(html).toContain('正在停止原任务');
+    expect(html).not.toContain('重新发送');
   });
 
   it('shows which task is being stopped and disables its button meanwhile', () => {
