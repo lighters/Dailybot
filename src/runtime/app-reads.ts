@@ -6,12 +6,17 @@ import { readProof } from '../connectors/read-proof.js';
 import { isAppSource } from '../contracts/app-source.js';
 import type { TaskRecord } from '../contracts/domain.js';
 import type { AppReadProof, TaskStep } from '../contracts/events.js';
+import { meetingRequest } from '../contracts/meeting-evidence.js';
+import { documentRead, recordDocument, type DocumentRead } from '../meetings/document.js';
+import type { ProductStore } from '../storage/product-store.js';
 
-type PendingRead = { callId: string; tool: string; proof: AppReadProof };
+type PendingRead = { callId: string; tool: string; proof: AppReadProof; document?: DocumentRead };
 
 /** Match the host's durable execution id, since the model may reuse a call id. Keep only metadata until Pi settles. */
 export class AppReads {
   private readonly active = new Map<string, Map<TaskId, PendingRead>>();
+
+  constructor(private readonly store?: ProductStore) {}
 
   open(task: TaskRecord) {
     if (task.origin !== 'chat' && task.origin !== 'routine') return;
@@ -37,7 +42,9 @@ export class AppReads {
     if (task.connectorGrants?.length !== 1 || grant?.connectorId !== connectorId ||
       (grant.connectionRevision ?? 0) !== source.revision || grant.resources.length !== 1 || grant.resources[0] !== source.resource) return;
     const proof = readProof(source, receipt, tool.name, args, result);
-    if (proof) calls.set(api.taskId, { callId: api.callId, tool: tool.name, proof });
+    if (!proof) return;
+    const document = proof.status === 'read' && meetingRequest(task) ? documentRead(task, tool.name, args, result)?.read : undefined;
+    calls.set(api.taskId, { callId: api.callId, tool: tool.name, proof, document });
   }
 
   finish(step: TaskStep, entry?: EntryRecord): AppReadProof | undefined {
@@ -53,7 +60,11 @@ export class AppReads {
     if (step.status === 'failed') return { status: 'failed', target: pending.proof.target };
     if (message.isError !== false) return;
     const diagnostics = asArray(asRecord(entry.data).diagnostics);
-    if (diagnostics.some(item => asRecord(item).code === 'truncated')) return { ...pending.proof, truncated: true };
-    return pending.proof;
+    const truncated = diagnostics.some(item => asRecord(item).code === 'truncated');
+    if (pending.document && this.store) {
+      if (truncated) pending.document.partial = true;
+      recordDocument(this.store, pending.document);
+    }
+    return truncated ? { ...pending.proof, truncated: true } : pending.proof;
   }
 }

@@ -1,4 +1,5 @@
 import type { TaskRecord } from '../contracts/domain.js';
+import { meetingRequest } from '../contracts/meeting-evidence.js';
 import { MAX_DELEGATIONS } from '../bots/delegation-intent.js';
 import type { ExecutionMode } from '../computer/settings.js';
 
@@ -498,6 +499,12 @@ export function buildConversationInstructions(options: {
   if (options.toolNames.includes('propose_goal')) parts.push(GOAL_PROPOSAL_INSTRUCTION);
   if (task.goalContext?.length) parts.push(GOAL_CONTEXT_INSTRUCTION);
   if (task.goalsOmitted) parts.push(goalsOmittedLine(task.goalsOmitted));
+  if (meetingRequest(task) && (task.appSource?.resource.startsWith('page:') || task.libraryContext?.length)) {
+    parts.push(
+      '整理会议纪要时，在交付正文里每项独占一行，优先按“行动项：原文中的事项｜负责人：原名｜期限：原文日期”或“决定：原文决定”列出。' +
+      '逐项回看同一句原话，保留相对日期。材料截断、缺失或说法不一致的字段写“待核”，列出冲突，不沿用旧日期。'
+    );
+  }
   parts.push(...connectorLines(options.connectors ?? []));
   if (task.appSource) {
     parts.push('用户为本次任务限定了应用访问范围。仅通过所选应用的读取工具核对指定资料，读不到就说明原因，不要换来源或尝试写入。');

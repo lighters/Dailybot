@@ -24,7 +24,7 @@ export function readEntries(task: ReadTask, steps: TaskStep[]) {
     if (status !== 'succeeded' && proof.status !== 'failed') continue;
     const url = proof.url;
     const link = proof.status === 'read' && validAppReadUrl(url, task.appSource, task.appSourceReceipt)
-      ? { url, label: linkLabel(url) } : undefined;
+      ? { url, label: linkLabel(url) + (task.appSourceReceipt?.wecomPage === 'doc' ? '（当前版）' : '') } : undefined;
     entries.set(toolCallId, { proof, link });
   }
   return entries;

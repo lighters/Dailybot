@@ -75,3 +75,13 @@ test('a WeCom workbook directory receipt does not describe a read of the cells',
   expect(html).toContain('打开表格');
   expect(html).not.toContain('单元格');
 });
+
+test('a live WeCom document link distinguishes the current copy from the version read for the task', () => {
+  const html = render([step('one', {
+    status: 'read', target: '文档', url: 'https://doc.weixin.qq.com/doc/W1',
+  })], {
+    appSource: { connectorId: 'wecom', revision: 1, resource: 'page:W1' },
+    appSourceReceipt: { service: '企业微信', title: '例会', wecomPage: 'doc' },
+  });
+  expect(html).toContain('打开文档（当前版）');
+});

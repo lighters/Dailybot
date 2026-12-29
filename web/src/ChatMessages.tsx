@@ -44,6 +44,8 @@ import { DigestCard } from './DigestCard';
 import { PageCard } from './PageCard';
 import { pointsAtDraft } from './Deliverable';
 import { TaskSteps } from './TaskSteps';
+import { canCheckMeeting } from '../../src/contracts/meeting-evidence';
+import { MeetingEvidence } from './MeetingEvidence';
 import type { Presence } from './presence';
 import { CommandCard } from './CommandCard';
 import type { CommandRun } from '../../src/computer/commands.js';
@@ -652,6 +654,8 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
         <PublishedDigest task={record} message={message} onReply={props.onReply} onAddDraft={props.onAddDraft} />
       )}
       {resultCard && record && <TaskPages {...props} taskId={record.taskId} />}
+      {isAssistantTask && canCheckMeeting(record, pages[0]?.page?.content ?? record.response) &&
+        <MeetingEvidence taskId={record.taskId} botId={record.botId} online={!!record.appSource} />}
       {isAssistantTask && !resultCard && props.onSaveResult && record.status === 'succeeded'
         && !record.routineResult && !record.questionId && !record.messageRecalledAt
         && record.origin !== 'summary' && record.origin !== 'delegation'

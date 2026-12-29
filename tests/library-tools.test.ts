@@ -413,3 +413,36 @@ test('notes beyond 2000 chars are fully readable in 4000-char pages', async () =
   expect(typeof p2.content === 'string' && p2.content.length).toBe(1000);
   expect(p2.truncated).toBe(false);
 });
+
+test('search and read return the same decision passage from a frozen meeting record', async () => {
+  const main = app.bots.list().find(bot => bot.isMain)!;
+  const decision = '预算由财务复核，周五前提交。';
+  const minutes = app.workspace.addLibrary(main.botId, {
+    title: '周会纪要', requestId: 'minutes',
+    content: '开场提及预算。' + 'İ📝背景材料。'.repeat(120) + decision + '其他议题。'.repeat(80),
+  });
+  app.workspace.addLibrary(main.botId, {
+    title: '术语索引', requestId: 'glossary', content: '预算。'.repeat(50),
+  });
+  const task = app.tasks.send(main.botId, '请核对周会的决定', 'verify-decision');
+  app.library.update(main.botId, minutes.id, 1, { title: '新版周会', content: '周一另议。' });
+  const [search, read] = createLibraryTools(app);
+  const api = mockRunApi(task.taskId, task.runId);
+  const output = parseOutput(await search.execute({ query: '预算 财务 周五' }, api, BACKGROUND_CONTEXT));
+  const [hit] = output.results as { noteId: string; revision: number; offset: number; snippet: string }[];
+  expect(hit.noteId).toBe(minutes.id);
+  expect(hit.revision).toBe(1);
+  expect(hit.snippet).toContain(decision);
+  expect(hit.offset).toBeGreaterThan(0);
+  expect(hit.snippet).not.toMatch(/[\uD800-\uDFFF]/u);
+  const page = parseOutput(await read.execute({
+    noteId: hit.noteId, offset: hit.offset, length: hit.snippet.length,
+  }, api, BACKGROUND_CONTEXT));
+  expect(page).toMatchObject({ revision: 1, content: hit.snippet, offset: hit.offset });
+});
+
+test('title-only search identifies its preview and keeps it at the beginning of the source', () => {
+  const doc = { noteId: 'a', revision: 1, title: '北区目标', content: '甲'.repeat(299) + '📎备注' };
+  const [hit] = searchLibrary([doc], '北区目标');
+  expect(hit).toMatchObject({ matchLocation: 'title', offset: 0, snippet: '甲'.repeat(299) });
+});

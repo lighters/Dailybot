@@ -723,7 +723,7 @@ export class PiAdapter implements RuntimePort {
     const computerTools = computer
       ? [createComputerTool({ computer, waiting: runId => tasks.get(runId).questionId !== undefined })]
       : [];
-    const appReads = new AppReads();
+    const appReads = new AppReads(store);
     const toolSet = [
       simulate,
       create,

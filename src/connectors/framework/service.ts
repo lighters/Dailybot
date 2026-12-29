@@ -611,7 +611,10 @@ export class ConnectorService {
         this.pauseDependentRoutines(id);
         this.removeGrants(id);
       }
-      if (replaces) this.invalidatePendingWrites(id);
+      if (replaces) {
+        this.invalidatePendingWrites(id);
+        this.invalidateDocuments(id);
+      }
       this.store.put(CONNECTOR_INSTALL, id, install);
       this.store.put(CONNECTOR_REVISION, id, { revision: install.connectionRevision });
       if (install.credentialGeneration) {
@@ -848,6 +851,7 @@ export class ConnectorService {
       await rm(this.stateDirFor(id), { recursive: true, force: true });
     }
     this.store.transaction(() => {
+      if (this.installed(id)) this.invalidateDocuments(id);
       this.store.remove(CONNECTOR_INSTALL, id);
       // Their login directories were just deleted; the account names they recorded go with them.
       for (const { connectionRevision, credentialGeneration } of this.store.listByIdPrefix<ConnectorInstall>(
@@ -889,6 +893,11 @@ export class ConnectorService {
     }
   }
 
+  /** Only an invalidation signal. A client with an open quotation must discard it without fetching again. */
+  private invalidateDocuments(id: string, botId?: string): void {
+    if (id === 'wecom' || id === 'feishu') this.store.appendEvent({ type: 'document-access.revoked', botId, data: {} });
+  }
+
   private invalidatePendingWrites(id: string): void {
     for (const proposal of this.store.listWhere<ActionProposal>('action-proposal', { status: ['pending'] })) {
       if (proposal.tool !== 'connector_write' || proposal.args.connectorId !== id) continue;
@@ -927,6 +936,7 @@ export class ConnectorService {
     if (!install || install.status === 'needs_reauth') return;
     const next: ConnectorInstall = { ...install, status: 'needs_reauth', updatedAt: new Date().toISOString() };
     this.store.put(CONNECTOR_INSTALL, id, next);
+    this.invalidateDocuments(id);
   }
 
   private checkConnectionChange(id: string) {
@@ -1197,6 +1207,7 @@ export class ConnectorService {
     // Credential loading and program/version preparation await; revoke or switch can happen during either.
     assertAllowed();
     const result = await connection.read(tool, args, repo);
+    if (result.coverage?.documentMismatch) throw new ConnectorError('not_found', '返回的原件与所选文档不符，请重新核对。');
     // Do not hand a late result to the model or count it as a successful read after a revocation.
     assertAllowed();
     return result;
@@ -1372,6 +1383,9 @@ export class ConnectorService {
     const grant: ConnectorGrant = { botId, connectorId: id, resources: wanted, titles, updatedAt: new Date().toISOString() };
     this.store.transaction(() => {
       this.store.put(CONNECTOR_GRANT, grantId(botId, id), grant);
+      if (current.some(resource => (resource.startsWith('page:') || resource === 'account:meetings') && !wanted.includes(resource))) {
+        this.invalidateDocuments(id, botId);
+      }
       const unresolved = this.store.listWhere<ExternalAction>('external-action', {
         botId, status: ['sending', 'outcome_unknown'],
       });

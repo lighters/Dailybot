@@ -7,6 +7,7 @@ export type ProductEventType =
   | 'routine.updated'
   | 'goal.updated'
   | 'library.updated'
+  | 'document-access.revoked'
   | 'proposal.updated'
   | 'question.updated'
   | 'step.updated'

@@ -274,7 +274,7 @@ export interface ConnectorToolResult {
   /** True when the list or a body was cut to the framework's limits. */
   truncated: boolean;
   /** Host-only. A notice in place of a body must not be counted as a successful read or detected from its text. */
-  coverage?: { unavailable?: number; partial?: boolean };
+  coverage?: { unavailable?: number; partial?: boolean; documentRevision?: number; documentMismatch?: boolean };
 }
 
 /**
