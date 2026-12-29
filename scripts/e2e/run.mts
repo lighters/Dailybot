@@ -54,6 +54,7 @@ const RECIPES: Record<string, Recipe> = {
   'e2e-web-assets.mjs': { outOnly: true, noSeed: true, production: true },
   'e2e-plugin-market.mjs': { outOnly: true, noSeed: true, host: 'market-host.mts', dataDir: true },
   'e2e-meeting-evidence.mjs': { outOnly: true, noSeed: true, host: 'meeting-host.mts' },
+  'e2e-app-tools.mjs': { outOnly: true, noSeed: true, host: 'app-tools-host.mts' },
   'e2e-app-sources.mjs': { outOnly: true, noSeed: true, host: 'market-host.mts' },
   'e2e-plan-source.mjs': { outOnly: true, noSeed: true, host: 'market-host.mts' },
   'e2e-issue-watch.mjs': { outOnly: true, noSeed: true, host: 'market-host.mts' },

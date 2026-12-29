@@ -46,9 +46,11 @@ const USER_CHAT: readonly ToolOrigin[] = ['chat'];
  */
 const READ_WITH_GROUP: readonly ToolOrigin[] = [...ANY_ORIGIN, 'group'];
 const CHAT_AND_GROUP: readonly ToolOrigin[] = ['chat', 'group'];
+export const LOAD_APP_TOOLS = 'load_app_tools';
 
 export const TOOL_SPECS: readonly ToolSpec[] = [
   { name: 'simulate_work', label: '模拟处理', effect: 'read', origins: READ_WITH_GROUP, runs: 'offline' },
+  { name: LOAD_APP_TOOLS, label: '加载应用读取工具', effect: 'read', origins: USER_CHAT, runs: 'live' },
   { name: 'create_bot', label: '创建 Bot', effect: 'internal_write', origins: USER_CHAT, mainOnly: true, runs: 'any' },
   { name: 'manage_routine', label: '管理计划', effect: 'internal_write', origins: USER_CHAT, runs: 'any' },
   {
@@ -131,13 +133,38 @@ function originOf(task: TaskRecord): ToolOrigin | undefined {
 // Other sources, hand-offs and changes to the assistant are outside a one-source request.
 const LOCAL_SOURCE_TOOLS = new Set(['simulate_work', 'library_search', 'library_read', 'use_skill', 'ask_user', 'publish_page']);
 
-/** The tools this task may see, out of the ones the host has. */
-export function visibleToolNames(
+const APP_ALIASES: ReadonlyMap<string, string[]> = new Map([
+  ['gitee', ['码云']], ['feishu', ['lark']], ['wecom', ['企微']], ['wecom-dayuan', ['大渊', '企微群', '企业微信群']],
+  ['imap', ['邮箱', '邮件', 'inbox']],
+]);
+// Allow a discovery turn, a read and the final reply. Already scoped and background work keep their original path.
+const DISCOVERY_REQUESTS = 3;
+
+function deferredReads(task: TaskRecord, allowed: readonly ToolSpec[]): Map<string, ToolSpec[]> {
+  const deferred = new Map<string, ToolSpec[]>();
+  if (task.origin !== 'chat' || task.maxRequests < DISCOVERY_REQUESTS || task.appSource || task.mailSnapshot
+    || task.sourceContext || task.fromCard || task.groupId || task.parentTaskId || task.steerFrom || task.simulationRetryOf
+    || task.pageReference || task.routineExecution) return deferred;
+  const reads = allowed.filter(spec => spec.connector && spec.effect === 'read');
+  if (new Set(reads.map(s => s.connector)).size < 2) return deferred;
+  const prompt = task.prompt.toLowerCase();
+  for (const grant of task.connectorGrants ?? []) {
+    const id = grant.connectorId;
+    const tools = reads.filter(spec => spec.connector === id);
+    if (!tools.length) continue;
+    const names = [id, tools[0].connectorName ?? id, ...(APP_ALIASES.get(id) ?? []), ...grant.resources];
+    if (!names.some(name => name && prompt.includes(name.toLowerCase()))) deferred.set(id, tools);
+  }
+  return deferred;
+}
+
+/** Resolve the full authorization first. Discovery can only postpone a subset of those exact read tools. */
+export function taskToolPlan(
   task: TaskRecord,
   context: { live: boolean; searchAvailable: boolean },
   available: readonly string[],
   specs: readonly ToolSpec[] = allToolSpecs()
-): Set<string> {
+) {
   const origin = originOf(task);
   const web = Boolean(task.capabilities?.web);
   const byName = new Map(specs.map(spec => [spec.name, spec]));
@@ -159,8 +186,10 @@ export function visibleToolNames(
     }
     if (spec.runs === 'live' && !context.live) return false;
     if (spec.runs === 'offline' && context.live) return false;
-    if (spec.connector && !task.connectorGrants?.some(g => g.connectorId === spec.connector && g.resources.length)) {
-      return false;
+    if (spec.connector) {
+      const grant = task.connectorGrants?.find(g => g.connectorId === spec.connector);
+      if (!grant?.resources.length) return false;
+      if (spec.effect === 'read' && spec.acceptsSource && !grant.resources.some(spec.acceptsSource)) return false;
     }
     if (spec.needs === 'web') return web;
     if (spec.needs === 'search') return web && context.searchAvailable;
@@ -168,5 +197,21 @@ export function visibleToolNames(
     if (spec.needs === 'skills') return Boolean(task.skillSnapshot?.length);
     return true;
   });
-  return new Set(visible);
+  const initial = new Set(visible);
+  const deferred = initial.has(LOAD_APP_TOOLS)
+    ? deferredReads(task, specs.filter(spec => initial.has(spec.name)))
+    : new Map<string, ToolSpec[]>();
+  if (!deferred.size) initial.delete(LOAD_APP_TOOLS);
+  for (const tools of deferred.values()) for (const tool of tools) initial.delete(tool.name);
+  return { initial, deferred };
+}
+
+/** The initial tools this task may see, out of the ones the host has. */
+export function visibleToolNames(
+  task: TaskRecord,
+  context: { live: boolean; searchAvailable: boolean },
+  available: readonly string[],
+  specs: readonly ToolSpec[] = allToolSpecs()
+): Set<string> {
+  return taskToolPlan(task, context, available, specs).initial;
 }

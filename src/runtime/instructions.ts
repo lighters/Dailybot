@@ -235,15 +235,22 @@ const CONNECTOR_RULES =
 const CONNECTOR_WRITE_RULES =
   '要在外部应用里新建或发送内容（issue、评论、群消息、页面等）时调用对应写入工具，它只生成确认卡；用户确认后才发送。' +
   '没看到“已发送”之前，不能说已经发送、已经创建或已经评论。';
-function connectorLines(connectors: readonly { name: string; resources: string[]; canWrite: boolean }[]): string[] {
+type AppInstructions = { name: string; resources: string[]; canWrite: boolean; load?: string };
+
+function connectorLines(connectors: readonly AppInstructions[]): string[] {
   if (!connectors.length) return [];
   const listed = connectors.map(c => `${c.name}（${c.resources.join('、')}）`).join('；');
   const lines = [`已连接的外部应用：${listed}。`, CONNECTOR_RULES];
+  const deferred = connectors.flatMap(c => c.load ? [`${c.name} connector=${c.load}`] : []);
+  if (deferred.length) {
+    lines.push(`需要读取以下应用时先调用 load_app_tools：${deferred.join('；')}。加载只提供读取工具，不代表已经读取或授权。`);
+  }
   if (connectors.some(c => c.canWrite)) lines.push(CONNECTOR_WRITE_RULES);
   return lines;
 }
 
 function toolListLine(toolNames: string[]): string {
+  if (toolNames.includes('load_app_tools')) return `首轮可用的工具：${toolNames.join('、')}。后续以实际工具列表为准。`;
   return toolNames.length > 0 ? `本次可用的工具只有：${toolNames.join('、')}。` : '本次没有可用的工具。';
 }
 const ASK_USER_INSTRUCTION =
@@ -315,7 +322,7 @@ export function buildConversationInstructions(options: {
   hasMemoryProposal?: boolean;
   hasQuestion?: boolean;
   /** Connectors this task can use, by display name, with the resources granted to it. */
-  connectors?: readonly { name: string; resources: string[]; canWrite: boolean }[];
+  connectors?: readonly AppInstructions[];
   toolNames: string[];
 }): string {
   const {

@@ -2,7 +2,8 @@ import { Type, type TSchema } from '@earendil-works/pi-ai';
 import { WAITING_FOR_ANSWER } from '../../contracts/questions.js';
 import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
 import { INSTRUCTION_LIMITS, decideAction } from '../../bots/action-guard.js';
-import type { TaskRecord } from '../../contracts/domain.js';
+import { isLiveTask, type TaskRecord } from '../../contracts/domain.js';
+import { allToolSpecs, LOAD_APP_TOOLS, taskToolPlan } from '../../tools/registry.js';
 import type { AppReads } from '../../runtime/app-reads.js';
 import { runIdFor, type RunScopeApi } from '../../runtime/run-scope.js';
 import type { ProposalService } from '../../tasks/proposals.js';
@@ -23,6 +24,7 @@ import type { ConnectorService } from './service.js';
 
 /** One request rarely needs more; a model looping on writes stops here instead of flooding the chat with cards. */
 const MAX_PENDING_WRITES = 3;
+const CONNECTOR_ID_LIMIT = 80;
 const notGranted = (label: string): string => `这个${label}没有授权给当前助手或超出本次范围。请在插件市场选择${label}。`;
 
 function reply(value: unknown, isError = false) {
@@ -71,7 +73,30 @@ export function createConnectorTools(options: {
   appReads: AppReads;
 }): ToolRegistration[] {
   const { plugins, connectors, tasks, proposals } = options;
-  const registrations: ToolRegistration[] = [];
+  const specs = allToolSpecs(plugins);
+  const registrations: ToolRegistration[] = [defineTool({
+    name: LOAD_APP_TOOLS,
+    description: '按已列出的应用标识加载该应用的读取工具。不会读取内容、增加权限或执行写入。',
+    replay: 'safe',
+    parameters: Type.Object({ connector: Type.String({ minLength: 1, maxLength: CONNECTOR_ID_LIMIT }) }),
+    execute: async ({ connector }, api, ctx) => {
+      const id = await runIdFor(api as RunScopeApi, ctx);
+      const agent = await api.agent(ctx);
+      const task = tasks.get(id);
+      const denied = () => reply({ rejected: true, reason: '此应用未列出或权限已变化，请检查原连接和授权范围。' }, true);
+      if (ctx.abortSignal?.aborted || task.status !== 'running' || task.cancellationPending || task.questionId
+        || !agent.tools.some(t => t.name === LOAD_APP_TOOLS)) return denied();
+      // Ignore any model-supplied tool names. Only host-registered, previously deferred reads can enter this run.
+      const plan = taskToolPlan(task, { live: isLiveTask(task), searchAvailable: false }, registrations.map(t => t.name), specs);
+      const reads = plan.deferred.get(connector);
+      const grant = task.connectorGrants?.find(g => g.connectorId === connector);
+      if (!reads || !grant || !connectors.matchesBinding(connector, grant)) return denied();
+      const current = grant.resources.filter(resource => connectors.grantedNow(task.botId, connector, resource));
+      const names = reads.filter(s => s.effect === 'read' && current.some(r => s.acceptsSource?.(r))).map(s => s.name);
+      if (!names.length) return denied();
+      return { ...reply({ connector, tools: names }), control: { addTools: names } };
+    },
+  })];
   for (const plugin of plugins) {
     const connectorId = plugin.manifest.id;
     for (const tool of plugin.readTools) {
