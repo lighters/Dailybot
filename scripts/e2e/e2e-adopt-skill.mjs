@@ -116,6 +116,21 @@ try {
   assert.doesNotMatch(JSON.stringify(skills), sensitive);
   assert.deepEqual((await read('/api/bots/' + botId + '/skills')).skillIds, []);
   assert.equal((await practice(3)).proposal.status, 'confirmed');
+  // A second device can change one adoption while the weekly count is open. No per-task data enters the counter.
+  await button(stage(desktop), '关闭文档').click();
+  let summaries = 0;
+  desktop.on('request', request => { if (request.url().endsWith('/api/deliverables/weekly')) summaries++; });
+  await desktop.locator('.rail-results').click();
+  const week = desktop.locator('.results-week');
+  await week.waitFor({ timeout: 4000 });
+  assert.equal(summaries, 0);
+  await week.locator('summary').click();
+  await week.getByText('标记采用 3 份 · 完成 3 份', { exact: true }).waitFor();
+  assert.doesNotMatch(JSON.stringify(await read('/api/deliverables/weekly')), sensitive);
+  await capture(desktop, 'adoption-week', week);
+  await button(restored, '撤销采用').click();
+  await week.getByText('标记采用 2 份 · 完成 3 份', { exact: true }).waitFor();
+  assert.equal((await read('/api/skills')).skills.length, 1);
   evidence.skill = skills[0].name;
   assert.deepEqual(evidence.errors, []);
 } finally {

@@ -1,5 +1,7 @@
 import type { ActionProposal } from './domain.js';
 
+export type WeeklyResults = { from: string; through: string; completed: number; adopted: number };
+
 export interface ResultPractice {
   eligible: boolean;
   adopted?: boolean;

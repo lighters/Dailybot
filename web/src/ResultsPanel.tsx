@@ -1,6 +1,10 @@
+import { useState } from 'react';
 import { pageFacts, pageNotices, pageVersionLabel } from '../../src/contracts/page-facts';
 import { DELIVERABLE_LIST_LIMIT, type DeliverableListing } from '../../src/contracts/deliverable';
 import { shanghaiTime } from './shanghai-time';
+import { panelEntry } from './panel-entry';
+
+const { Panel: WeeklyReport } = panelEntry(() => import('./WeeklyResults').then(module => module.WeeklyReport));
 
 export type ResultFilters = { botId: string; from: string; to: string };
 
@@ -53,6 +57,7 @@ export function ResultsPanel({
   const saved = shown.filter(d => d.excluded === false);
   const candidates = shown.filter(d => d.excluded === undefined);
   const activeFilters = filters ? Object.values(filters).filter(Boolean).length : 0;
+  const [week, setWeek] = useState(false);
   const { status, hasSnapshot } = readState;
   const stale = hasSnapshot && status !== 'ready' ? '当前展示上次结果，可能未更新。' : '';
   const entry = (d: DeliverableListing) => (
@@ -107,6 +112,10 @@ export function ResultsPanel({
         <p className="details-error results-read-error" role="alert">暂时无法读取成果。{readState.error}</p>
       )}
       {status === 'unavailable' && stale && <p className="results-note">{stale}</p>}
+      <details className="results-week" onToggle={event => setWeek(event.currentTarget.open)}>
+        <summary>本周交付与采用</summary>
+        {week && <WeeklyReport />}
+      </details>
       <p className="results-note">每类最多显示最近 {DELIVERABLE_LIST_LIMIT} 项匹配内容。</p>
       {hasSnapshot && (saved.length > 0 ? saved.map(entry) : (
         <p className="results-empty">

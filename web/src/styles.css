@@ -1773,6 +1773,9 @@ button.message-quote:hover{background:#ffffff33}
   color:var(--accent-text)}
 .results-tools{display:flex;align-items:flex-start;gap:16px;justify-content:space-between}
 .results-filter-disclosure{flex:1;min-width:0}
+.results-week summary{cursor:pointer;color:var(--accent-text);font-size:var(--font-caption);padding:8px 0}
+.results-week strong{display:block;font-size:var(--font-body);font-variant-numeric:tabular-nums;line-height:1.6}
+.results-week[open]{border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:10px}
 .results-filter-disclosure summary,.results-candidates summary{cursor:pointer;color:var(--accent-text);font-size:12px;padding:6px 0}
 .results-note{font-size:var(--font-caption);color:var(--text-secondary);line-height:1.5;margin:6px 0}
 .results-empty{font-size:13px;line-height:1.6;color:var(--text-secondary);margin:12px 0}

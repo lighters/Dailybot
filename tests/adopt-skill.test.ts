@@ -6,6 +6,7 @@ import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
 import type { Deliverable } from '../src/contracts/deliverable.js';
 import type { TaskRecord } from '../src/contracts/domain.js';
+import { ResultPracticeService } from '../src/tasks/result-practice.js';
 
 let dir: string;
 let app: Application;
@@ -58,6 +59,51 @@ test('opening, saving, auto-saving and repeatedly exporting results never mark a
   expect((await practice(b, 'adopt')).json()).toEqual({ eligible: true, adopted: true });
   expect((await practice(b, 'draft')).statusCode).toBe(409);
   expect(app.proposals.listForBot(main)).toHaveLength(0);
+});
+
+test('weekly outcomes count explicit adoption once per root without exposing task or result text', async () => {
+  async function weekly() {
+    const response = await server.inject({ method: 'GET', url: '/api/deliverables/weekly' });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).not.toMatch(PRIVATE);
+    return response.json();
+  }
+  const a = result();
+  const revision = result(REPORT, { previous: a.id });
+  const auto = result(TABLE);
+  app.store.put('deliverable', auto.id, { ...auto, savedByRoutine: true });
+  result(REPORT, { patch: { responseTruncated: true } });
+  result(REPORT, { patch: { model: { mode: 'simulation', providerId: 'faux', modelId: 'fake' } } });
+  expect(await weekly()).toMatchObject({ completed: 2, adopted: 0 });
+  await practice(a, 'adopt');
+  await practice(revision, 'adopt');
+  await practice(revision, 'adopt');
+  expect(await weekly()).toMatchObject({ completed: 2, adopted: 1 });
+  await practice(auto, 'adopt');
+  expect(await weekly()).toMatchObject({ completed: 2, adopted: 2 });
+  await practice(revision, 'undo');
+  app.tasks.patch(auto.taskId, { botSnapshot: { ...app.tasks.get(auto.taskId).botSnapshot, ownerId: 'different' } });
+  expect(await weekly()).toMatchObject({ completed: 1, adopted: 0 });
+  app.tasks.patch(a.taskId, { messageRecalledAt: new Date().toISOString() });
+  app.tasks.patch(revision.taskId, { messageRecalledAt: new Date().toISOString() });
+  expect(await weekly()).toMatchObject({ completed: 0, adopted: 0 });
+});
+
+test('adopting an older edition this week counts adoption by Shanghai Monday without creating a new delivery', async () => {
+  const a = result();
+  await practice(a, 'adopt');
+  app.store.put('deliverable', a.id, { ...a, createdAt: '2026-12-27T15:59:59.999Z' });
+  app.store.put('deliverable-adoption', a.rootId, {
+    id: a.id, botId: a.botId, taskId: a.taskId, rootId: a.rootId, adoptedAt: '2026-12-27T16:00:00.000Z',
+  });
+  const service = new ResultPracticeService(app.store, app.proposals, app.skills);
+  const owner = app.bots.get(main).ownerId;
+  expect(service.weekly(owner, new Date('2026-12-27T15:59:59.999Z'))).toMatchObject({ completed: 1, adopted: 0 });
+  expect(service.weekly(owner, new Date('2026-12-27T16:00:00.000Z'))).toMatchObject({
+    from: '2026-12-28', completed: 0, adopted: 1,
+  });
+  expect(service.weekly(owner, new Date('2027-01-03T16:00:00Z'))).toMatchObject({ completed: 0, adopted: 0 });
 });
 
 test('two consecutive, distinct adopted reports lead to one safe preview and only a confirmed save, never enabling it', async () => {

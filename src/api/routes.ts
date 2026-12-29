@@ -922,6 +922,10 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   };
   registerMeetingEvidence(server, app, ownedTask);
   const practices = new ResultPracticeService(app.store, app.proposals, app.skills);
+  server.get('/api/deliverables/weekly', async (_request, reply) => {
+    reply.header('cache-control', 'no-store');
+    return practices.weekly(workspaceOwner());
+  });
   const practice = (id: string, change?: PracticeChange) => {
     const result = app.deliverables.get(id);
     if (!result) throw new AppError('成果不存在', 404);
