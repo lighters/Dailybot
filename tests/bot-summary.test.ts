@@ -13,7 +13,7 @@ import {
 import { RequestBudget } from '../src/runtime/budget.js';
 import { openApplication } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
-import { buildConversationInstructions } from '../src/runtime/instructions.js';
+import { buildConversationInstructions, buildModelInput } from '../src/runtime/instructions.js';
 
 describe('Bot rolling summary', () => {
   let tempDir: string;
@@ -154,7 +154,7 @@ describe('Bot rolling summary', () => {
     expect(chatTask.history.length).toBe(20);
   });
 
-  it('builds system instructions containing summary and disclaimer when summarySnapshot exists', () => {
+  it('keeps the summary in the background once and its disclaimer in the system instructions', () => {
     const store = new ProductStore(join(tempDir, 'product.sqlite'));
     const bots = new BotService(store);
     const { bot } = bots.create({ name: 'Bot', purpose: 'Testing' }, 'req-1');
@@ -177,7 +177,9 @@ describe('Bot rolling summary', () => {
       toolNames: [],
     });
 
-    expect(instructions).toContain('当前对话历史摘要（v2）：\n之前讨论了系统架构和实现细节。');
+    expect(instructions).toContain('summarySnapshot');
+    expect(instructions).not.toContain(task.summarySnapshot.content);
+    expect(buildModelInput(task).split(task.summarySnapshot.content)).toHaveLength(2);
     expect(instructions).toContain('摘要仅为对话回顾，事实以原文和资料为准。');
   });
 
