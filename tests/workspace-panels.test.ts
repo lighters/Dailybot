@@ -23,6 +23,18 @@ test('a pending card explicitly returns to its original chat and exposes no deci
   expect(html).not.toMatch(/>确认<|>拒绝<|>修改</u);
 });
 
+test('a blocked watch links to the original plan without presenting a chat action', () => {
+  const pending: PendingItem = {
+    id: 'fault', botId: 'b', kind: 'routine', routineId: 'p', label: 'Gitee · #I987',
+    summary: '项目进度 · 拒绝访问', createdAt: item.createdAt,
+  };
+  const html = renderToStaticMarkup(createElement(PendingPanel, { items: [pending], bots: [], groups: [], onOpen() {} }));
+  expect(html).toContain('计划已暂停');
+  expect(html).toContain('查看原计划');
+  expect(html.slice(html.indexOf('<button'))).not.toContain('回到原聊天');
+  expect(html.match(/<button /gu)).toHaveLength(1);
+});
+
 const host: BotDefinition = {
   botId: 'daily', ownerId: 'owner', name: 'Daily', purpose: '主助手', profileVersion: 1, status: 'active',
   pinned: false, hidden: false, isMain: true, color: '#36d6bf', createdAt: item.createdAt, updatedAt: item.createdAt,

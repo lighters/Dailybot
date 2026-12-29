@@ -11,8 +11,8 @@ import {
   type ModelAvailability,
 } from '../contracts/model-availability.js';
 import type { Skill } from '../contracts/skills.js';
-import { sameAppSource, type AppSource, type AppSourceReceipt } from '../contracts/app-source.js';
-import type { IssueWatch, IssueWatchStatus } from '../contracts/issue-watch.js';
+import { APP_SOURCE_CHANGED, sameAppSource, type AppSource, type AppSourceReceipt } from '../contracts/app-source.js';
+import type { IssueBlock, IssueWatch, IssueWatchStatus } from '../contracts/issue-watch.js';
 import { deliverableId, type Deliverable } from '../contracts/deliverable.js';
 import { PLAN_SKILL_GONE as SKILL_GONE, skillActive } from '../skills/service.js';
 import { UPCOMING_PLANS, type UpcomingPlan } from '../contracts/inbox.js';
@@ -25,7 +25,8 @@ import {
 import { routineIntent, singleRoutineReference } from '../routines/intent.js';
 import { APP_SOURCE_OR_MAIL, inheritAppSource, routineAppSource } from '../routines/app-source.js';
 import {
-  forgetIssueCheck, type IssueCheck, IssueWatchService, recordIssueCheck, validatedIssueWatch, withIssueStatus,
+  blockIssue, forgetIssueCheck, ISSUE_BLOCK, IssueAccessError, type IssueCheck, type IssueRecovery,
+  IssueWatchService, recordIssueCheck, validatedIssueWatch, withIssueStatus,
 } from '../routines/issue-watch.js';
 import { MailTriggerService, validateMailTrigger } from '../routines/triggers.js';
 import { describeMailTrigger, mailFolderName, MAIL_TRIGGER_SOURCE, type MailTrigger } from '../routines/mail-trigger.js';
@@ -43,6 +44,7 @@ export interface BotRoutine {
   /** User-selected condition on a recurring Gitee plan. The host supplies the latest check for display. */
   issueWatch?: IssueWatch;
   issueWatchStatus?: IssueWatchStatus;
+  issueBlock?: IssueBlock;
   /** The app choice is locked while the plan follows a result whose author chose that source. */
   inheritedAppSource?: true;
   /** Last day the plan runs, Shanghai date YYYY-MM-DD inclusive; after it the plan pauses itself (R2-11). */
@@ -180,7 +182,7 @@ export interface RoutineReceipt { action: RoutineAction; routineId?: string; sum
 // A model managing plans has no use for resource identities or provider-supplied titles.
 const forModel = ({
   appSource: _scope, appSourceReceipt: _receipt, inheritedAppSource: _locked,
-  issueWatch: _watch, issueWatchStatus: _status, ...routine
+  issueWatch: _watch, issueWatchStatus: _status, issueBlock: _block, ...routine
 }: BotRoutine) => routine;
 /** `source: null` releases a plan from the result it was made from. */
 type RoutinePatch = {
@@ -500,7 +502,9 @@ export class WorkspaceService {
     this.store.put('bot-routine', id, next); return withIssueStatus(this.store, next);
   }
   updateRoutine(botId: string, id: string, patch: RoutinePatch, expectedRevision: number) { return this.store.transaction(() => this.updateInternal(botId, id, patch, expectedRevision)); }
-  private stateInternal(botId: string, id: string, paused: boolean, options: { goalId?: string; expectedRevision?: number } = {}) {
+  private stateInternal(botId: string, id: string, paused: boolean, options: {
+    goalId?: string; expectedRevision?: number; recoveredSource?: AppSource;
+  } = {}) {
     const record = this.routine(botId, id); if (typeof paused !== 'boolean') throw new AppError('计划状态无效');
     const { goalId, expectedRevision } = options;
     if (expectedRevision !== undefined && record.revision !== expectedRevision) {
@@ -512,8 +516,12 @@ export class WorkspaceService {
       throw new AppError('计划已过截止日期，请先修改或去掉截止日期再恢复', 409);
     }
     if (!paused && record.skillId && !skillActive(this.store, record.skillId)) throw new AppError(SKILL_GONE, 409);
-    const binding = paused ? {} : this.appBinding(botId, record.source, record.appSource, record.trigger);
-    const nextRunAt = paused || record.trigger ? record.nextRunAt : nextOccurrence(record.schedule!, Date.now());
+    if (!paused && record.issueWatch && !options.recoveredSource && this.store.get(ISSUE_BLOCK, id)) {
+      throw new AppError('请先在计划中核对授权并试读原 Issue，再确认恢复。', 409);
+    }
+    const binding = paused ? {} : this.appBinding(botId, record.source, options.recoveredSource ?? record.appSource, record.trigger);
+    const nextRunAt = paused || record.trigger ? record.nextRunAt
+      : options.recoveredSource ? new Date().toISOString() : nextOccurrence(record.schedule!, Date.now());
     if (!paused && !nextRunAt && !record.trigger) throw new AppError('一次性任务时间已过，请修改时间后再恢复');
     // Mail that arrived while paused (or while the grant was gone) does not run the plan after it resumes.
     if (!paused && record.trigger) this.mailTriggers?.forget(id);
@@ -666,6 +674,23 @@ export class WorkspaceService {
       });
     }));
     return withIssueStatus(this.store, this.routine(botId, id));
+  }
+  /** Restore only the reviewed binding. Leave a due occurrence for crash recovery before admitting a change. */
+  async recoverIssue(botId: string, id: string, input: IssueRecovery) {
+    this.requireActive(botId);
+    const routine = this.routine(botId, id);
+    if (!routine.issueWatch || !this.issueWatches || this.lastRunBusy(routine)) throw new AppError('请先查看最新计划。', 409);
+    if (routine.until && Date.now() >= untilEnds(routine.until)) throw new AppError('计划已过截止日期，请先修改截止日期。', 409);
+    if (input.appSource) this.appBinding(botId, routine.source, input.appSource, routine.trigger);
+    return this.issueWatches.recover(routine, input, (latest, recoveredSource, check) => {
+      this.store.transaction(() => {
+        this.stateInternal(botId, id, false, { expectedRevision: latest.revision, recoveredSource });
+        forgetIssueCheck(this.store, id);
+        recordIssueCheck(this.store, id, check);
+      });
+      this.runDue(this.routine(botId, id), Date.now(), check);
+      return withIssueStatus(this.store, this.routine(botId, id));
+    });
   }
   setRoutine(botId: string, id: string, paused: boolean, expectedRevision?: number) {
     return this.store.transaction(() => this.stateInternal(botId, id, paused, { expectedRevision }));
@@ -899,6 +924,11 @@ export class WorkspaceService {
         if (!latest) return;
         if (error instanceof AppError && error.statusCode === 503) {
           this.advanceOccurrence(latest, Math.max(now, Date.now()), ISSUE_RETRY);
+        } else if (error instanceof IssueAccessError || (error instanceof AppError && error.message === APP_SOURCE_CHANGED)) {
+          this.store.transaction(() => {
+            blockIssue(this.store, latest.id);
+            this.pauseWith(latest, error.message);
+          });
         } else {
           this.pauseWith(latest, error instanceof AppError ? error.message : '无法核对 Gitee Issue，请检查连接后恢复。');
         }

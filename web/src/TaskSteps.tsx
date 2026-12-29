@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
+import { APP_SOURCE_CHANGED } from '../../src/contracts/app-source';
 import type { TaskStep } from '../../src/contracts/events.js';
-import { readEntries, readLabel, readSummary, supportsReads, type ReadEntry, type ReadTask } from './app-read';
+import { readEntries, readLabel, readSummary, supportsReads, type ReadEntry, type ReadTask, type RepairSource } from './app-read';
 import './app-read.css';
 
 export function stepDuration(step: TaskStep): string {
@@ -39,13 +40,21 @@ function StepRow({ step, entry, single }: { step: TaskStep; entry?: ReadEntry; s
   );
 }
 
-export function TaskSteps({ steps, task }: { steps?: TaskStep[] | null; task?: ReadTask }): ReactNode {
-  if (!steps) return null;
+export function TaskSteps({ steps, task, onRepair }: {
+  steps?: TaskStep[] | null; task?: ReadTask; onRepair?: RepairSource;
+}): ReactNode {
+  const revoked = task?.status === 'failed' && task.error === APP_SOURCE_CHANGED;
+  if (!steps && !revoked) return null;
+  steps ??= [];
   const entries = supportsReads(task) ? readEntries(task, steps) : undefined;
   const proofs = entries?.size ? Array.from(entries.values()) : undefined;
+  const repair = onRepair && supportsReads(task) && (revoked || proofs?.some(entry => entry.proof.status === 'failed'))
+    ? <button type="button" className="app-read-link" onClick={() => onRepair(task.appSource, task.appSourceReceipt?.service)}>
+        检查连接与授权
+      </button> : null;
   const missing = entries && !proofs && task?.status === 'succeeded' && !steps.some(step => step.status === 'running')
     ? <span className="app-read-missing">未找到可核对的应用读取记录</span> : null;
-  if (!steps.length) return missing;
+  if (!steps.length) return repair ?? missing;
   const single = proofs?.length === 1;
   const failed = steps.filter(step => step.status === 'failed' || entries?.get(step.toolCallId)?.proof.status === 'failed').length;
   const running = steps.some(step => step.status === 'running');
@@ -63,11 +72,12 @@ export function TaskSteps({ steps, task }: { steps?: TaskStep[] | null; task?: R
       {steps.map(step => <StepRow key={step.toolCallId} step={step} entry={entries?.get(step.toolCallId)} single={single}/>)}
     </details>
   );
-  if (!proofs) return missing ? <>{missing}{timeline}</> : timeline;
+  if (!proofs) return <>{missing}{timeline}{repair}</>;
   return (
     <div className="app-read-timeline" role="group" aria-label="应用读取记录">
       {timeline}
       {single && proofs[0].link && <ReadLink link={proofs[0].link}/>}
+      {repair}
     </div>
   );
 }

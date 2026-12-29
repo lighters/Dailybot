@@ -1,12 +1,14 @@
 import type { TaskRecord } from '../../src/contracts/domain';
+import type { AppSource } from '../../src/contracts/app-source';
 import type { AppReadProof, TaskStep } from '../../src/contracts/events';
 import { validAppReadUrl } from '../../src/contracts/work-link';
 
 export type ReadTask = Pick<TaskRecord, 'taskId' | 'appSource' | 'appSourceReceipt' | 'messageRecalledAt'>
-  & { status?: TaskRecord['status'] };
+  & { status?: TaskRecord['status']; error?: string };
 export type ReadEntry = { proof: AppReadProof; link?: { url: string; label: string } };
+export type RepairSource = (source: AppSource, service?: string) => void;
 
-export function supportsReads(task?: ReadTask): task is ReadTask {
+export function supportsReads(task?: ReadTask): task is ReadTask & { appSource: AppSource } {
   return !!task?.appSource && !task.messageRecalledAt && ['gitee', 'wecom', 'feishu'].includes(task.appSource.connectorId);
 }
 

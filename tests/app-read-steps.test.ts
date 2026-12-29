@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import type { TaskRecord } from '../src/contracts/domain';
+import { APP_SOURCE_CHANGED } from '../src/contracts/app-source';
 import type { AppReadProof, TaskStep } from '../src/contracts/events';
 import { TaskSteps } from '../web/src/TaskSteps';
 
@@ -20,6 +21,13 @@ function step(id: string, proof?: AppReadProof, overrides?: Partial<TaskStep>): 
 const read: AppReadProof = { status: 'read', target: 'Issue I987', url: repo + '/issues/I987' };
 const render = (steps?: TaskStep[], extra?: Partial<TaskRecord>) =>
   renderToStaticMarkup(createElement(TaskSteps, { steps, task: { ...task, ...extra } }));
+
+test('pre-tool revocation offers repair without inventing a read receipt', () => {
+  const target = { ...task, status: 'failed' as const, error: APP_SOURCE_CHANGED };
+  const html = renderToStaticMarkup(createElement(TaskSteps, { task: target, steps: [], onRepair() {} }));
+  expect(html).toContain('检查连接与授权');
+  expect(html).not.toMatch(/应用读取记录|读取失败|href=/u);
+});
 
 test('the host observation and original Issue are available without expanding raw steps', () => {
   const html = render([step('one', read)]);
@@ -74,4 +82,23 @@ test('a WeCom workbook directory receipt does not describe a read of the cells',
   expect(html).toContain('工作表目录');
   expect(html).toContain('打开表格');
   expect(html).not.toContain('单元格');
+});
+
+test.each([
+  ['gitee', 'Gitee', 'acme/widgets'], ['wecom', '企业微信', 'page:doc'],
+  ['feishu', '飞书', 'page:doc'], ['feishu', 'Lark', 'chat:oc_1'],
+])('a verified %s read failure in %s offers one connection repair and no provider link', (connectorId, service, resource) => {
+  const target = { ...task, appSource: { connectorId, revision: 1, resource }, appSourceReceipt: { service, title: '原资料' } };
+  const failed = step('one', { status: 'failed', target: '读取', url: repo });
+  const show = (steps: TaskStep[], extra: Partial<TaskRecord> = {}) => renderToStaticMarkup(createElement(TaskSteps, {
+    task: { ...target, ...extra }, steps, onRepair() {},
+  }));
+  const html = show([failed, { ...failed, toolCallId: 'two' }]);
+  expect(html).toContain('检查连接与授权');
+  expect(html).not.toContain('href=');
+  expect(html.match(/<button /gu)).toHaveLength(1);
+  expect(show([failed], { messageRecalledAt: task.taskId })).not.toContain('检查连接');
+  expect(show([{ ...failed, taskId: 'old' }])).not.toContain('检查连接');
+  expect(show([step('one', { status: 'empty' })])).not.toContain('检查连接');
+  expect(show([step('one', read)])).not.toContain('检查连接');
 });

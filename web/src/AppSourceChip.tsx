@@ -3,6 +3,7 @@ import type { AppSource, AppSourceReceipt } from '../../src/contracts/app-source
 import { appName, connectorUsable, grantTitle, loadCatalog } from './connector-catalog';
 import { Icon } from './icons';
 import { useMarketRevision } from './market-changes';
+import type { RepairSource } from './app-read';
 
 type Props = {
   botId: string;
@@ -13,10 +14,11 @@ type Props = {
   onChoose: (trigger: HTMLButtonElement) => void;
   onSchedule?: () => void;
   onClear: () => void;
+  onRepair?: RepairSource;
 };
 
 /** A reload restores IDs only. Resolve the name locally without contacting the provider or trusting a past title. */
-export function AppSourceChip({ botId, source, disabled, locked, onChoose, onClear, onSchedule, scheduleLabel }: Props) {
+export function AppSourceChip({ botId, source, disabled, locked, onChoose, onClear, onSchedule, scheduleLabel, onRepair }: Props) {
   const [label, setLabel] = useState<string>();
   const [warning, setWarning] = useState('');
   const revision = useMarketRevision('source');
@@ -32,7 +34,11 @@ export function AppSourceChip({ botId, source, disabled, locked, onChoose, onCle
       const grant = grants[connectorId];
       if (!entry || !connectorUsable(entry) || entry.install?.revision !== expected
         || !grant?.resources.includes(resource)) {
-        setWarning(locked ? '原资料授权已变化，请恢复原授权或退出改稿' : '应用授权已变化，请重新选择');
+        const expired = entry?.install?.status === 'needs_reauth';
+        const name = entry && entry.install?.revision === expected ? appName(entry)
+          : connectorId === 'feishu' ? '飞书 / Lark' : entry?.name ?? '应用';
+        setWarning(`${name} · ` + (expired ? '连接已失效，请重新连接原账号'
+          : locked ? '原资料授权已变化，请恢复原授权或退出改稿' : '应用授权已变化，请重新选择'));
         return;
       }
       setLabel(`${appName(entry)} · ${grantTitle(grant.titles, resource)}`);
@@ -50,6 +56,8 @@ export function AppSourceChip({ botId, source, disabled, locked, onChoose, onCle
       </div>
       {onSchedule && label && !message &&
         <button type="button" onClick={onSchedule} disabled={disabled}>{scheduleLabel ?? '设为计划'}</button>}
+      {source && message && onRepair && ['gitee', 'feishu', 'wecom'].includes(source.connectorId) &&
+        <button type="button" disabled={disabled} onClick={() => onRepair(source)}>检查授权</button>}
       {!locked && <>
         <button type="button" onClick={e => onChoose(e.currentTarget)} disabled={disabled}>更换</button>
         <button type="button" onClick={onClear} disabled={disabled} title="取消本次限定，恢复助手原有的应用权限">恢复常规权限</button>

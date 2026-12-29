@@ -4,19 +4,26 @@ import type { CommandStore } from '../computer/commands.js';
 import type { QuestionService } from './questions.js';
 import type { ProductStore } from '../storage/product-store.js';
 import { QUESTION_KIND, type UserQuestion } from '../contracts/questions.js';
+import type { BotRoutine } from '../bots/workspace.js';
+import type { IssueBlock } from '../contracts/issue-watch.js';
+import { ISSUE_BLOCK } from '../routines/issue-watch.js';
+import { untilEnds } from '../routines/schedule.js';
 
 /** One card waiting on the user (R4-07); it is decided on the card itself, this only says where it is. */
-export interface PendingItem {
-  kind: 'proposal' | 'question' | 'command';
+export type PendingItem = {
   id: string;
   botId: string;
-  taskId: string;
-  /** Set when the card is in a group: it opens there, not in the assistant's own chat. */
-  groupId?: string;
   label: string;
   summary: string;
   createdAt: string;
-}
+} & (
+  | { kind: 'proposal' | 'question' | 'command'; taskId: string; groupId?: string }
+  | { kind: 'routine'; routineId: string; taskId?: never; groupId?: never }
+);
+
+export type PendingTarget =
+  | { botId: string; taskId: string; groupId?: string; kind?: Exclude<PendingItem['kind'], 'routine'> }
+  | Extract<PendingItem, { kind: 'routine' }>;
 
 const PROPOSAL_LABELS: Record<ActionProposal['tool'], string> = {
   create_bot: '创建助手',
@@ -64,10 +71,19 @@ export function pendingItems(store: ProductStore, questions: QuestionService, co
       summary: Array.from(run.command).slice(0, COMMAND_SUMMARY_CHARACTERS).join(''), createdAt: run.createdAt,
     };
   });
+  // A failed preflight never made a task. Look up just the affected plans, including after restart.
+  const plans = store.list<IssueBlock>(ISSUE_BLOCK).flatMap((block): PendingItem[] => {
+    const plan = store.get<BotRoutine>('bot-routine', block.routineId);
+    if (!plan?.issueWatch || !plan.paused || plan.deleted || (plan.until && Date.now() >= untilEnds(plan.until))) return [];
+    return [{
+      ...block, kind: 'routine', botId: plan.botId, label: `Gitee · #${plan.issueWatch.number}`,
+      summary: `${plan.name} · ${plan.lastError ?? '请检查原连接'}`,
+    }];
+  });
   // A card is shown while the chat it opens is in the rail: the group for a group card (an archived member's card still
   // waits there), otherwise the assistant's own chat. Archived ones come back when restored.
   const shown = (item: PendingItem) => item.groupId
     ? store.get<GroupChat>(GROUP_KIND, item.groupId)?.status === 'active'
     : store.get<BotDefinition>('bot', item.botId)?.status === 'active';
-  return [...proposals, ...asked, ...runs].filter(shown).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return [...proposals, ...asked, ...runs, ...plans].filter(shown).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }

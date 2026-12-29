@@ -31,3 +31,18 @@
   font-weight:550;
 }
 .issue-check-row button:hover,.issue-use-prompt:hover { text-decoration:underline; }
+.issue-recovery {
+  display:grid;
+  gap:8px;
+  padding:14px 20px 24px;
+  font-size:var(--font-body);
+  line-height:1.6;
+  color:var(--text-2);
+  overflow-wrap:anywhere;
+}
+.issue-recovery h3,.issue-recovery p { margin:0; }
+.issue-recovery h3 { font-size:var(--font-body); color:var(--text); }
+.issue-recovery-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.issue-recovery-heading button { flex:none; }
+.issue-recovery .panel-row-warning,.issue-recovery [role=alert] { color:var(--warn-text); }
+.issue-recovery-actions { display:flex; flex-wrap:wrap; gap:6px 10px; }
