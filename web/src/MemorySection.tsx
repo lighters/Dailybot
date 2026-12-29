@@ -9,14 +9,14 @@ type MemorySectionProps = {
   disabled: boolean;
   onCancel?: () => void;
   /** Resolve to whether the save went through; a failed save keeps the form and its text. */
-  onAdd: (content: string, when: string, requestId: string) => Promise<boolean>;
-  onEdit: (memory: BotMemory, content: string, when: string) => Promise<MemoryEditResult>;
+  onAdd: (content: string, when: string, requestId: string, layer?: BotMemory['layer']) => Promise<boolean>;
+  onEdit: (memory: BotMemory, content: string, when: string, layer?: BotMemory['layer']) => Promise<MemoryEditResult>;
   onDelete: (memory: BotMemory) => Promise<boolean>;
 };
 
 const CAPTION =
-  `只有这个助手会用到。新任务会带上提交时你已确认的记忆。最多 ${MEMORY_MAX_ENTRIES} 条，每条 ${MEMORY_MAX_CHARACTERS} 字内。` +
-  '所有助手共用的记忆在设置 → 共用记忆里。';
+  `仅这个助手使用，最多 ${MEMORY_MAX_ENTRIES} 条，每条 ${MEMORY_MAX_CHARACTERS} 字。短期安排到期后不再带入新任务。` +
+  '要让所有助手使用，请到设置里的「共用记忆」添加。';
 
 /** What this Bot remembers: every entry is visible, editable and deletable, and nothing is saved without the user. */
 export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete, onCancel }: MemorySectionProps) {
@@ -47,7 +47,7 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete, onC
           onCancel={() => { setAdding(false); onCancel?.(); }}
           onSave={draft => {
             const requestId = intentRequestId(addIntent, JSON.stringify(draft));
-            void onAdd(draft.content, draft.when, requestId).then(saved => {
+            void onAdd(draft.content, draft.when, requestId, draft.layer).then(saved => {
               if (saved) setAdding(false);
             });
           }}
@@ -60,12 +60,12 @@ export function MemorySection({ memories, disabled, onAdd, onEdit, onDelete, onC
         <article className="details-entry memory-entry" key={memory.id}>
           {editing?.id === memory.id ? (
             <MemoryEditor
-              initial={{ content: editing.content, when: editing.when ?? '' }}
+              initial={{ content: editing.content, when: editing.when ?? '', layer: editing.layer }}
               revision={editing.revision}
               busy={disabled}
               onCancel={() => { setEditing(undefined); onCancel?.(); }}
               onSave={async draft => {
-                const result = await onEdit(editing, draft.content, draft.when);
+                const result = await onEdit(editing, draft.content, draft.when, draft.layer);
                 if (result === true) setEditing(undefined);
                 return result;
               }}

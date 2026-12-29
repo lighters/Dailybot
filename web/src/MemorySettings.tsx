@@ -190,7 +190,7 @@ export function MemorySettings() {
           <div className="settings-row connector-row" key={memory.id}>
             {typeof editing === 'object' && editing.id === memory.id ? (
               <MemoryEditor
-                initial={{ content: memory.content, when: memory.when ?? '' }}
+                initial={{ content: memory.content, when: memory.when ?? '', layer: memory.layer }}
                 busy={busy}
                 revision={editing.revision}
                 onCancel={cancelEditor}

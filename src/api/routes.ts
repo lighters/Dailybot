@@ -31,7 +31,7 @@ import { DeviceAccess, type DeviceOptions } from '../devices/access.js';
 import { chatArtifact, attachment, deliverableDownload } from '../artifacts/chat-artifact.js';
 import { pageHtml } from '../artifacts/page-export.js';
 import { LIBRARY_CONTEXT_NOTES, LIBRARY_MAX_NOTES } from '../contracts/library-context.js';
-import { MEMORY_MAX_CHARACTERS, MEMORY_WHEN_MAX } from '../contracts/memory.js';
+import { MEMORY_MAX_CHARACTERS, MEMORY_WHEN_MAX, type MemoryLayer } from '../contracts/memory.js';
 import { QUOTE_LISTING_CHARACTERS, REACTION_EMOJIS } from '../contracts/message-actions.js';
 import { QUESTION_ANSWER_MAX, QUESTION_MAX_ITEMS } from '../contracts/questions.js';
 import { searchUsage, updateSearchBudget } from '../capabilities/web.js';
@@ -109,6 +109,13 @@ const REDEEM_BODY_SCHEMA = {
   properties: { code: { type: 'string', minLength: 1, maxLength: INVITE_CODE_MAX_LENGTH, pattern: '\\S' } },
 };
 const requestId = { type: 'string', minLength: 1, maxLength: 160 };
+type MemoryFields = { content: string; when?: string; layer?: MemoryLayer };
+const memoryFields = {
+  content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
+  when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
+  // The service validates the discriminated date fields. Do not silently strip an invalid expiry.
+  layer: { type: 'object' },
+};
 const RECENT_COMMANDS = 5;
 const LOCAL_ONLY = '请在这台电脑上操作';
 const LOGIN_LOCAL_ONLY = '扫码登录只能在运行 Dailybot 的这台电脑上进行';
@@ -780,30 +787,28 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   });
   server.post<{
     Params: { id: string };
-    Body: { content: string; when?: string; requestId: string };
+    Body: MemoryFields & { requestId: string };
   }>('/api/bots/:id/memories', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'],
     properties: {
-      content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
-      when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
+      ...memoryFields,
       requestId,
     },
   } } }, async (request, reply) => reply.code(201).send(app.memory.add(request.params.id, request.body)));
   server.patch<{
     Params: { id: string; memoryId: string };
-    Body: { expectedRevision: number; content: string; when?: string };
+    Body: MemoryFields & { expectedRevision: number };
   }>('/api/bots/:id/memories/:memoryId', {
     schema: { body: {
       type: 'object', additionalProperties: false, required: ['expectedRevision', 'content'],
       properties: {
         expectedRevision: { type: 'integer', minimum: 1 },
-        content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
-        when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
+        ...memoryFields,
       },
     } },
   }, async request => {
-    const { expectedRevision, content, when } = request.body;
-    return app.memory.update(request.params.id, request.params.memoryId, expectedRevision, content, when);
+    const { expectedRevision, content, when, layer } = request.body;
+    return app.memory.update(request.params.id, request.params.memoryId, expectedRevision, content, when, layer);
   });
   server.delete<{ Params: { id: string; memoryId: string } }>('/api/bots/:id/memories/:memoryId', async request =>
     app.memory.remove(request.params.id, request.params.memoryId));
@@ -829,27 +834,25 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   }, async request => app.goals.link(request.params.id, request.body.expectedRevision, request.body.routineId, request.body.linked));
   // Memories every assistant uses (R4-01); only the user writes them, here, and each task freezes them like its own.
   server.get('/api/memories', async () => ({ memories: app.memory.listShared() }));
-  server.post<{ Body: { content: string; when?: string; requestId: string } }>('/api/memories', { schema: { body: {
+  server.post<{ Body: MemoryFields & { requestId: string } }>('/api/memories', { schema: { body: {
     type: 'object', additionalProperties: false, required: ['content', 'requestId'],
     properties: {
-      content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
-      when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
+      ...memoryFields,
       requestId,
     },
   } } }, async (request, reply) => reply.code(201).send(app.memory.addShared(request.body)));
-  server.patch<{ Params: { memoryId: string }; Body: { expectedRevision: number; content: string; when?: string } }>(
+  server.patch<{ Params: { memoryId: string }; Body: MemoryFields & { expectedRevision: number } }>(
     '/api/memories/:memoryId',
     { schema: { body: {
       type: 'object', additionalProperties: false, required: ['expectedRevision', 'content'],
       properties: {
         expectedRevision: { type: 'integer', minimum: 1 },
-        content: { type: 'string', minLength: 1, maxLength: MEMORY_MAX_CHARACTERS },
-        when: { type: 'string', maxLength: MEMORY_WHEN_MAX },
+        ...memoryFields,
       },
     } } },
     async request => {
-      const { expectedRevision, content, when } = request.body;
-      return app.memory.updateShared(request.params.memoryId, expectedRevision, content, when);
+      const { expectedRevision, content, when, layer } = request.body;
+      return app.memory.updateShared(request.params.memoryId, expectedRevision, content, when, layer);
     },
   );
   server.delete<{ Params: { memoryId: string } }>('/api/memories/:memoryId', async request =>

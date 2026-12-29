@@ -1,4 +1,5 @@
 import type { DigestItem } from './digest.js';
+import type { MemoryLayer } from './memory.js';
 import type { AppSource, AppSourceReceipt } from './app-source.js';
 import type { IssueChange } from './issue-watch.js';
 import type { PageReference } from './pages.js';
@@ -181,7 +182,7 @@ export interface TaskRecord {
    * The Bot's confirmed memories as they were when the task was admitted; shared ones (every assistant's) come first
    * and say so.
    */
-  memoryContext?: { id: string; content: string; revision: number; when?: string; shared?: true }[];
+  memoryContext?: { id: string; content: string; revision: number; when?: string; shared?: true; layer?: MemoryLayer }[];
   /** Answers to the bot's question card; data for the model, never the request the guard binds to. */
   userAnswers?: UserAnswers;
   /** The question card this task asked; once set, the task takes no further action (see WAITING_FOR_ANSWER). */
@@ -242,6 +243,8 @@ export interface BotAttachment {
 }
 /** One confirmed memory of a Bot. Edits bump the revision; tasks freeze what they saw. */
 export interface BotMemory {
+  /** Legacy memories are standing preferences. Dates are inclusive Shanghai calendar days. */
+  layer?: MemoryLayer;
   id: string; botId: string; content: string; revision: number; createdAt: string; updatedAt: string; sourceTaskId?: string;
   /** When the memory applies ("写周报时"); absent means always. */
   when?: string;

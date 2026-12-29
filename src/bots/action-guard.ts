@@ -1,5 +1,6 @@
 import type { RoutineAction } from '../routines/intent.js';
 import { routineIntent } from '../routines/intent.js';
+import { currentRequestOnly } from '../contracts/memory.js';
 import { explicitBotCreation } from './creation-intent.js';
 import { delegationIntent } from './delegation-intent.js';
 import { ZH_NEGATION_WORDS } from './negation.js';
@@ -146,6 +147,9 @@ export function blockedByGuard(action: GuardedAction, prompt: string): string | 
   }
 
   if (action.startsWith('routine.')) {
+    if (action === 'routine.update' && currentRequestOnly(value)) {
+      return '这次是临时调整，原计划保持不变。';
+    }
     if (
       /(?:暂停|取消|停止).{0,8}(?:当前任务|正在执行的任务|这次任务)/u.test(value) &&
       !/计划|定时|例行/u.test(value)
@@ -208,6 +212,9 @@ export function decideAction(
 
   if (action.startsWith('routine.')) {
     const subAction = action.slice(8) as RoutineAction;
+    if (action === 'routine.update' && /以后都|今后都|从今(?:以后|往后)|从现在起|往后都/u.test(prompt)) {
+      return { kind: 'propose' };
+    }
     if (routineIntent(prompt) === subAction) {
       return { kind: 'execute' };
     }

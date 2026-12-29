@@ -23,6 +23,7 @@ import {
   describeSchedule, nextOccurrence, PREVIOUS_STILL_RUNNING, routineRunBusy, untilEnds, validateSchedule, type RoutineSchedule,
 } from '../routines/schedule.js';
 import { routineIntent, singleRoutineReference } from '../routines/intent.js';
+import { isShanghaiDay, shanghaiDay } from '../contracts/shanghai-day.js';
 import { APP_SOURCE_OR_MAIL, inheritAppSource, routineAppSource } from '../routines/app-source.js';
 import {
   blockIssue, forgetIssueCheck, ISSUE_BLOCK, IssueAccessError, type IssueCheck, type IssueRecovery,
@@ -73,10 +74,7 @@ const promptVersion = (routine: BotRoutine) => {
   const at = routine.promptUpdatedAt ?? (routine.revision === 1 ? routine.createdAt : undefined);
   return at ? { promptUpdatedAt: at } : {};
 };
-const UNTIL_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
-const DAY_MS = 86_400_000;
 const RECHECK_MS = 1000;
-const shanghaiDate = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
 const routineEnded = (until: string) => `已到截止日期 ${until}，计划已自动暂停`;
 const ONCE_HAS_NO_END = '一次性计划只运行一次，不需要截止日期';
 // Shown on the plan while it waits; the plan page reads it as 等待可用预算 (web/src/task-outcome.ts).
@@ -127,15 +125,11 @@ function routinePatch(args: RoutineArguments): RoutinePatch {
     ...(args.notifyOnlyOnChange !== undefined ? { notifyOnlyOnChange: args.notifyOnlyOnChange } : {}),
   };
 }
-/** A YYYY-MM-DD Shanghai day; a round trip through Date rejects 2026-02-30 and the like, which the pattern lets through. */
-export function isShanghaiDay(value: unknown): value is string {
-  return typeof value === 'string' && UNTIL_PATTERN.test(value) && Number.isFinite(untilEnds(value)) &&
-    shanghaiDate(untilEnds(value) - DAY_MS) === value;
-}
+export { isShanghaiDay };
 function validatedUntil(value: unknown): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (!isShanghaiDay(value)) throw new AppError('截止日期应为有效的日期（YYYY-MM-DD）');
-  if (value < shanghaiDate(Date.now())) throw new AppError('截止日期不能早于今天');
+  if (value < shanghaiDay()) throw new AppError('截止日期不能早于今天');
   return value;
 }
 export const ROUTINE_SOURCE_MISSING = '来源成果不存在或未完成，计划无法按它执行';

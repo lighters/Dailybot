@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { SHARED_MEMORY_MAX_ENTRIES } from '../../src/contracts/memory.ts';
+import { SHARED_MEMORY_MAX_ENTRIES } from '../../dist/server/contracts/memory.js';
 const { chromium } = createRequire(import.meta.url)(process.env.DAILYBOT_E2E_PLAYWRIGHT ?? 'playwright-core');
 const seed = JSON.parse(process.argv[2]);
 const out = process.argv[3];

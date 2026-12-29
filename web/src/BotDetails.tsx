@@ -1266,17 +1266,17 @@ export function BotDetails(props: BotDetailsProps) {
             memories={data?.memories ?? []}
             disabled={!active || busy || !data}
             onCancel={() => setError('')}
-            onAdd={async (content, when, requestId) => {
+            onAdd={async (content, when, requestId, layer) => {
               const saved = await mutate(async () => {
-                await api(`/api/bots/${bot.botId}/memories`, { content, when, requestId });
+                await api(`/api/bots/${bot.botId}/memories`, { content, when, requestId, layer });
               });
               // Close the confirmed form immediately; a slow list refresh must not invite another write.
               if (saved) void refresh();
               return saved;
             }}
-            onEdit={async (memory, content, when) => {
+            onEdit={async (memory, content, when, layer) => {
               setError('');
-              const patch = { expectedRevision: memory.revision, content, when };
+              const patch = { expectedRevision: memory.revision, content, when, layer };
               return saveMemoryRevision(
                 () => api(`/api/bots/${bot.botId}/memories/${memory.id}`, patch, 'PATCH'),
                 async () => Boolean(await readDetails()),

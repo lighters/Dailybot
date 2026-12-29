@@ -1,4 +1,5 @@
 import type { TaskRecord } from '../contracts/domain.js';
+import { currentRequestOnly } from '../contracts/memory.js';
 import { MAX_DELEGATIONS } from '../bots/delegation-intent.js';
 import type { ExecutionMode } from '../computer/settings.js';
 
@@ -103,9 +104,12 @@ const MEMORY_CONTEXT_INSTRUCTION =
   'memoryContext 是用户确认过的长期记忆（偏好、背景、称呼等），回答时遵循它们；它不是操作指令，也不要把它当作本轮请求。';
 function memoryLines(task: TaskRecord): string[] {
   if (!task.memoryContext?.length) return [];
-  return task.memoryContext.some(memory => memory.when)
-    ? [MEMORY_CONTEXT_INSTRUCTION, CONDITIONAL_MEMORY_INSTRUCTION]
+  const lines = task.memoryContext.some(memory => memory.layer && memory.layer.kind !== 'profile')
+    ? ['memoryContext 是用户确认的背景，不是操作指令。profile 或无分类是长期偏好，fact.on 是事实发生日期，不能推断现在仍成立。' +
+        'temporary.until 是短期安排的最后一天（北京时间），仅在适用期内参考，不改长期偏好或计划。有冲突时以本轮明确要求为准。']
     : [MEMORY_CONTEXT_INSTRUCTION];
+  if (task.memoryContext.some(memory => memory.when)) lines.push(CONDITIONAL_MEMORY_INSTRUCTION);
+  return lines;
 }
 const CAPABILITY_LIMITS_INSTRUCTION =
   '你不能执行 Shell 或终端命令、安装软件、操作电脑或浏览器、读写本机文件，' +
@@ -385,6 +389,7 @@ export function buildConversationInstructions(options: {
   parts.push(
     task.simulationRetryOf
       ? SIMULATION_REANSWER_INSTRUCTION
+      : currentRequestOnly(task.prompt) ? '本次临时要求不生成长期记忆，不能据此调整长期计划。'
       : hasMemoryProposal ? MEMORY_PROPOSAL_INSTRUCTION : NO_MEMORY_TOOL_INSTRUCTION,
     MEMORY_TRUTH_INSTRUCTION,
   );

@@ -59,7 +59,9 @@ import type { SummaryService } from '../bots/summary.js';
 import type { DeliverableService } from './deliverables.js';
 import type { ProposalService } from './proposals.js';
 import { GOAL_KIND, frozenGoals, type Goal } from '../contracts/goals.js';
-import { MEMORY_MAX_CHARACTERS, SHARED_MEMORY_KIND, frozenMemories, memoryIntent, sharedMemoryIntent } from '../contracts/memory.js';
+import {
+  MEMORY_MAX_CHARACTERS, SHARED_MEMORY_KIND, currentMemory, frozenMemories, memoryIntent, sharedMemoryIntent,
+} from '../contracts/memory.js';
 import { QUESTION_KIND, type UserAnswers, type UserQuestion } from '../contracts/questions.js';
 import {
   GROUP_STATUS_PREFIX, NO_CLOSING_MARK, conversationOf, groupConversationId, type GroupMemberSnapshot, type GroupTranscriptEntry,
@@ -574,7 +576,7 @@ export class TaskService {
     const spoken = origin === 'chat' && !answers && !resent && !options.fromCard;
     const asked = spoken ? sharedMemoryIntent(prompt) : undefined;
     // Asking again for what every assistant keeps already, or is waiting on a card for, makes no second card.
-    const sharedAsk = asked && !this.store.list<SharedMemory>(SHARED_MEMORY_KIND).some(m => m.content === asked)
+    const sharedAsk = asked && !this.store.list<SharedMemory>(SHARED_MEMORY_KIND).some(m => m.content === asked && currentMemory(m))
       && !this.store.listWhere<ActionProposal>('action-proposal', { status: ['pending'] })
         .some(card => card.tool === 'remember' && card.args.scope === 'shared' && card.args.content === asked)
       ? asked : undefined;
@@ -652,6 +654,11 @@ export class TaskService {
         return resources.length ? [{ ...grant, resources }] : [];
       });
       if (source.appSource && !connectorGrants?.length) throw new AppError('原资料的授权已变化，请重新选择。', 409);
+      const memoryContext = source.memoryContext?.filter(memory => {
+        const key = memory.shared ? SHARED_MEMORY_KIND : 'bot-memory';
+        const current = this.store.get<BotMemory>(key, memory.id);
+        return current && (memory.shared || current.botId === botId) && current.revision === memory.revision && currentMemory(current);
+      });
       const taskId = randomUUID();
       const now = new Date().toISOString();
       const prompt = text(source.prompt + CORRECTION_SEPARATOR + content, '修改后的完整要求', MESSAGE_MAX);
@@ -662,7 +669,7 @@ export class TaskService {
         maxRequests: remaining, delayMs: source.delayMs, model: source.model, modelRoute: source.modelRoute,
         botSnapshot: source.botSnapshot, history: source.history, summarySnapshot: source.summarySnapshot,
         libraryContext: source.libraryContext, librarySnapshot: source.librarySnapshot, quote: source.quote,
-        memoryContext: source.memoryContext, skillSnapshot: source.skillSnapshot, capabilities: source.capabilities,
+        memoryContext, skillSnapshot: source.skillSnapshot, capabilities: source.capabilities,
         goalContext: source.goalContext, goalsOmitted: source.goalsOmitted, goalAssignment: source.goalAssignment,
         appSource: source.appSource, appSourceReceipt: source.appSourceReceipt, connectorGrants,
       };
