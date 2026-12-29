@@ -340,7 +340,7 @@ export function isLiveTask(task: TaskRecord): boolean {
 
 /** Only a user's own, still read-only chat may be redirected. The host also checks durable receipts. */
 export function canSteer(task: TaskRecord): boolean {
-  return (task.origin ?? 'chat') === 'chat' && (task.status === 'running' || task.status === 'queued')
+  return task.origin === 'chat' && (task.status === 'running' || task.status === 'queued')
     && !task.groupId && !task.parentTaskId && !task.fromCard && !task.messageRecalledAt && !task.cancellationPending
     && !task.simulationRetryOf && !task.replyRetryOf && !task.userAnswers && !task.resendOf && !task.questionId
     && !task.revisionOf && !task.pageReference && !task.routineExecution && !task.actionStarted && !task.supersededBy

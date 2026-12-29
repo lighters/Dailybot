@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
-import type { ChatMessage, TaskRecord } from '../src/contracts/domain.js';
+import { canSteer, type ChatMessage, type TaskRecord } from '../src/contracts/domain.js';
 import { allToolSpecs, visibleToolNames } from '../src/tools/registry.js';
 
 let app: Application;
@@ -221,6 +221,30 @@ test('a correction excludes recalled history without picking up later or previou
   const history = JSON.stringify(app.tasks.get(next.taskId).history);
   expect(history).not.toMatch(/原文机密|新的无关背景/);
   expect(history).toContain('需要继续保留的对话');
+  release();
+  await done(next.taskId);
+});
+
+test('corrections preserve plan context but recheck web access, and only explicit chat sources can be edited', async () => {
+  app.workspace.createRoutine(botId, { name: '汇总周报', prompt: '写周报', intervalMinutes: 60, requestId: 'weekly' });
+  const skill = app.skills.create({ name: '晨报', whenToUse: '分析', body: '原格式', requestId: 'morning' });
+  app.skills.setForBot(botId, [skill.skillId], 0);
+  const first = begin();
+  await reached;
+  expect(first.skillSnapshot).toHaveLength(1);
+  app.skills.setForBot(botId, [], 1);
+  expect(first.routineContext?.[0]?.name).toEqual('汇总周报');
+  expect(canSteer({ ...first, origin: undefined })).toBe(false);
+  app.capabilities.update(botId, 0, { web: false });
+  const next = (await change(first)).json<TaskRecord>();
+  expect(next.capabilities?.web).toBe(false);
+  expect(next.skillSnapshot).toEqual([]);
+  expect(next.routineContext).toEqual(first.routineContext);
+  app.capabilities.update(botId, 1, { web: true });
+  const active = app.tasks.get(next.taskId);
+  const tools = visibleToolNames(active, { live: true, searchAvailable: true }, allToolSpecs().map(s => s.name));
+  expect(tools.has('web_search')).toBe(false);
+  expect(tools.has('manage_routine')).toBe(false);
   release();
   await done(next.taskId);
 });

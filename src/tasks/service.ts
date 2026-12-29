@@ -484,12 +484,7 @@ export class TaskService {
             : { schedule: routine.schedule ?? { kind: 'interval', intervalMinutes: routine.intervalMinutes! } }),
           paused: routine.paused,
         }));
-      const caps = this.capabilities
-        ? this.capabilities.get(botId)
-        : (this.store.get<{ web?: boolean }>('bot-capability', botId) ?? {
-            web: WEB_READING_DEFAULT,
-          });
-      const capabilities = { web: Boolean(caps.web) };
+      const capabilities = { web: this.webEnabled(botId) };
       // Frozen like the material: a memory edited later must not change what an admitted task saw.
       const memoryContext = origin === 'summary'
         ? undefined
@@ -632,6 +627,11 @@ export class TaskService {
     return this.get(admitted.taskId);
   }
 
+  private webEnabled(botId: string): boolean {
+    const caps = this.capabilities?.get(botId) ?? this.store.get<{ web?: boolean }>('bot-capability', botId);
+    return caps ? Boolean(caps.web) : WEB_READING_DEFAULT;
+  }
+
   private survivingHistory(source: TaskRecord) {
     const { botId, historyIds: ids = [], summarySnapshot } = source;
     const valid = ids.length ? this.store.survivingMessages(botId, ids) : new Set<string>();
@@ -677,6 +677,9 @@ export class TaskService {
       const taskId = randomUUID();
       const now = new Date().toISOString();
       const prompt = text(source.prompt + CORRECTION_SEPARATOR + content, '修改后的完整要求', MESSAGE_MAX);
+      const enabled = frozenSkills(this.store, botId);
+      const skillSnapshot = source.skillSnapshot?.filter(skill =>
+        enabled.some(item => item.skillId === skill.skillId && item.revision === skill.revision));
       // Copy only the original inputs. Do not re-select notes, consume drafts, or pick up new grants.
       const task: TaskRecord = {
         taskId, runId: taskId, botId, origin: 'chat', revision: revision + 1, steerFrom: sourceId, waitingForStop: true,
@@ -684,7 +687,8 @@ export class TaskService {
         maxRequests: remaining, delayMs: source.delayMs, model: source.model, modelRoute: source.modelRoute,
         botSnapshot: source.botSnapshot, ...this.survivingHistory(source),
         libraryContext: source.libraryContext, librarySnapshot: source.librarySnapshot, quote: source.quote,
-        memoryContext, skillSnapshot: source.skillSnapshot, capabilities: source.capabilities,
+        memoryContext, skillSnapshot, capabilities: { web: Boolean(source.capabilities?.web && this.webEnabled(botId)) },
+        routineContext: source.routineContext, delegationContext: source.delegationContext,
         goalContext: source.goalContext, goalsOmitted: source.goalsOmitted, goalAssignment: source.goalAssignment,
         appSource: source.appSource, appSourceReceipt: source.appSourceReceipt, connectorGrants,
       };

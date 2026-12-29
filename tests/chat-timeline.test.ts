@@ -19,7 +19,7 @@ function message(id: string, createdAt: string, role: ChatMessage['role'] = 'use
 
 function task(patch: Partial<TaskRecord> = {}): TaskRecord {
   return {
-    taskId: 'task', runId: 'run', botId: bot.botId, revision: 1, prompt: '整理', botSnapshot: bot, history: [],
+    taskId: 'task', runId: 'run', botId: bot.botId, revision: 1, origin: 'chat', prompt: '整理', botSnapshot: bot, history: [],
     status: 'running', phase: '执行中', maxRequests: 12, delayMs: 0, createdAt: bot.createdAt, updatedAt: bot.updatedAt, ...patch,
   };
 }
