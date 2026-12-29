@@ -75,4 +75,3 @@ test('a failed stream has no first-text value and cannot look like an instant an
   const failure = await submit('fail');
   expect(failure.context).toMatchObject({ firstTextMs: null, kind: 'chat' });
 });
-

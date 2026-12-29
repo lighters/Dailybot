@@ -9,4 +9,3 @@ export function ResultPractice({ result, facts }: { result: Deliverable; facts: 
   if (result.groupId || result.excluded || result.truncated || facts.simulated !== false || facts.truncated) return null;
   return <PracticePanel key={result.id} result={result} />;
 }
-

@@ -103,4 +103,3 @@ try {
   await app.close();
   await rm(dataDir, { recursive: true, force: true });
 }
-

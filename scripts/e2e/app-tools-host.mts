@@ -48,4 +48,3 @@ async function close() {
 }
 process.once('SIGTERM', () => void close());
 process.once('SIGINT', () => void close());
-

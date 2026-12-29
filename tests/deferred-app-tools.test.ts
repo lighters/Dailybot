@@ -141,4 +141,3 @@ test('loading is not a grant and a later revocation denies the actual read', asy
   expect(seen[2].results).toContain('没有授权');
   expect(requests).toEqual([]);
 });
-

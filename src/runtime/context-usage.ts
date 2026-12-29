@@ -49,4 +49,3 @@ export function contextUsage(
     elapsedMs: Math.round(elapsedMs), firstTextMs: firstTextMs === null ? null : Math.round(firstTextMs),
   };
 }
-

@@ -50,4 +50,3 @@ await runBrowser([
   ['app-tools-on-demand', 1280, 800, 'light', desktop],
   ['app-tools-direct', 375, 812, 'dark', phone],
 ]);
-

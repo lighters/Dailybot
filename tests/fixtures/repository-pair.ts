@@ -25,4 +25,3 @@ export async function grantRepos(app: Application, botId: string) {
     await app.connectors.setGrant(botId, grant.connectorId, grant.resources);
   }
 }
-
