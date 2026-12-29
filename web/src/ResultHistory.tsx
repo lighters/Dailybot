@@ -1,4 +1,4 @@
-import { ResultPractice } from './ResultPractice';
+import { MeetingEvidence, ResultPractice } from './review-panels';
 import { pageFacts, pageNotices, pageVersionLabel, type PageFacts } from '../../src/contracts/page-facts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Deliverable, DeliveryComparison, DeliveryPeriod } from '../../src/contracts/deliverable';
@@ -8,7 +8,6 @@ import { api, ApiError } from './api';
 import { coalesced, subscribeProductEvents } from './events';
 import { ResultChanges } from './ResultChanges';
 import { canCheckMeeting } from '../../src/contracts/meeting-evidence';
-import { MeetingEvidence } from './MeetingEvidence';
 import { PeriodChanges, readDelivery, type Edition } from './PeriodChanges';
 import { versionLabels } from './ResultsPanel';
 import { shanghaiTime } from './shanghai-time';

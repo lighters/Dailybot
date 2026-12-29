@@ -1,4 +1,4 @@
-import { ResultPractice } from './ResultPractice';
+import { MeetingEvidence, ResultPractice } from './review-panels';
 import { pageNotices, pageVersionLabel } from '../../src/contracts/page-facts';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { PageDetail } from '../../src/contracts/pages';
@@ -8,7 +8,6 @@ import { useFocusReturn } from './modal';
 import { useDismiss } from './popover';
 import { PageGlyph } from './PageCard';
 import { TaskSteps } from './TaskSteps';
-import { MeetingEvidence } from './MeetingEvidence';
 import './page.css';
 
 export interface PageStageProps {

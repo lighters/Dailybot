@@ -31,6 +31,8 @@ async function desktop(page) {
     [true, false, false], [true, true, false], [true, true, false],
   ]);
   assert.deepEqual(reads, ['/repos/acme/widgets/issues']);
+  const loaded = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name));
+  assert.equal(loaded.some(url => /\/(?:MeetingEvidence|ResultPractice)-/u.test(url)), false);
   await capture(page, 'app-tools-on-demand');
 }
 async function phone(page) {

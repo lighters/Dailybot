@@ -50,7 +50,7 @@ import { PageCard } from './PageCard';
 import { pointsAtDraft } from './Deliverable';
 import { TaskSteps } from './TaskSteps';
 import { canCheckMeeting } from '../../src/contracts/meeting-evidence';
-import { MeetingEvidence } from './MeetingEvidence';
+import { MeetingEvidence } from './review-panels';
 import type { Presence } from './presence';
 import { CommandCard } from './CommandCard';
 import type { CommandRun } from '../../src/computer/commands.js';

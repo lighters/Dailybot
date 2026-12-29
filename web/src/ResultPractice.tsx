@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Deliverable } from '../../src/contracts/deliverable';
 import type { ActionProposal } from '../../src/contracts/domain';
-import type { PageFacts } from '../../src/contracts/page-facts';
 import type { PracticeChange, ResultPractice as Practice } from '../../src/contracts/result-practice';
 import { api, ApiError } from './api';
 import { coalesced, subscribeProductEvents } from './events';
@@ -10,12 +9,7 @@ import { newRequestId } from './request-id';
 import { SettingsButton } from './SettingsButton';
 import './result-practice.css';
 
-export function ResultPractice({ result, facts }: { result: Deliverable; facts: Partial<PageFacts> }) {
-  if (result.groupId || result.excluded || result.truncated || facts.simulated !== false || facts.truncated) return null;
-  return <PracticePanel key={result.id} result={result} />;
-}
-
-function PracticePanel({ result }: { result: Deliverable }) {
+export function PracticePanel({ result }: { result: Deliverable }) {
   const { botId, taskId, version } = result;
   const path = `/api/deliverables/${encodeURIComponent(result.id)}/practice`;
   const [state, setState] = useState<Practice>();

@@ -9,6 +9,10 @@ const root = 'dist/web/assets';
 const assets = readdirSync(root).filter(file => /\.(js|css)$/.test(file));
 assert(assets.some(name => name.startsWith('index-') && name.endsWith('.js')));
 assert(assets.some(name => name.endsWith('.css')));
+// Optional review panels have their own chunks. An ordinary chat must not pay for these on first load.
+for (const panel of ['MeetingEvidence', 'ResultPractice']) {
+  assert(assets.some(file => file.startsWith(panel + '-') && file.endsWith('.js')), panel + ' bundled into startup');
+}
 let plain = 0;
 let compressed = 0;
 for (const file of assets) {
