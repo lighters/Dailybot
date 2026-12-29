@@ -24,6 +24,7 @@ import { canCheckMeeting } from '../contracts/meeting-evidence.js';
 import { botResponsibility } from '../bots/responsibility.js';
 import { BOT_RESPONSIBILITY_SCHEMA } from '../contracts/bot-responsibility.js';
 import { pendingItems } from '../tasks/pending.js';
+import { delegationReports, delegationResult } from '../tasks/delegation-report.js';
 import { GOAL_ACTIONS, type GoalAction } from '../contracts/goals.js';
 import {
   AppError, BOT_PURPOSE_MAX, CHAT_PAGE, CHAT_PAGE_MAX, MESSAGE_MAX, PLAN_NAME_MAX, PLAN_PROMPT_MAX,
@@ -544,7 +545,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
       bot,
       messages,
       tasks: tasks.map(presentChatTask),
-      delegatedTasks: delegatedTasks.map(presentChatTask),
+      delegatedTasks: delegationReports(app.store, tasks, delegatedTasks, presentChatTask),
       proposals,
       questions,
       commands,
@@ -1217,6 +1218,11 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.delete<{ Params: { id: string; attachmentId: string } }>('/api/bots/:id/attachments/:attachmentId', async request =>
     app.library.discard(request.params.id, request.params.attachmentId));
   server.get<{ Params: { id: string } }>('/api/tasks/:id', async request => presentTask(app.tasks.get(request.params.id)));
+  server.get<{ Params: { id: string; child: string } }>('/api/tasks/:id/delegations/:child/result', async (request, reply) => {
+    const owner = workspaceOwner();
+    reply.header('cache-control', 'no-store');
+    return delegationResult(ownedTask(request.params.id, owner), ownedTask(request.params.child, owner));
+  });
   server.get<{ Params: { id: string } }>('/api/tasks/:id/steps', async request => {
     const task = app.tasks.get(request.params.id);
     const steps = app.tasks.steps(task.taskId);

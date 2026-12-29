@@ -1,9 +1,11 @@
 import { useState, type Ref } from 'react';
-import { MESSAGE_MAX, taskDelegations, type BotDefinition, type DelegationReceipt, type TaskRecord } from '../../src/contracts/domain';
+import {
+  MESSAGE_MAX, taskDelegations, type BotDefinition, type CurrentTask, type DelegationReceipt, type TaskRecord,
+} from '../../src/contracts/domain';
+import type { ListedDelegation } from '../../src/tasks/delegation-report';
 import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
-import { MessageContent } from './MessageContent';
-import { TaskArtifactLink } from './TaskArtifacts';
+import { DelegationReport, shortReport } from './DelegationReport';
 import { recoveryStatusText } from './task-outcome';
 
 export function eligibleDelegationBots(main: BotDefinition, bots: BotDefinition[]): BotDefinition[] {
@@ -24,6 +26,7 @@ export function delegationProgress(parent: TaskRecord, child?: TaskRecord, last 
       : parent.status === 'failed'
         ? '没有完成'
         : '已交出，正在同步进展';
+  if (child.cancellationPending) return '正在停止…';
   if (child.status === 'cancelled') return '已取消';
   if (child.status === 'failed') return '没有完成，可打开它的聊天查看';
   if (child.status === 'succeeded') {
@@ -43,12 +46,21 @@ type DelegationCardProps = {
   receipt: DelegationReceipt;
   /** The last card under the message; earlier ones leave the summary to it. */
   last?: boolean;
-  child?: TaskRecord;
+  child?: ListedDelegation;
+  current?: CurrentTask;
+  cancellingTaskId?: string;
+  onCancelTask?: (id: string) => void;
   color?: string;
   onOpenBot: (id: string) => void;
 };
 
-export function DelegationCard({ task, receipt, last, child, color, onOpenBot }: DelegationCardProps) {
+export function DelegationCard({
+  task, receipt, last, child, color, onOpenBot, current, onCancelTask, cancellingTaskId,
+}: DelegationCardProps) {
+  const working = child && active(child.status) && !child.cancellationPending;
+  const bound = child && child.origin === 'delegation' && child.parentTaskId === task.taskId && !child.groupId
+    && child.botId === receipt.botId && child.taskId === receipt.childTaskId && !child.messageRecalledAt;
+  const stopping = cancellingTaskId === receipt.childTaskId || cancellingTaskId === task.taskId;
   return (
     <section className="delegation-card" aria-label={`交给 ${receipt.botName} 的协作任务`}>
       <p className="delegation-marker">
@@ -65,20 +77,38 @@ export function DelegationCard({ task, receipt, last, child, color, onOpenBot }:
           <span className="visually-hidden">{receipt.botName}</span>
           <span aria-hidden="true">· </span>
           {delegationProgress(task, child, last)}
+          {working && bound && current?.taskId === child.taskId && current.step && !child.recoveryRetry && <> · {current.step}</>}
         </span>
+        {working && bound && active(task.status) && onCancelTask &&
+          <button type="button" className="delegation-stop" disabled={stopping}
+            aria-label={`仅停止「${receipt.botName}」`} onClick={() => onCancelTask(child.taskId)}>
+            {stopping ? '正在停止…' : '仅停止此助手'}
+          </button>}
       </p>
-      {child?.status === 'succeeded' && child.response && (
-        <details className="delegation-result">
-          <summary>查看「{receipt.botName}」的成果</summary>
-          <MessageContent content={child.response} />
-          <TaskArtifactLink task={child} />
-        </details>
-      )}
+      {working && bound && <p className="delegation-brief">目标 · <bdi>{shortReport(child.prompt)}</bdi></p>}
+      {child?.status === 'succeeded' && !child.messageRecalledAt &&
+        <DelegationReport child={child} name={receipt.botName} />}
+      {child?.status === 'failed' && <p className="delegation-gap">待核 · 此项未能完成，请查看助手的独立聊天。</p>}
+      {child?.status === 'cancelled' && !child.cancellationPending &&
+        <p className="delegation-gap">此项已停止，未收到完整结论。</p>}
     </section>
   );
 }
 
 const active = (status: TaskRecord['status']) => status === 'queued' || status === 'running';
+
+export function DelegationActions({ task, cancellingTaskId, onCancelTask }: {
+  task: TaskRecord; cancellingTaskId?: string; onCancelTask: (id: string) => void;
+}) {
+  if (!active(task.status) || !taskDelegations(task).length) return null;
+  const stopping = cancellingTaskId === task.taskId || Boolean(task.cancellationPending);
+  return <div className="delegation-actions">
+    <span>等待时可以另聊一件事</span>
+    <button type="button" className="delegation-stop" disabled={stopping} onClick={() => onCancelTask(task.taskId)}>
+      {stopping ? '正在停止…' : '停止整项任务'}
+    </button>
+  </div>;
+}
 
 /** The assistants the request named that have not started: waiting their turn, or never started when it failed. */
 export function DelegationQueue({ task, delegated }: { task: TaskRecord; delegated: TaskRecord[] }) {
@@ -86,6 +116,9 @@ export function DelegationQueue({ task, delegated }: { task: TaskRecord; delegat
   const waiting = (task.plannedDelegations ?? []).filter(planned => !started.has(planned.botId));
   if (!waiting.length) return null;
   const names = waiting.map(planned => planned.botName).join('、');
+  if (waiting.some(item => task.delegationRefusals?.some(refusal => refusal.botId === item.botId))) {
+    return <p className="delegation-queue">未能交办：{names}。请核对助手状态和剩余预算。</p>;
+  }
   // A request that succeeded with fewer handoffs was the model's choice, and its reply says so.
   if (task.status === 'succeeded') return null;
   if (!active(task.status)) return <p className="delegation-queue">没有开始：{names}</p>;

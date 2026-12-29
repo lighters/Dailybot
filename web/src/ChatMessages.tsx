@@ -11,16 +11,18 @@ import {
   isLiveTask,
   taskDelegations,
   type ActionProposal,
+  type BotActivity,
   type BotDefinition,
   type ChatMessage,
   type MessageQuote,
   type TaskRecord,
 } from '../../src/contracts/domain';
 import type { PendingItem, PendingTarget } from '../../src/tasks/pending';
+import type { ListedDelegation } from '../../src/tasks/delegation-report';
 import type { Deliverable } from '../../src/contracts/deliverable';
 import type { TaskStep } from '../../src/contracts/events.js';
 import { dayKey, dayLabel } from './chat-timeline';
-import { DelegationCard, DelegationQueue } from './Delegation';
+import { DelegationActions, DelegationCard, DelegationQueue } from './Delegation';
 import { MessageActions, quoteExcerpt } from './MessageActions';
 import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
@@ -67,7 +69,7 @@ export type Chat = {
   bot: BotDefinition;
   messages: ChatMessage[];
   tasks: TaskRecord[];
-  delegatedTasks?: TaskRecord[];
+  delegatedTasks?: ListedDelegation[];
   pages?: Deliverable[];
   proposals?: ActionProposal[];
   questions?: UserQuestion[];
@@ -78,6 +80,7 @@ export type Chat = {
 export type ChatMessagesProps = {
   bot: BotDefinition;
   bots: BotDefinition[];
+  activity?: Record<string, BotActivity>;
   chat: Chat;
   taskSteps: Record<string, TaskStep[]>;
   deltas: Record<string, string>;
@@ -424,8 +427,8 @@ function PublishedDigest({ task, message, onReply, onAddDraft }: {
 
 const messageClock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
 
-function tasksById(tasks: TaskRecord[] = []) {
-  const index = new Map<string, TaskRecord>();
+function tasksById<T extends TaskRecord>(tasks: T[] = []) {
+  const index = new Map<string, T>();
   // Keep the first match, including its hand-off restrictions, as in the original task lookups.
   for (const task of tasks) if (!index.has(task.taskId)) index.set(task.taskId, task);
   return index;
@@ -530,6 +533,9 @@ function useHistoryProps(props: ChatMessagesProps, index: ChatIndex) {
   const { chat, bot, bots, mode, computerLocal, retryingTaskId, retryingSimulationId } = props;
   return {
     index, chat, bot, bots, mode, computerLocal, retryingTaskId, retryingSimulationId,
+    activity: props.activity,
+    cancellingTaskId: props.cancellingTaskId,
+    onCancelTask: useChatAction(props.onCancelTask),
     onReact: useChatAction(props.onReact),
     onReply: useChatAction(props.onReply),
     onRecall: useChatAction(props.onRecall),
@@ -724,11 +730,15 @@ const MessageItem = memo(function MessageItem(props: HistoryProps & { message: C
               receipt={receipt}
               last={position === receipts.length - 1}
               child={index.delegated.get(receipt.childTaskId)}
+              current={props.activity?.[receipt.botId]?.current}
+              cancellingTaskId={props.cancellingTaskId}
+              onCancelTask={props.onCancelTask}
               color={props.bots.find(candidate => candidate.botId === receipt.botId)?.color}
               onOpenBot={props.onOpenBot}
             />
           ))}
           <DelegationQueue task={record} delegated={chat.delegatedTasks ?? []} />
+          <DelegationActions task={record} cancellingTaskId={props.cancellingTaskId} onCancelTask={props.onCancelTask} />
         </>
       )}
       {message.role === 'assistant' && creation && (

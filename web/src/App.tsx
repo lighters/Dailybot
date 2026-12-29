@@ -537,8 +537,10 @@ export function App() {
   const [taskSteps, setTaskSteps] = useState<Record<string, TaskStep[]>>({});
   const [deltas, setDeltas] = useState<Record<string, string>>({});
   const [streams] = useState(() => new ChatStreams(setDeltas));
+  const visibleDelegations = useRef(new Set<string>());
   useLayoutEffect(() => {
     streams.showing(chat?.bot.botId === selected ? chat.tasks : []);
+    visibleDelegations.current = new Set(chat?.bot.botId === selected ? chat.delegatedTasks?.map(item => item.taskId) : []);
   }, [chat, selected, streams]);
   const stepReads = useRef(new Map<string, StepRead>());
   const stepWindow = useRef<StepWindow | undefined>(undefined);
@@ -560,6 +562,7 @@ export function App() {
   const openingChat = useRef(true);
   const [showJump, setShowJump] = useState(false);
   const [cancellingTaskId, setCancellingTaskId] = useState<string>();
+  const stoppingTasks = useRef(new Set<string>());
   // The message waiting for the user to confirm its recall.
   const [recalling, setRecalling] = useState<string>();
   const [recallBusy, setRecallBusy] = useState(false);
@@ -803,6 +806,7 @@ export function App() {
           const groupOpen = groupIdOf(selectedRef.current) !== undefined;
           if (
             eventsTouch([e], { botId: selectedRef.current }) ||
+            (e.type === 'task.updated' && e.taskId && visibleDelegations.current.has(e.taskId)) ||
             e.type === 'bot.updated' ||
             e.type === 'settings.updated' ||
             e.type === 'group.updated' ||
@@ -1078,7 +1082,9 @@ export function App() {
     setError('原消息已撤回，文档已关闭。');
   }
   async function cancelTask(id: string) {
-    if (cancellingTaskId) return;
+    // A specialist still winding down must not block stopping its parent or another conversation.
+    if (stoppingTasks.current.has(id)) return;
+    stoppingTasks.current.add(id);
     setCancellingTaskId(id);
     setError('');
     try {
@@ -1087,7 +1093,8 @@ export function App() {
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setCancellingTaskId(undefined);
+      stoppingTasks.current.delete(id);
+      setCancellingTaskId(current => current === id ? undefined : current);
     }
   }
   useEffect(() => {
@@ -2312,6 +2319,7 @@ export function App() {
             bot={current}
             bots={bots}
             chat={chat}
+            activity={chat.delegatedTasks?.some(item => item.status === 'running') ? activity : undefined}
             taskSteps={taskSteps}
             deltas={deltas}
             retryingTaskId={retryingTaskId}
