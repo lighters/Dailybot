@@ -24,3 +24,16 @@ node --import tsx scripts/refresh-bench.ts 4000 25 10
 - `--history` 在切换前分三次加载至 800 条。`historyN` 量到消息和步骤到齐后的下一帧，阅读锚点丢失或偏移超过 1 CSS 像素会报错。
   `typeN`、`typeFrameN` 从输入一个字符量到第一、第二次动画帧回调。
 - 耗时单位为毫秒。`driftPxN` 为像素，`*Requests` 为从导航到市场打开的请求数，含事件流。只比较参数相同的运行。
+
+## 空闲调度与模型输入
+
+新旧检出使用相同的 Node、依赖和脚本，分别在各自根目录运行。旧版本若缺文件，在干净的临时副本中补入两个脚本与 `tests/fixtures/repository-pair.ts`，保留原业务代码。两项都使用独立临时存储，不读取个人工作区。
+
+```sh
+node --import tsx scripts/idle-scheduler-bench.ts
+node --import tsx scripts/context-bench.ts
+```
+
+- 空闲调度每版独立量 5 段 30 秒，再交办 100 次，以任务提交至本地运行时入口的耗时计 P50 和 P95。等待结果不主动触发调度。进程 CPU 时间只供同机参考，不推算耗电或模型响应。
+- 输入对照用两个模拟仓库、20 个助手，先预热，每个助手提交两次同题。建议按旧、新、新、旧的顺序运行。比较共同前缀、工具清单和首段文本的等待时间。字符长度按 JavaScript 字符串长度计算。Faux 用量是合成值，实际缓存与计费需要服务商回执。
+- 恢复与授权边界可单独运行 `pnpm test tests/idle-scheduler.test.ts tests/app-tools-recovery.test.ts tests/recall-cancel-recovery.test.ts`。

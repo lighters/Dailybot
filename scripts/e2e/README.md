@@ -2,7 +2,7 @@
 
 `pnpm check` 覆盖代码规则、类型、Vitest、Web 和 Electron 构建。浏览器与桌面端验收单独执行 `pnpm e2e --all`。脚本使用隔离数据、合成服务和真实渲染器，早期场景还可以复现 `outputs/` 的历史截图与 JSON。
 
-本轮共 142 个 `e2e*.mjs` 脚本。全量执行后，核对每个文件都有且仅有一次成功退出。需要复核截图时增加 `--keep`，在输出目录中查看对应脚本的 `out/` 与日志。成功场景默认清理，失败场景保留供排查。
+本轮共 148 个 `e2e*.mjs` 脚本。全量执行后，核对每个文件都有且仅有一次成功退出。需要复核截图时增加 `--keep`，在输出目录中查看对应脚本的 `out/` 与日志。成功场景默认清理，失败场景保留供排查。
 
 Magpie 专项：`pnpm e2e e2e-magpie.mjs --keep` 自建隔离假网关，真实产品 HTTP/Pi/账本，
 覆盖连接前不探测、坏目录/401/断网、目录检查无推理、实际聊天、刷新、断开和预算保持，产出三宽截图与 JSON。
@@ -22,6 +22,28 @@ Stage即时新版与伴随、切换清引用、真实MD/HTML下载及安全、�
 
 企业授权专项：`pnpm e2e e2e-enterprise.mjs --keep` 使用独立临时网关、合成上游与真实产品 HTTP/Pi，
 覆盖未授权、无效输入保留、启用、刷新、一次真实本地调用、停用及三宽浅深色；不访问真实 s2api 账号。
+
+## 连续交办与原文核对
+
+安装[运行前提](#前提)后，在同一提交运行。下面列的是定向复测，完整回归仍使用 `pnpm e2e --all`。
+
+```sh
+pnpm build
+pnpm e2e e2e-steer.mjs e2e-issue-recovery.mjs e2e-meeting-evidence.mjs --keep
+pnpm e2e e2e-app-tools.mjs e2e-helper-progress.mjs e2e-adopt-skill.mjs --keep
+pnpm e2e e2e-memory-editor.mjs e2e-memory-retry.mjs e2e-result-reuse.mjs e2e-return-inbox.mjs e2e-workspace-return.mjs
+```
+
+| 脚本 | 从用户入口验证 |
+| --- | --- |
+| `e2e-steer` | 选择一项改口，另开任务，丢失响应后查询回执，双端抢改仅一份生效，失败草稿留在原端。 |
+| `e2e-issue-recovery` | 从待处理返回 Gitee 计划，手动试读后确认。另测从聊天回到连接与资源选择，不使用真实扫码。 |
+| `e2e-meeting-evidence` | 从聊天、成果阅读和历史版本打开原文，比较两期、标出缺失日期，保存修改原因。 |
+| `e2e-app-tools` | 对比未点名与明确点名应用时的工具清单、真实 Pi 工具调用及模拟接口请求。 |
+| `e2e-helper-progress` | 查看各项协作进度和结果，分别停止一项或整项。 |
+| `e2e-adopt-skill` | 显式采用、撤销、跨端更新统计，从相同格式预览保存技能，保存后不自动启用。 |
+
+另用 `tests/recall-cancel-recovery.test.ts` 与 `tests/app-tools-recovery.test.ts` 强制终止独立宿主，验证改口回执、恢复后的原授权及撤权。浏览器刷新不覆盖这两个边界。
 
 ## 国内应用与插件市场
 
