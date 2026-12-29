@@ -2,9 +2,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import type { TestHooks } from '../src/runtime/pi-adapter.js';
 
-// Drill: recall a running task, then die between the recall commit and the dispatcher's cancellation.
+// Die between a committed recall or correction and the dispatcher's cancellation.
 const [mode, dataDir, expectedTaskId] = process.argv.slice(2);
-if (mode !== 'seed' && mode !== 'recover') throw new Error('Expected seed or recover mode');
+if (!['seed', 'steer', 'recover'].includes(mode)) throw new Error('Expected seed, steer or recover mode');
 let app: Application;
 
 function send(value: unknown): Promise<void> {
@@ -13,8 +13,16 @@ function send(value: unknown): Promise<void> {
     process.send(value, undefined, undefined, error => error ? reject(error) : resolve());
   });
 }
-const hooks: TestHooks = mode === 'seed' ? {
+const hooks: TestHooks = mode !== 'recover' ? {
+  beforeFauxReply: async taskId => {
+    if (mode !== 'steer') return;
+    const task = app.tasks.get(taskId);
+    app.tasks.steer(task.botId, taskId, task.revision, '只保留周四', 'correction');
+    app.dispatcher.stopForCorrection(taskId);
+    await new Promise<void>(() => {});
+  },
   afterConversation: async taskId => {
+    if (mode !== 'seed') return;
     const task = app.tasks.get(taskId);
     const message = app.tasks.chat(task.botId).find(entry => entry.role === 'user' && entry.taskId === taskId);
     if (!message) throw new Error('Missing the user message of the running task');
@@ -31,10 +39,10 @@ const hooks: TestHooks = mode === 'seed' ? {
 
 app = await openApplication({ dataDir, delayMs: 30, testSimulation: true, testHooks: hooks });
 try {
-  if (mode === 'seed') {
+  if (mode !== 'recover') {
     setInterval(() => {}, 1000);
     const main = app.bots.list().find(bot => bot.isMain)!;
-    app.tasks.send(main.botId, '把内部报价 98 万写进周报', 'recall-drill');
+    app.tasks.send(main.botId, mode === 'steer' ? '整理周三的例会' : '把内部报价 98 万写进周报', 'recall-drill');
   } else {
     // Let several dispatcher ticks pass: the recalled task must never run again.
     await delay(300);
