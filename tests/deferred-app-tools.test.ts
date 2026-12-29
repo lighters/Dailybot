@@ -141,3 +141,27 @@ test('loading is not a grant and a later revocation denies the actual read', asy
   expect(seen[2].results).toContain('没有授权');
   expect(requests).toEqual([]);
 });
+
+test('two loads keep the original tool set unique and do not contact either service', async () => {
+  await run(turn(tool, { connector: 'gitee' }), turn(tool, { connector: 'github' }), turn());
+  const both = seen[2].names;
+  expect(both).toEqual(expect.arrayContaining([read, 'github_list_issues', ...seen[0].names]));
+  expect(new Set(both).size).toBe(both.length);
+  expect(requests).toEqual([]);
+});
+
+test('a new connection separates call samples even for the same account, grants and initial tools', async () => {
+  const sample = async () => {
+    const { runId } = await run(turn());
+    const row = app.store.db.prepare('SELECT usage FROM calls WHERE run_id=?').get(runId);
+    const raw = String(row?.usage);
+    expect(raw).not.toMatch(/acme|tester|项目进展/);
+    return JSON.parse(raw).context.group;
+  };
+  const before = await sample();
+  expect(await sample()).toBe(before);
+  await app.connectors.install('gitee', { token: 'new-fixture' });
+  await app.connectors.setGrant(botId, gitee.connectorId, gitee.resources);
+  expect(await sample()).not.toBe(before);
+  expect(seen[2].names).toEqual(seen[0].names);
+});

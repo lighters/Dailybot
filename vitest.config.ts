@@ -4,6 +4,7 @@ import { DRILL_TEST_TIMEOUT_MS } from './scripts/worker-deadline.js';
 // Files that fork tsx workers and SIGKILL them. They run one file at a time after the rest of the suite, so their
 // workers do not compete with each other or with the other test files for CPU.
 const RECOVERY_DRILLS = [
+  'tests/app-tools-recovery.test.ts',
   'tests/computer-recovery.test.ts',
   'tests/connector-change-recovery.test.ts',
   'tests/connector-generation-recovery.test.ts',
