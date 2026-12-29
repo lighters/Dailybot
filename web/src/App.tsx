@@ -2304,7 +2304,7 @@ export function App() {
         onScroll={onMessagesScroll}
       >
         {showingChat && <ConversationUpdates
-          key={selected}
+          key={`updates:${selected}`}
           botId={selected}
           summary={returnSummary}
           pending={currentPending}
@@ -2312,7 +2312,7 @@ export function App() {
         />}
         {showingChat && (
           <ChatMessages
-            key={selected}
+            key={`messages:${selected}`}
             onNewTask={() => composerInput.current?.focus()}
             onSteered={refresh}
             onShowEarlier={showEarlier}
