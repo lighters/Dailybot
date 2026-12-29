@@ -33,6 +33,73 @@ function render(messages: ChatMessage[], tasks: TaskRecord[] = [], extra: Partia
   return renderToStaticMarkup(createElement(ChatMessages, props));
 }
 
+describe('specialist work in the main chat', () => {
+  const assistant = { ...bot, botId: 'helper', name: '核对助手', isMain: false };
+  const receipt = { childTaskId: 'check', botId: assistant.botId, botName: assistant.name };
+  const parent = task({ taskId: 'lead', delegations: [receipt] });
+  const child = task({ taskId: 'check', parentTaskId: 'lead', origin: 'delegation', botId: assistant.botId, botSnapshot: assistant });
+  const show = (item: TaskRecord, activeId = child.taskId, cancellingTaskId?: string) => render([], [], {
+    chat: {
+      bot, tasks: [parent], delegatedTasks: [item],
+      messages: [{ ...message('ask', bot.createdAt), taskId: parent.taskId }],
+    },
+    activity: { helper: { running: 1, lastFailed: false, current: {
+      taskId: activeId, status: 'running', step: '检索资料', createdAt: bot.createdAt, prompt: '不要展示别的任务',
+    } } },
+    cancellingTaskId,
+  });
+
+  it('offers one specialist stop and a separate whole-task stop, with only the matching live step', () => {
+    const html = show(child);
+    expect(html).toContain('仅停止「核对助手」');
+    expect(html).toContain('停止整项任务');
+    expect(html).toContain('检索资料');
+    expect(html).not.toContain('不要展示别的任务');
+    expect(show(child, 'another')).not.toContain('检索资料');
+    expect(show(child, 'check', 'check')).toContain('正在停止…');
+    expect(show({ ...child, parentTaskId: 'another' })).not.toContain('仅停止「核对助手」');
+    expect(show({ ...child, status: 'cancelled', response: '迟到内容' })).not.toContain('迟到内容');
+    expect(show({ ...child, status: 'cancelled' })).not.toContain('仅停止「核对助手」');
+  });
+
+  it('separates supplied material, successful reads, missing proof and incomplete results', () => {
+    const success = { ...child, status: 'succeeded' as const, response: '核对结论 https://example.org/claim' };
+    const empty = show(success);
+    expect(empty).toContain('摘要');
+    expect(empty).toContain('未找到可回看的读取记录');
+    const checked = {
+      ...success, report: { sources: ['https://example.org/actual'], materialTruncated: true },
+      libraryContext: [{ id: 'a', title: '会议纪要', revision: 3, content: '不应展示资料全文' }],
+      priorDelegations: [{ status: 'cancelled' as const, botName: '校对助手' }],
+      responseTruncated: true as const,
+    };
+    const html = show(checked);
+    expect(html).toContain('会议纪要');
+    expect(html).toContain('href="https://example.org/actual"');
+    expect(html).not.toContain('不应展示资料全文');
+    expect(html).toContain('回复未完整生成');
+    expect(html).toContain('交办材料有截断');
+    expect(html).toContain('校对助手未完成');
+    expect(html).not.toContain('仅停止「核对助手」');
+  });
+
+  it('keeps refused work visible when the lead still gave a final reply, without showing internal errors', () => {
+    const html = render([], [], { chat: {
+      bot, messages: [{ ...message('asked', bot.createdAt), taskId: parent.taskId }],
+      tasks: [{
+        ...parent, status: 'succeeded',
+        plannedDelegations: [receipt, { botId: 'other', botName: '纪要助手' }],
+        delegationRefusals: [{ botId: 'other', reason: 'INTERNAL_PROVIDER_DETAIL' }],
+      }],
+      delegatedTasks: [{ ...child, status: 'succeeded', response: '已有结果' }],
+    } });
+    expect(html).toContain('未能交办');
+    expect(html).toContain('纪要助手');
+    expect(html).not.toContain('INTERNAL_PROVIDER_DETAIL');
+    expect(html).not.toContain('停止整项任务');
+  });
+});
+
 describe('chat day labels', () => {
   it('names today, yesterday and older days by the Shanghai calendar day', () => {
     expect(dayLabel('2026-10-17T00:30:00+08:00', NOW)).toBe('今天');
