@@ -103,6 +103,52 @@ try {
   assert.equal(await button('应用修改').isDisabled(), true);
   await button('取消').click();
   assert.equal((await chat()).tasks.some(t => t.steerFrom === stale.taskId), false);
+
+  // Two devices start editing the same revision. Hold both real POSTs until the second one also left its page.
+  const racing = await send('暂缓整理两个窗口的例会');
+  const peer = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+  peer.on('pageerror', error => errors.push(error.message));
+  peer.setDefaultTimeout(12_000);
+  await peer.addInitScript(id => {
+    localStorage.setItem('dailybot.onboarding.completed', 'true');
+    localStorage.setItem('dailybot.selected', id);
+  }, seed.meeting);
+  await peer.goto(base);
+  const windows = [page, peer];
+  const drafts = ['只保留周四', '只保留周五'];
+  const path = '/tasks/' + racing.taskId + '/steer';
+  const barrier = Promise.withResolvers();
+  let arrivals = 0;
+  const responses = await Promise.all(windows.map(async (view, i) => {
+    const card = view.locator('.running-task-card').filter({ hasText: racing.prompt });
+    await card.getByRole('button', { name: '改这次' }).click();
+    const modal = view.getByRole('dialog', { name: '改这次' });
+    await modal.locator('textarea').fill(drafts[i]);
+    await view.route('**' + path, async route => {
+      if (++arrivals === windows.length) barrier.resolve();
+      await barrier.promise;
+      await route.continue();
+    }, { times: 1 });
+    const response = view.waitForResponse(r => r.url().endsWith(path));
+    await modal.getByRole('button', { name: '应用修改' }).click();
+    return response;
+  }));
+  const codes = responses.map(r => r.status());
+  assert.deepEqual(codes.toSorted(), [202, 409]);
+  const winner = codes.indexOf(202);
+  const successor = await responses[winner].json();
+  const conflict = windows[1 - winner].getByRole('dialog', { name: '改这次' });
+  await conflict.getByText(/原任务已结束或状态已变/).waitFor();
+  assert.equal(await conflict.locator('textarea').inputValue(), drafts[1 - winner]);
+  await conflict.getByRole('button', { name: '取消' }).click();
+  await release(racing);
+  await finished(successor.taskId);
+  for (const view of windows) await view.locator('#task-message-' + successor.taskId + '-assistant').waitFor();
+  const records = await chat();
+  assert.equal(records.tasks.filter(t => t.steerFrom === racing.taskId).length, 1);
+  assert.equal(records.messages.filter(m => [racing.taskId, successor.taskId].includes(m.taskId) && m.role === 'assistant').length, 1);
+  assert.equal(records.messages.find(m => m.taskId === successor.taskId && m.role === 'user').content, drafts[winner]);
+  await peer.close();
   assert.deepEqual(errors, []);
   writeFileSync(join(out, 'steer.json'), JSON.stringify({ simulated: true, replies: replies.length, errors }));
 } catch (error) {
