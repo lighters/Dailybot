@@ -29,7 +29,8 @@ const chat = () => read(url + '/chat');
 const finished = id => until(async () => (await read('/api/tasks/' + id)).status === 'succeeded');
 assert.equal((await read('/api/status')).mode, 'simulation');
 const browser = await chromium.launch({ executablePath: process.env.DAILYBOT_E2E_CHROME });
-const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+const session = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+const page = await session.newPage();
 const compose = page.locator('#chat-composer');
 const button = name => page.getByRole('button', { name, exact: true });
 const send = async text => {
@@ -98,11 +99,58 @@ try {
   await dialog.locator('textarea').fill('只保留第一段');
   await release(stale);
   await finished(stale.taskId);
-  await dialog.getByText(/原任务已结束或状态已变/).waitFor();
+  await dialog.getByText(/原稿已完成/).waitFor();
   assert.equal(await dialog.locator('textarea').inputValue(), '只保留第一段');
+  const initial = await chat();
+  const reply = initial.messages.find(m => m.taskId === stale.taskId && m.role === 'assistant');
+  assert(reply);
+  const resume = button('从原稿继续');
+  await resume.waitFor({ timeout: 3500 });
+  assert.equal(await dialog.getByRole('button', { name: '应用修改', disabled: false }).count(), 0);
+  await page.screenshot({ path: join(out, 'steer-finished.png') });
+  // A second tab can fill the same local draft after the button appeared. Never overwrite that draft.
+  const writer = await session.newPage();
+  writer.setDefaultTimeout(12_000);
+  await writer.goto(base);
+  await writer.locator('.bot-heading').filter({ hasText: '会议助手' }).waitFor();
+  await writer.locator('#chat-composer').fill('在另一个窗口输入的草稿');
+  await resume.click();
+  await dialog.getByText(/聊天草稿已变化/).waitFor();
+  const stored = () => writer.evaluate(id => localStorage.getItem('dailybot.draft.' + id), seed.meeting);
+  assert.equal(await stored(), '在另一个窗口输入的草稿');
+  assert.equal(await dialog.locator('textarea').inputValue(), '只保留第一段');
+  await writer.locator('#chat-composer').fill('');
+  await writer.close();
+  await resume.click();
+  await dialog.waitFor({ state: 'detached' });
+  assert.equal(await compose.inputValue(), '只保留第一段');
+  assert.equal((await chat()).tasks.length, initial.tasks.length);
+  const revised = page.waitForRequest(req => req.url().endsWith(url + '/messages') && req.method() === 'POST');
+  await page.locator('.composer-bottom > button').click();
+  const revision = await revised;
+  const body = revision.postDataJSON();
+  assert.equal(body.content, '只保留第一段');
+  if (body.revisionOf) {
+    const results = await read(url + '/details');
+    assert(results.deliverables.some(d => d.taskId === stale.taskId && d.id === body.revisionOf));
+  } else assert.equal(body.quoteMessageId, reply.id);
+  const sent = await revision.response();
+  assert.equal(sent.status(), 202);
+  await finished((await sent.json()).taskId);
+  assert.equal((await chat()).tasks.some(t => t.steerFrom === stale.taskId), false);
+
+  const occupied = await send('暂缓准备年度简报');
+  await compose.fill('另一件事的原有草稿');
+  await page.locator('.running-task-card').filter({ hasText: occupied.prompt }).getByRole('button', { name: '改这次' }).click();
+  await dialog.locator('textarea').fill('补充进度');
+  await release(occupied);
+  await finished(occupied.taskId);
+  await dialog.getByText(/原任务已结束或状态已变/).waitFor();
+  assert.equal(await resume.count(), 0);
   assert.equal(await button('应用修改').isDisabled(), true);
   await button('取消').click();
-  assert.equal((await chat()).tasks.some(t => t.steerFrom === stale.taskId), false);
+  assert.equal(await compose.inputValue(), '另一件事的原有草稿');
+  assert.equal((await chat()).tasks.some(t => t.steerFrom === occupied.taskId), false);
 
   // Two devices start editing the same revision. Hold both real POSTs until the second one also left its page.
   const racing = await send('暂缓整理两个窗口的例会');

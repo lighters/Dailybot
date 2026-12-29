@@ -134,6 +134,7 @@ export type ChatMessagesProps = {
   onCancelTask: (taskId: string) => void;
   onNewTask?: () => void;
   onSteered?: () => Promise<void> | void;
+  onContinueFinished?: (task: TaskRecord, message: ChatMessage, text: string) => boolean;
   onConfirmProposal: (proposalId: string, editedText?: string) => Promise<void>;
   onDismissProposal: (proposalId: string) => Promise<void>;
   /** A question card was answered or skipped; the chat reloads to show the follow-up. */
@@ -866,6 +867,13 @@ export function ChatMessages(props: ChatMessagesProps) {
   const orphanDigests = tasks.filter(task => task.digest?.length && !task.messageRecalledAt
     && (task.status === 'failed' || task.status === 'cancelled') && !index.replies.has(task.taskId));
   const running = chat.tasks.filter(t => ['queued', 'running'].includes(t.status));
+  const editing = target?.botId === bot.botId ? index.tasks.get(target.taskId) : undefined;
+  const reply = editing && index.replies.get(editing.taskId);
+  const continueFinished = props.onContinueFinished;
+  const followUp = continueFinished && editing?.status === 'succeeded' && editing.revision === target?.revision
+    && !editing.messageRecalledAt && !editing.supersededBy && !editing.actionStarted && !editing.responseTruncated
+    && !editing.questionId && !editing.proposalIds?.length && reply && !reply.recalledAt
+    ? (text: string) => continueFinished(editing, reply, text) : undefined;
   const orphanPageTasks = [...index.pagesByTask.keys()].filter(id => !index.replies.has(id));
   const userMessageCount = chat.messages.filter(m => m.role === 'user').length;
   const effectiveAvailability = availabilityFromMode(props.mode ?? '', props.availability);
@@ -941,7 +949,7 @@ export function ChatMessages(props: ChatMessagesProps) {
           partialText={props.deltas[t.taskId]}
         />
       ))}
-      {target && target.botId === bot.botId && <SteerTaskDialog target={target} current={index.tasks.get(target.taskId)}
+      {target && target.botId === bot.botId && <SteerTaskDialog target={target} current={editing} onFollowUp={followUp}
         onClose={() => setTarget(undefined)} onChanged={props.onSteered} />}
     </>
   );

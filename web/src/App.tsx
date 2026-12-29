@@ -1186,6 +1186,20 @@ export function App() {
   }
   // A card's line goes after what is already typed instead of replacing it.
   const addDraft = (value: string) => insertDraft(draft.trim() ? `${draft.trimEnd()}\n${value}` : value);
+  // If the original answer won the race, start a normal, editable follow-up. Never submit it for the user.
+  function continueFinished(task: TaskRecord, message: ChatMessage, text: string) {
+    const saved = readChatDraft(localStorage, selected);
+    if (selectedRef.current !== task.botId || saved.text || saved.noteIds || saved.appSource !== undefined) return false;
+    const result = botDeliverables[task.taskId];
+    if (result && !result.excluded && result.botId === selected && !result.groupId) {
+      reviseFrom(result);
+      insertDraft(text);
+    } else {
+      replyToMessage(message);
+      insertDraft(text, task.appSource);
+    }
+    return true;
+  }
   const unfilled = firstPlaceholder(draft) !== undefined;
   // Quoting is optional context. Editing an existing result inherits its read scope at admission.
   const priorTaskId = revision?.taskId ?? replyTo?.taskId;
@@ -2319,6 +2333,9 @@ export function App() {
             key={`messages:${selected}`}
             onNewTask={() => composerInput.current?.focus()}
             onSteered={refresh}
+            onContinueFinished={current.status === 'active' && !sending && !importing && !contextLoading
+              && !draft && !replyTo && !revision && !activePage && !attachments.length
+              && !selectedNoteIds && appSource === undefined ? continueFinished : undefined}
             onShowEarlier={showEarlier}
             bot={current}
             bots={bots}

@@ -25,11 +25,12 @@ export async function submitCorrection(target: Target, content: string, requestI
 }
 
 /** Lives outside the running card so a late completion while typing cannot silently discard an edit. */
-export function SteerTaskDialog({ target, current, onClose, onChanged }: {
+export function SteerTaskDialog({ target, current, onClose, onChanged, onFollowUp }: {
   target: Target;
   current?: TaskRecord;
   onClose: () => void;
   onChanged?: () => Promise<void> | void;
+  onFollowUp?: (text: string) => boolean;
 }) {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -39,7 +40,7 @@ export function SteerTaskDialog({ target, current, onClose, onChanged }: {
   const form = useModal(busy ? undefined : onClose, { wrapTab: true });
   const title = useId();
   const canApply = current && current.revision === target.revision && canSteer(current);
-  const available = MESSAGE_MAX - (current?.prompt.length ?? 0) - CORRECTION_SEPARATOR.length;
+  const available = onFollowUp ? MESSAGE_MAX : MESSAGE_MAX - (current?.prompt.length ?? 0) - CORRECTION_SEPARATOR.length;
   const tooLong = input.trim().length > available;
   const submit = async () => {
     if (sending.current || !canApply || tooLong || !input.trim()) return;
@@ -68,13 +69,23 @@ export function SteerTaskDialog({ target, current, onClose, onChanged }: {
         </label>
         {busy || canApply
           ? <p>停下原任务，用同一份资料重新处理。仅限读取，不改变计划或长期偏好。</p>
-          : <SettingsNotice error>原任务已结束或状态已变。可以复制上面的修改，回到聊天继续。</SettingsNotice>}
-        {tooLong && canApply && <SettingsNotice error>加上原要求后超过字数限制，请减少 {input.trim().length - available} 字。</SettingsNotice>}
+          : onFollowUp ? <p role="status">原稿已完成。可以把修改带回输入框，核对原稿和资料后再发送。</p>
+            : <SettingsNotice error>原任务已结束或状态已变。可以复制上面的修改，回到聊天继续。</SettingsNotice>}
+        {tooLong && (canApply || onFollowUp) && <SettingsNotice error>
+          {canApply ? '加上原要求后超过字数限制' : '超过字数限制'}，请减少 {input.trim().length - available} 字。
+        </SettingsNotice>}
         {error && <SettingsNotice error>{error}</SettingsNotice>}
         <div className="recall-actions">
           <SettingsButton onClick={onClose} disabled={busy}>取消</SettingsButton>
-          <SettingsButton className="primary" busy={busy} onClick={() => void submit()}
-            disabled={!canApply || tooLong || !input.trim()}>{busy ? '正在提交…' : '应用修改'}</SettingsButton>
+          {onFollowUp && !busy ? (
+            <SettingsButton className="primary" disabled={tooLong || !input.trim()} onClick={() => {
+              if (onFollowUp(input.trim())) onClose();
+              else setError('聊天草稿已变化，未覆盖。请复制修改后回到聊天。');
+            }}>从原稿继续</SettingsButton>
+          ) : (
+            <SettingsButton className="primary" busy={busy} onClick={() => void submit()}
+              disabled={!canApply || tooLong || !input.trim()}>{busy ? '正在提交…' : '应用修改'}</SettingsButton>
+          )}
         </div>
       </section>
     </div>,
