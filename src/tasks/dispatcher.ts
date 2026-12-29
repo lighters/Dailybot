@@ -1,12 +1,12 @@
+import { SchedulerWake } from '../app/scheduler-wake.js';
 import { TaskService } from './service.js';
 import type { TestHooks } from '../runtime/pi-adapter.js';
 import type { RuntimePort } from '../runtime/port.js';
-import { ProductStore } from '../storage/product-store.js';
+import type { ProductStore } from '../storage/product-store.js';
 import type { TaskRecord } from '../contracts/domain.js';
 
 export const RECOVERY_RETRY_BASE_MS = 1000;
 export const RECOVERY_RETRY_MAX_MS = 60000;
-const DISPATCH_INTERVAL_MS = 75;
 const RECOVERY_CONCURRENCY = 1;
 const RECOVERY_MESSAGES = {
   runtime: '执行暂时中断，正在等待恢复重试',
@@ -20,29 +20,48 @@ export class Dispatcher {
   private failures = new Map<string, unknown>();
   private failureListeners = new Set<(id: string, error: unknown) => void>();
   private closing = false;
-  private timer: ReturnType<typeof setInterval>;
+  private wake = new SchedulerWake(() => this.tick());
+  private unsubscribe: () => void;
+  get nextWakeAt() { return this.wake.nextWakeAt; }
   constructor(
     private tasks: TaskService,
     private runtime: RuntimePort,
-    private store: ProductStore,
+    store: ProductStore,
     private hooks: TestHooks,
     private now: () => Date = () => new Date(),
   ) {
-    this.timer = setInterval(() => this.tick(), DISPATCH_INTERVAL_MS);
-    this.timer.unref();
-    this.tick();
+    this.unsubscribe = store.onEvent(events => {
+      // All admissions (including delegated work) persist a queued task with their outbox in one transaction.
+      if (events.some(event => event.type === 'task.updated' && (event.data.status === 'queued' || event.data.status === 'cancelled'))) {
+        this.wake.at();
+      }
+    });
+    try {
+      this.tick();
+    } catch (error) {
+      this.unsubscribe();
+      this.wake.close();
+      throw error;
+    }
   }
   lastTickAt: Date | null = null;
   hasRecoveryFailure(): boolean {
     return this.failures.size > 0;
   }
   tick() {
-    this.lastTickAt = this.now();
     if (this.closing) return;
+    this.lastTickAt = new Date();
+    this.wake.reset();
+    const now = this.now().getTime();
+    let nextRetry = Infinity;
     for (const task of this.tasks.active()) {
       if (task.waitingForStop || task.cancellationPending || this.pending.has(task.taskId) || this.failures.has(task.taskId)) continue;
       if (task.recoveryRetry) {
-        if (Date.parse(task.recoveryRetry.nextAttemptAt) > this.lastTickAt.getTime()) continue;
+        const due = Date.parse(task.recoveryRetry.nextAttemptAt);
+        if (due > now) {
+          nextRetry = Math.min(nextRetry, due);
+          continue;
+        }
         if (this.hasActiveDescendant(task.taskId)) continue;
         const repairing = [...this.recovering].filter(id => !this.hasActiveDescendant(id));
         if (repairing.length >= RECOVERY_CONCURRENCY) continue;
@@ -56,9 +75,12 @@ export class Dispatcher {
       }).finally(() => {
         this.pending.delete(task.taskId);
         this.recovering.delete(task.taskId);
+        // A new backoff may have been persisted, or a parent/other repair may now be runnable.
+        this.wake.at();
       });
       this.pending.set(task.taskId, work);
     }
+    if (Number.isFinite(nextRetry)) this.wake.at(Date.now() + nextRetry - this.now().getTime());
   }
   private hasActiveDescendant(id: string): boolean {
     return this.tasks.children(id).some(child => {
@@ -77,6 +99,7 @@ export class Dispatcher {
       stage = 'projection';
       if (this.closing) return;
       await this.hooks.beforeProjection?.(id);
+      if (this.closing) return;
       task = this.tasks.get(id);
       if (task.status === 'cancelled' || task.cancellationPending) return;
       this.tasks.patch(id, { conversationId: result.conversationId });
@@ -147,9 +170,14 @@ export class Dispatcher {
     this.tasks.settleCancel(id);
     this.failures.delete(id);
   }
-  async close() {
+  /** Stop admissions before the host starts asynchronous connector and model shutdown. */
+  stop() {
     this.closing = true;
-    clearInterval(this.timer);
+    this.unsubscribe();
+    this.wake.close();
+  }
+  async close() {
+    this.stop();
     await this.runtime.close();
     await Promise.allSettled(this.pending.values());
     await Promise.allSettled(this.replacing.values());
