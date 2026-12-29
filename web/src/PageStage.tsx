@@ -7,6 +7,7 @@ import { useFocusReturn } from './modal';
 import { useDismiss } from './popover';
 import { PageGlyph } from './PageCard';
 import { TaskSteps } from './TaskSteps';
+import { MeetingEvidence } from './MeetingEvidence';
 import './page.css';
 
 export interface PageStageProps {
@@ -127,6 +128,8 @@ export function PageStage({ detail, onClose, onExport, onReview }: PageStageProp
                 taskId: deliverable.taskId, appSource: detail.appSource, appSourceReceipt: detail.appSourceReceipt,
               }} steps={detail.appReadSteps}/>
             </aside>}
+          {detail.meetingEvidence &&
+            <MeetingEvidence taskId={deliverable.taskId} botId={deliverable.botId} online={!!detail.appSource} />}
           <MessageContent content={body} documentId={documentId} showContents={false} />
         </article>
         </div>

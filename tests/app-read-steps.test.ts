@@ -102,3 +102,13 @@ test.each([
   expect(show([step('one', { status: 'empty' })])).not.toContain('检查连接');
   expect(show([step('one', read)])).not.toContain('检查连接');
 });
+
+test('a live WeCom document link distinguishes the current copy from the version read for the task', () => {
+  const html = render([step('one', {
+    status: 'read', target: '文档', url: 'https://doc.weixin.qq.com/doc/W1',
+  })], {
+    appSource: { connectorId: 'wecom', revision: 1, resource: 'page:W1' },
+    appSourceReceipt: { service: '企业微信', title: '例会', wecomPage: 'doc' },
+  });
+  expect(html).toContain('打开文档（当前版）');
+});

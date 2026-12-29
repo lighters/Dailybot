@@ -27,7 +27,7 @@ const searchUnavailableMessage = (titles: string[]): string =>
  * when both its revision and its content hash match; anything else would pass newer text off under the
  * old revision label.
  */
-function frozenVersion(store: ProductStore, item: SnapshotItem): FrozenVersion {
+export function frozenVersion(store: ProductStore, item: SnapshotItem): FrozenVersion {
   const rev = store.get<LibraryRevisionRecord>('bot-library-rev', `${item.noteId}:${item.revision}`);
   const archived = rev !== undefined && (item.contentHash === undefined || contentHash(rev.content) === item.contentHash);
   if (rev && archived) return { status: 'available', title: rev.title, content: rev.content };
@@ -49,7 +49,8 @@ export function createLibraryTools(options: {
   const librarySearch = defineTool({
     name: 'library_search',
     description:
-      '在当前任务冻结的资料快照中检索相关片段，返回匹配分数和摘要。',
+      '检索本任务冻结的资料。结果含版本、命中位置和原文片段。用 noteId 和 offset 调用 library_read 可从该处继续读。' +
+      'alsoCheck 是同词的其他出处，请并列核对。排名不代表版本先后，冲突或缺失的结论标待核。',
     replay: 'safe',
     parameters: Type.Object({
       query: Type.String({

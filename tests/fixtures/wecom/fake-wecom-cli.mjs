@@ -63,7 +63,7 @@ function printSaved({ saves, ...response }) {
 const response = scenario.responses?.[command];
 const override = command === 'disk files list' && response?.byCursor
   ? response.byCursor[body?.cursor ?? ''] ?? { errcode: -1 }
-  : response;
+  : command === 'doc contents get' && response?.byDoc ? response.byDoc[body?.docid] ?? { errcode: -1 } : response;
 if (command.startsWith('auth init')) authInit();
 else if (override?.saves) printSaved(override);
 else if (override?.hang) setInterval(() => undefined, 1000);

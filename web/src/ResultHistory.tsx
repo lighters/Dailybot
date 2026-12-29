@@ -6,6 +6,8 @@ import type { PageDetail } from '../../src/contracts/pages';
 import { api, ApiError } from './api';
 import { coalesced, subscribeProductEvents } from './events';
 import { ResultChanges } from './ResultChanges';
+import { canCheckMeeting } from '../../src/contracts/meeting-evidence';
+import { MeetingEvidence } from './MeetingEvidence';
 import { PeriodChanges, readDelivery, type Edition } from './PeriodChanges';
 import { versionLabels } from './ResultsPanel';
 import { shanghaiTime } from './shanghai-time';
@@ -293,6 +295,8 @@ function HistoryPage({ result, onBack, onOpen, onOpenPeriod, restorePrevious, on
           {!comparingPeriods && comparisonError && <p role="alert">{comparisonError}</p>}
           {!comparingPeriods && comparisonId && !comparison && !comparisonError && <p role="status">正在读取对比版本…</p>}
           {comparison && <ResultChanges before={comparison.response} after={current.response} />}
+          {currentTask && canCheckMeeting(currentTask, current.response) &&
+            <MeetingEvidence taskId={selected.taskId} botId={selected.botId} online={!!currentTask.appSource} />}
           <div className="task-artifact-actions">
             <CopyResultButton text={current.response} />
             <SettingsButton type="button" disabled={busy} onClick={() => void save(selected.excluded !== false)}>

@@ -22,6 +22,8 @@ export interface PageDetail {
   appSourceReceipt?: AppSourceReceipt;
   /** Read evidence for this edition's task only. Never part of the document or its export. */
   appReadSteps?: TaskStep[];
+  /** Controls only the review button. The host revalidates access on each request. */
+  meetingEvidence?: true;
   content: string;
   simulated: boolean | null;
   /** Older detail responses kept this flag only on the deliverable. */

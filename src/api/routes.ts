@@ -17,6 +17,8 @@ import type { ModelPreference } from '../models/routing/policy.js';
 import { ENTERPRISE_CODE_MAX } from '../models/enterprise.js';
 import { registerGroupRoutes } from './group-routes.js';
 import { checkAppRead } from './read-check.js';
+import { registerMeetingEvidence } from './meeting-evidence.js';
+import { canCheckMeeting } from '../contracts/meeting-evidence.js';
 import { botResponsibility } from '../bots/responsibility.js';
 import { BOT_RESPONSIBILITY_SCHEMA } from '../contracts/bot-responsibility.js';
 import { pendingItems } from '../tasks/pending.js';
@@ -915,6 +917,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     if (task.botSnapshot.ownerId !== owner) throw new AppError('成果不属于当前工作区', 403);
     return task;
   };
+  registerMeetingEvidence(server, app, ownedTask);
   // The owner is read once per request: a list checks every candidate result against it.
   const visibleDeliverable = (owner: string | undefined, facts?: Map<string, PageFacts>) => (deliverable: Deliverable) => {
     try {
@@ -953,6 +956,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
   server.get<{ Params: { id: string } }>('/api/pages/:id', async request => {
     const detail = app.pages.read(request.params.id);
     const task = ownedTask(detail.deliverable.taskId);
+    if (canCheckMeeting(task, detail.content)) detail.meetingEvidence = true;
     if (detail.appSource) {
       const steps = app.store.chatSteps(task.botId, [task.taskId]).filter(step => step.appRead);
       if (steps.length) return { ...detail, appReadSteps: steps };
