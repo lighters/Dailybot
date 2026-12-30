@@ -106,9 +106,11 @@ export function SearchSettingsView(props: SearchSettingsViewProps) {
   // One note about the last failure: the user's own key is the more useful thing to point at.
   const failureNote = state?.failing?.includes('user')
     ? USER_KEY_FAILED
-    : state?.lastOutcome?.state === 'failed'
-      ? LAST_SEARCH_FAILED
-      : undefined;
+    : state?.lastOutcome?.reason === 'rate_limit' && state.failing?.includes('exa')
+      ? 'Exa 公共搜索已限流，稍后可重试。也可以连接其他搜索服务。'
+      : state?.lastOutcome?.state === 'failed'
+        ? LAST_SEARCH_FAILED
+        : undefined;
   return (
     <section className="settings-group">
       <h3>联网搜索</h3>

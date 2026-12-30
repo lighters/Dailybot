@@ -52,9 +52,12 @@ pnpm e2e e2e-memory-editor.mjs e2e-memory-retry.mjs e2e-result-reuse.mjs e2e-ret
 ```sh
 pnpm e2e e2e-market-start.mjs e2e-market-touch.mjs e2e-plugin-market.mjs e2e-guided-task.mjs --keep
 pnpm e2e e2e-app-sources.mjs e2e-work-links.mjs e2e-read-check.mjs --keep
+pnpm e2e e2e-work-material.mjs e2e-meeting-evidence.mjs --keep
 pnpm e2e e2e-plan-source.mjs e2e-issue-watch.mjs e2e-market-native.mjs --keep
 pnpm e2e e2e-web-assets.mjs e2e-chat-steps.mjs --keep
 ```
+
+应用资料脚本还会延迟加载助手列表，检查草稿不会写入错误会话。公开资料脚本覆盖按需读取、选节、重试、取消、草稿切换和跨次对照。隔离测试与[真实资源及模型评测](../../docs/operations/2026-12-30-public-work-acceptance.md)分开记录。
 
 | 场景 | 要在真实入口核对的行为 |
 | --- | --- |

@@ -81,7 +81,7 @@ export function feishuLink(input: string): WorkLink | undefined {
 const PREFIX = /(?:[\p{Script=Han}]:?|[\s，。！？：；、（【「『〈《“‘"'`*<([,;!])$/u;
 const BOUNDARY = /[\s，。！？：；、（）【】「」『』〈〉《》“”‘’"'`<>\])]/u;
 
-function singleLink(text: string) {
+export function singleLink(text: string) {
   if (text.length > MESSAGE_MAX) return;
   const start = text.indexOf('https://');
   if (start < 0 || text.indexOf('//') !== start + 6 || text.indexOf('//', start + 8) !== -1) return;

@@ -5,7 +5,7 @@ import {
 import type { ListedDelegation } from '../../src/tasks/delegation-report';
 import { Icon } from './icons';
 import { avatarColor } from './avatar-color';
-import { DelegationReport, shortReport } from './DelegationReport';
+import { DelegationReport, shortReport, unverifiedWebRequest } from './DelegationReport';
 import { recoveryStatusText } from './task-outcome';
 
 export function eligibleDelegationBots(main: BotDefinition, bots: BotDefinition[]): BotDefinition[] {
@@ -19,7 +19,7 @@ export function delegationMessage(botName: string, objective: string): string {
 }
 
 /** One card per assistant: its own state; only the last card mentions the main assistant's summary. */
-export function delegationProgress(parent: TaskRecord, child?: TaskRecord, last = true): string {
+export function delegationProgress(parent: TaskRecord, child?: ListedDelegation, last = true): string {
   if (!child)
     return parent.status === 'cancelled'
       ? '已取消'
@@ -30,6 +30,7 @@ export function delegationProgress(parent: TaskRecord, child?: TaskRecord, last 
   if (child.status === 'cancelled') return '已取消';
   if (child.status === 'failed') return '没有完成，可打开它的聊天查看';
   if (child.status === 'succeeded') {
+    if (unverifiedWebRequest(child)) return '已回复 · 网页待核';
     if (parent.status === 'failed' || parent.status === 'cancelled') return '已完成，成果已保存';
     const parentRecovery = last ? recoveryStatusText(parent) : undefined;
     if (parentRecovery) return `已完成 · ${parentRecovery}`;

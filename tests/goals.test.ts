@@ -278,6 +278,20 @@ test('only the assistant\'s own chat gets the goal tool, and the model is told a
   expect(text).toContain('点“创建目标”后');
 });
 
+test('recurring deliverables with an end condition are not an implicit request for a timed job', async () => {
+  const application = await open();
+  const bot = research(application);
+  const question = '持续跟进竞品，每周一页纸，到年底为止';
+  const task = application.tasks.send(bot.botId, question, 'ongoing');
+  const prompt = buildConversationInstructions({
+    task, live: true, allowedCreate: false, allowedRoutine: true, allowedDelegate: false,
+    toolNames: ['manage_routine', 'propose_goal', 'ask_user'],
+  });
+  expect(prompt).toContain('只调用 propose_goal');
+  expect(prompt).toContain('保留相对截止条件');
+  expect(prompt).toContain('明确要求定时');
+});
+
 test('over HTTP goals are listed and acted on with their revision', async () => {
   const application = await open();
   const bot = research(application);

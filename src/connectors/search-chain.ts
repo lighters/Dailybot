@@ -9,6 +9,7 @@ export interface SearchOutcome {
   state: 'ok' | 'failed';
   provider: ChainProviderId;
   at: string;
+  reason?: 'rate_limit';
 }
 
 const BUILTIN_SEARCH_TIMEOUT_MS = 10_000;
@@ -21,6 +22,7 @@ const UNREACHABLE =
   '现在无法联网搜索：没有连接 MiniMax 或智谱模型账号，Exa 公共搜索也连不上。' +
   '可以在设置 → 连接里连接 MiniMax 或智谱模型账号，或者确认这台电脑能访问外网。';
 const ALL_FAILED = '搜索服务暂时都不可用，请稍后再试。';
+const EXA_LIMIT = 'Exa 公共搜索已限流，请稍后再试。也可以在设置 → 联网搜索里连接其他搜索服务。';
 // WebSearchService's status codes for a rejected key, an exhausted quota and an empty balance.
 const USER_FIXABLE: readonly number[] = [400, 402, 429];
 
@@ -89,6 +91,7 @@ function parseZhipu(body: unknown): SearchHit[] {
 
 /** Exa answers MCP over SSE or plain JSON; its one text block lists records split by `---`. */
 async function parseExa(response: Response): Promise<SearchHit[]> {
+  if (response.status === 429) throw new AppError(EXA_LIMIT, 429);
   if (!response.ok) throw new ProviderFailure();
   const raw = await response.text();
   const dataLine = raw.split('\n').find(line => line.startsWith('data:'));
@@ -99,6 +102,8 @@ async function parseExa(response: Response): Promise<SearchHit[]> {
     throw new ProviderFailure();
   }
   const result = isRecord(message) && isRecord(message.result) ? message.result : undefined;
+  // The public MCP endpoint also signals throttling inside a successful SSE response.
+  if (isRecord(result?._meta) && result._meta['ai.exa/rateLimited'] === true) throw new AppError(EXA_LIMIT, 429);
   if (!result || result.isError === true || !Array.isArray(result.content)) throw new ProviderFailure();
   const text = result.content
     .map(part => (isRecord(part) && typeof part.text === 'string' ? part.text : ''))
@@ -121,7 +126,7 @@ export class SearchChain implements SearchProvider {
   readonly id = 'chain';
   private readonly fetcher: SearchFetch;
   private readonly now: () => number;
-  private readonly failedAt = new Map<ChainProviderId, number>();
+  private readonly failures = new Map<ChainProviderId, { at: number; reason?: SearchOutcome['reason'] }>();
   private outcome: SearchOutcome | undefined;
   private userRevision = 0;
 
@@ -165,18 +170,22 @@ export class SearchChain implements SearchProvider {
     return { provider: 'exa', name: NAMES.exa };
   }
 
-  async search(query: string, options: { limit: number; signal?: AbortSignal }): Promise<SearchHit[]> {
+  async search(query: string, options: Parameters<SearchProvider['search']>[1]): Promise<SearchHit[]> {
     this.syncUser();
-    const revision = this.userRevision;
     const usable = await this.usable();
+    this.syncUser();
     // The user's own key problem (rejected or out of quota) is the one thing the user can fix, so it wins over the
     // generic message when nothing else answers either.
     let userProblem: AppError | undefined;
     for (const provider of usable) {
       if (this.coolingDown(provider)) continue;
+      const revision = this.deps.user.revision();
+      const source = provider === 'user' ? this.deps.user.describe().current?.provider : provider;
       try {
         const hits = await this.run(provider, query, options);
-        this.record('ok', provider);
+        if (provider !== 'user' || this.deps.user.revision() === revision) this.record('ok', provider);
+        // This request's provider, independent of searches running in other conversations.
+        if (source) options.onProvider?.(source);
         return hits.slice(0, options.limit);
       } catch (error) {
         if (options.signal?.aborted) throw new AppError(FAILED, 502);
@@ -185,11 +194,12 @@ export class SearchChain implements SearchProvider {
         if (provider === 'user' && error instanceof AppError && USER_FIXABLE.includes(error.statusCode)) {
           userProblem = error;
         }
-        this.record('failed', provider);
-        this.failedAt.set(provider, this.now());
+        const reason = provider === 'exa' && error instanceof AppError && error.statusCode === 429 ? 'rate_limit' : undefined;
+        this.record('failed', provider, reason);
       }
     }
     if (userProblem) throw userProblem;
+    if (this.failures.get('exa')?.reason === 'rate_limit') throw new AppError(EXA_LIMIT, 429, 'exa_rate_limit');
     throw new AppError(usable.length === 1 ? UNREACHABLE : ALL_FAILED, 502);
   }
 
@@ -198,16 +208,19 @@ export class SearchChain implements SearchProvider {
     const revision = this.deps.user.revision();
     if (revision === this.userRevision) return;
     this.userRevision = revision;
-    this.failedAt.delete('user');
+    this.failures.delete('user');
     this.outcome = undefined;
   }
 
-  private record(state: SearchOutcome['state'], provider: ChainProviderId): void {
-    this.outcome = { state, provider, at: new Date(this.now()).toISOString() };
+  private record(state: SearchOutcome['state'], provider: ChainProviderId, reason?: SearchOutcome['reason']): void {
+    const at = this.now();
+    if (state === 'failed') this.failures.set(provider, { at, reason });
+    else this.failures.delete(provider);
+    this.outcome = { state, provider, at: new Date(at).toISOString(), ...(reason ? { reason } : {}) };
   }
 
   private coolingDown(provider: ChainProviderId): boolean {
-    const at = this.failedAt.get(provider);
+    const at = this.failures.get(provider)?.at;
     return at !== undefined && this.now() - at < SEARCH_PROVIDER_COOLDOWN_MS;
   }
 

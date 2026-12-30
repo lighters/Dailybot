@@ -5,6 +5,7 @@ import { ConnectorError } from '../connectors/framework/contract.js';
 import { APP_SOURCE_CHANGED, distinctTitles } from '../contracts/app-source.js';
 import { AppError, type LibraryRevisionRecord, type TaskRecord } from '../contracts/domain.js';
 import { LIBRARY_DOCUMENT_CHARACTERS } from '../contracts/library-context.js';
+import { materialScope } from '../contracts/work-material.js';
 import {
   canCheckMeeting, FEEDBACK_LABELS, MEETING_REASON_LIMIT,
   type MeetingComparison, type MeetingFeedback, type MeetingReview, type MeetingSource,
@@ -46,11 +47,35 @@ function localMaterials(app: Application, task: TaskRecord): Material[] {
     if (!note.attachment && live?.botId !== task.botId) return missing;
     const frozen = frozenVersion(app.store, item);
     if (frozen.status !== 'available' || frozen.title !== note.title) return missing;
-    const cut = note.truncated || item.length >= LIBRARY_DOCUMENT_CHARACTERS
+    const scope = materialScope(frozen.content);
+    if (scope) source.scope = scope.scope;
+    const cut = scope?.partial || note.truncated || item.length >= LIBRARY_DOCUMENT_CHARACTERS
       || (live?.revision === item.revision && live.document?.truncated);
     source.state = cut ? 'partial' : 'exact';
     return { source, content: frozen.content };
   });
+}
+
+/** Only a previous standalone meeting attachment, never a connected document, group, or another assistant's files. */
+function attachmentComparison(app: Application, task: TaskRecord, compareTaskId?: string) {
+  const choices: MeetingComparison['choices'] = [];
+  let previous: MeetingReview | undefined;
+  if (task.libraryContext?.some(note => note.attachment)) {
+    for (const prior of app.store.earlierChatsWithFiles(task.botId, task.createdAt)) {
+      if (prior.createdAt >= task.createdAt || prior.botId !== task.botId || prior.appSource || prior.origin !== 'chat'
+        || prior.botSnapshot.ownerId !== task.botSnapshot.ownerId || !canCheckMeeting(prior)) continue;
+      const files = prior.libraryContext?.filter(note => note.attachment);
+      if (files?.length !== 1) continue;
+      const [material] = localMaterials(app, { ...prior, libraryContext: files });
+      if (material.source.state === 'unavailable') continue;
+      const { title, revision, readAt } = material.source;
+      choices.push({ taskId: prior.taskId, title, revision, readAt });
+      if (prior.taskId === compareTaskId) previous = review(bodyFor(app, prior), [material]);
+      if (choices.length === 30) break;
+    }
+  }
+  if (compareTaskId && !previous) throw new AppError('对照资料已不可用，请重新选择。', 409);
+  return { choices, previous };
 }
 
 /** Recheck the task, owner and live binding before and after I/O, including when a second document took longer. */
@@ -110,10 +135,13 @@ async function inspect(
   }
   const denied = () => new AppError('对照资料已不可用，请重新选择。', 409);
   const read = app.store.get<DocumentRead>(MEETING_READ, task.taskId);
-  if (!task.appSource || !read) {
+  if (!task.appSource) {
+    return { ...review(body, localMaterials(app, task)), ...attachmentComparison(app, task, compareTaskId), feedback };
+  }
+  if (!read) {
     if (compareTaskId) throw denied();
-    if (task.appSource) app.tasks.freezeConnectorContext(task.botId, task.appSource);
-    return { ...review(body, task.appSource ? [] : localMaterials(app, task)), choices: [], feedback };
+    app.tasks.freezeConnectorContext(task.botId, task.appSource);
+    return { ...review(body, []), choices: [], feedback };
   }
   authorized(app, task, read);
   const original = task.appSource;

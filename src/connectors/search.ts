@@ -10,7 +10,7 @@ export interface SearchProvider {
   available?(): boolean;
   search(
     query: string,
-    options: { limit: number; signal?: AbortSignal }
+    options: { limit: number; signal?: AbortSignal; onProvider?: (provider: string) => void }
   ): Promise<SearchHit[]>;
 }
 

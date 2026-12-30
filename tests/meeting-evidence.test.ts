@@ -10,6 +10,8 @@ import { feishuPlugin } from '../src/connectors/plugins/feishu/index.js';
 import { wecomCliPlugin } from '../src/connectors/plugins/wecom/index.js';
 import type { AppSource } from '../src/contracts/app-source.js';
 import type { MeetingComparison } from '../src/contracts/meeting-evidence.js';
+import { workMaterial } from '../src/contracts/work-material.js';
+import { workLink } from '../src/contracts/work-link.js';
 import { APP_ID, APP_SECRET, DOC_ID, FakeFeishu, WIKI_DOC_ID } from './fixtures/fake-feishu.js';
 
 const action = '## 例会纪要\n- 行动项：清单｜负责人：小禾｜期限：周四';
@@ -203,6 +205,64 @@ it('refuses a recalled or different assistant’s task and discards a late respo
   const response = await inspect(task);
   expect(response.statusCode).toBe(409);
   expect(response.body).not.toContain(quote);
+});
+
+async function useAttachment(id: string, content: string, reply = action, owner = botId, prompt = '请整理周会行动项') {
+  const file = await app.library.attach(owner, { requestId: id, fileName: id + '.txt', content });
+  model.appendResponses([fauxAssistantMessage(reply)]);
+  const task = app.tasks.send(owner, prompt, id, { attachmentIds: [file.id], noteIds: [] });
+  await app.waitForTask(task.taskId);
+  expect(app.tasks.get(task.taskId).status).toBe('succeeded');
+  return { taskId: task.taskId, fileId: file.id };
+}
+
+it('compares just a chosen earlier meeting attachment in the same chat and rechecks its archived version', async () => {
+  const prior = await useAttachment('上周', old, action.replace('周四', '周三'));
+  const other = app.bots.create({ name: '别的助手' }, 'other-chat').bot;
+  const cross = await useAttachment('其他周会', quote, action, other.botId);
+  const unrelated = await useAttachment('书单', quote, '书单', botId, '总结这份书单');
+  const current = await useAttachment('这周', quote);
+  const future = await useAttachment('下周', quote);
+  // Long follow-up conversations after the current meeting must not push a usable earlier record out of view.
+  for (let i = 0; i < 33; i++) {
+    const id = 'later-' + i;
+    app.store.put('task', id, { ...app.tasks.get(future.taskId), taskId: id, libraryContext: [], prompt: '打个招呼' });
+  }
+  const initial = await review(current.taskId);
+  expect(initial.choices).toMatchObject([{ title: '上周.txt', taskId: prior.taskId }]);
+  expect(initial.previous).toBeUndefined();
+  const result = await review(current.taskId, prior.taskId);
+  expect(result.rows[0].quotes[0].text).toBe(quote);
+  expect(result.previous?.rows[0]).toMatchObject({ match: matched, quotes: [{ text: old }] });
+  for (const wrong of [cross, unrelated, current, future]) {
+    expect((await inspect(current.taskId, wrong.taskId)).statusCode).toBe(409);
+  }
+  app.store.remove('bot-library-rev', prior.fileId + ':1');
+  expect((await inspect(current.taskId, prior.taskId)).statusCode).toBe(409);
+  expect((await review(current.taskId)).choices).toEqual([]);
+});
+
+it('keeps manual, guest and truncated attachments pending even when an excerpt matches word for word', async () => {
+  const link = workLink('https://team.feishu.cn/docx/' + 'D'.repeat(27))!;
+  const guest = workMaterial(link, '访客', {
+    title: '评审安排', body: quote, url: link.url, guest: true, capturedAt: new Date().toISOString(), truncated: true,
+  });
+  const supplied = workMaterial(link, '摘录', quote);
+  const pr = workLink('https://gitee.com/acme/repo/pulls/123')!;
+  const record = {
+    title: '评审', body: quote, url: pr.url, state: 'merged', capturedAt: new Date().toISOString(), truncated: false,
+  };
+  for (const [label, content] of [['手动摘录', supplied.content], ['访客摘录', guest.content],
+    ['公开快照', workMaterial(pr, '片段', { ...record, truncated: true }).content]]) {
+    const file = await useAttachment(label, content);
+    const result = await review(file.taskId);
+    expect(result.sources[0]).toMatchObject({ state: 'partial', service: '附件', scope: label });
+    expect(result.rows[0]).toMatchObject({ match: pending, quotes: [{ text: quote }] });
+  }
+  const snapshot = await useAttachment('完整描述', workMaterial(pr, '标题', record).content);
+  const result = await review(snapshot.taskId);
+  expect(result.sources[0]).toMatchObject({ scope: '公开快照', state: 'exact', service: '附件' });
+  expect(result.rows[0].match).toEqual(matched);
 });
 
 it('matches frozen local versions, retaining same-title conflicts and blocking deleted or rewritten materials', async () => {

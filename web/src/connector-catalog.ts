@@ -5,6 +5,7 @@ import { api, ApiError } from './api';
 export interface ConnectorCatalog {
   connectors: ConnectorCatalogEntry[];
   grants: Record<string, GrantedResources>;
+  guestReader?: true;
 }
 
 export const EMPTY_GRANT: GrantedResources = { resources: [], titles: {}, writable: [] };

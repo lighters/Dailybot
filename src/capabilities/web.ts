@@ -5,7 +5,9 @@ import type { ProductStore } from '../storage/product-store.js';
 import type { TaskService } from '../tasks/service.js';
 import type { BotService } from '../bots/service.js';
 import type { BotCapabilityService } from '../bots/capabilities.js';
-import { cutPageText, fallbackAddress, fetchPublicPage, PAGE_URL_CHARACTERS, type PublicPage } from '../connectors/web-fetch.js';
+import {
+  cutPageText, fallbackAddress, fetchPublicPage, PAGE_URL_CHARACTERS, scriptShell, type PublicPage,
+} from '../connectors/web-fetch.js';
 import { modelProxy } from '../models/network.js';
 import type { SearchProvider } from '../connectors/search.js';
 import { AppError } from '../contracts/domain.js';
@@ -210,10 +212,15 @@ export class WebCapability implements WebCapabilityPort {
         throw new AppError(`${PAGE_READ_FAILED}${readableFetchError(error)}`, 502);
       }
 
+      const readable = page.status >= 200 && page.status < 300 && page.status !== 204
+        && !!page.text.trim() && !scriptShell(page) && !signal?.aborted;
       this.store.db
         .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
-        .run('succeeded', callId);
-
+        .run(readable ? 'succeeded' : 'failed', callId);
+      if (!readable) {
+        // Direct callers can inspect the failure, but an error page cannot substantiate a digest or delegated answer.
+        return { value: { title: page.title, text: page.text, status: page.status }, evidenceRefs: [] };
+      }
       const hash = createHash('sha256').update(page.text, 'utf8').digest('hex');
       const key = createHash('sha256')
         .update(`${task.taskId}:${page.finalUrl}:${hash}`)
@@ -270,8 +277,9 @@ export class WebCapability implements WebCapabilityPort {
       }
 
       let hits;
+      let provider: string | undefined;
       try {
-        hits = await this.searchProvider.search(query.trim(), { limit: 5, signal });
+        hits = await this.searchProvider.search(query.trim(), { limit: 5, signal, onProvider: id => { provider = id; } });
       } catch (error) {
         this.store.db
           .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
@@ -286,7 +294,7 @@ export class WebCapability implements WebCapabilityPort {
         .run('succeeded', callId);
 
       return {
-        value: { hits },
+        value: { hits, ...(provider ? { provider } : {}) },
         evidenceRefs: [],
       };
     }

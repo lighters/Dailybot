@@ -22,7 +22,10 @@ function Source({ source }: { source: MeetingSource }) {
     <bdi>{source.service} · {source.title}</bdi>
     <span>{source.revision ? 'v' + source.revision : '平台未提供版本'} · {shanghaiTime(source.readAt, true)}
       {local ? ' 冻结' : ' 读取'}</span>
-    {notices[source.state] && <strong>{notices[source.state]}</strong>}
+    {source.scope && <span>文件标注为{source.scope}，仅核对随消息附带的文字。</span>}
+    {source.scope && source.state === 'partial'
+      ? <strong>内容不完整，所有字段待核。</strong>
+      : notices[source.state] && <strong>{notices[source.state]}</strong>}
   </div>;
 }
 
@@ -30,7 +33,11 @@ function Field({ row, prior, name }: { row: MeetingRow; prior?: MeetingRow; name
   const value = row.claim[name];
   const before = prior?.match[name] && prior.claim[name];
   const changed = !!before && row.match[name] && before !== value;
-  const explicitlyChanged = row.quotes.some(quote => (name === 'due' ? /顺延|提前|改为|延期|推迟/u : /改由|接替|改为/u).test(quote.text));
+  const transition = name === 'due' ? /(?:顺延|提前|延期|推迟|改为)(?:至|到)?\s*$/u : /(?:改由|改为|接替者为)\s*$/u;
+  const explicitlyChanged = changed && value && row.quotes.some(quote => {
+    const index = quote.text.lastIndexOf(value);
+    return index > 0 && transition.test(quote.text.slice(0, index));
+  });
   const conflict = changed && !explicitlyChanged;
   const pending = !row.match[name] || conflict;
   const display = changed ? before + (conflict ? ' / ' : ' → ') + value : value;
@@ -51,7 +58,7 @@ function Edition({ review, previous, title }: { review: MeetingReview; previous?
       const before = prior?.length === 1 ? prior[0] : undefined;
       const action = row.claim.kind === 'action';
       const label = <>
-        <bdi>{action ? '行动项' : '决定'} · {row.claim.text}</bdi>
+        <bdi>{action ? '行动项' : row.claim.kind === 'progress' ? '进展' : '决定'} · {row.claim.text}</bdi>
         {(!row.match.text || row.conflict) && <strong>{row.conflict ? '原文有分歧，待核' : '待核'}</strong>}
         {action && <>
           <Field row={row} prior={before} name="owner" />
@@ -197,7 +204,7 @@ function EvidencePanel({ taskId, botId, online }: Props) {
     {open && <section className="meeting-evidence" id={id} ref={panel} aria-label="会议原文核对">
       {error ? <div role="alert">{error} <button type="button" onClick={() => void load()}>重试</button></div>
         : !data ? <span role="status">正在核对版本和原话…</span> : <>
-          {!!data.choices.length && <label>选择对照原文
+          {!!data.choices.length && <label>{online ? '选择对照原文' : '选择之前的会议附件'}
             <select value={previous} onChange={event => void load(event.target.value)}>
               <option value="">仅核对本次</option>
               {data.choices.map(item => <option key={item.taskId} value={item.taskId}>

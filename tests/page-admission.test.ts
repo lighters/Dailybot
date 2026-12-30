@@ -187,12 +187,18 @@ test('group reference enforces scope and author mention without reordering; non-
     content: '修改文档标题', mentions: [reviewer.botId, author.botId], clientRequestId: 'revise', pageReference,
   });
   expect(revised.groupMentions).toEqual([reviewer.botId, author.botId]);
+  expect(pages.canOfferPublication(revised)).toBe(false);
   const review = app.handoffs.admit(revised.taskId, { botId: reviewer.botId, objective: revised.prompt });
+  expect(pages.canOfferPublication(review)).toBe(false);
   expect(review.pageReference).toEqual({ ...revised.pageReference, action: 'read' });
   app.tasks.finish(review.taskId, 'succeeded', '核对完成');
   const writing = app.handoffs.admit(revised.taskId, { botId: author.botId, objective: revised.prompt });
   expect(writing.pageReference).toEqual(revised.pageReference);
+  expect(pages.canOfferPublication(writing)).toBe(true);
+  expect(pages.canOfferPublication({ ...writing, pageReference: { ...writing.pageReference!, groupId: 'other' } })).toBe(false);
   const newest = pages.publish(writing.taskId, { instruction: revised.prompt, title: '新版', content: '群新版' });
+  expect(newest.version).toBe(2);
+  expect(pages.canOfferPublication(writing)).toBe(false);
   app.tasks.finish(writing.taskId, 'failed', undefined, '回复失败');
   const retry = app.tasks.retryReply(writing.taskId, 'group-reply');
   expect(retry.groupId).toBe(group.groupId);

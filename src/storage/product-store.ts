@@ -281,6 +281,19 @@ export class ProductStore {
     return rows.map(row => JSON.parse(row.data) as TaskRecord);
   }
 
+  /** Walk the bot's creation-time index backwards from the selected meeting. Stop once enough usable files are found. */
+  *earlierChatsWithFiles(botId: string, before: string) {
+    const rows = this.db.prepare(`SELECT data FROM records
+      WHERE kind='task' AND bot_id=? AND json_extract(data, '$.createdAt') < ?
+        AND group_id IS NULL AND parent_task_id IS NULL AND status='succeeded'
+        AND json_extract(data, '$.origin')='chat' AND json_extract(data, '$.appSource') IS NULL
+        AND json_extract(data, '$.messageRecalledAt') IS NULL
+        AND EXISTS (SELECT 1 FROM json_each(records.data, '$.libraryContext') note
+                    WHERE json_extract(note.value, '$.attachment') = 1)
+      ORDER BY json_extract(data, '$.createdAt') DESC`).iterate(botId, before);
+    for (const row of rows) yield JSON.parse(row.data as string) as TaskRecord;
+  }
+
   /** Startup backfill only needs successful tasks with no result yet, including replies predating the index. */
   tasksMissingDeliverable(): TaskRecord[] {
     const rows = this.db.prepare(`SELECT t.data FROM records t

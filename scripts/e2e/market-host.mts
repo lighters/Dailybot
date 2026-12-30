@@ -33,6 +33,24 @@ const connectorFetch: ConnectorFetch = async (input, init) => {
       nextGiteeError = undefined;
       return Response.json({ message: 'synthetic-only' }, { status });
     }
+    if (path === '/repos/acme/public' && !url.search && init?.credentials === 'omit') {
+      return Response.json({ full_name: 'acme/public', private: false });
+    }
+    if (/^\/repos\/acme\/public\/contents\/(then|now)\.md$/u.test(path) && url.search === '?ref=main' && init?.credentials === 'omit') {
+      const name = path.split('/').at(-1)!;
+      const action = name === 'then.md' ? '由小禾在周三前提交清单。' : '清单由小乔负责，截止改为周四。';
+      const body = '# 研发周会\n## 参会人\n测试名单勿附带\n## 会议结论\n' + action + '\n## 其他\n不应携带的草稿';
+      return Response.json({
+        name, type: 'file', path: name, size: Buffer.byteLength(body), html_url: 'https://gitee.com/acme/public/blob/main/' + name,
+        encoding: 'base64', content: Buffer.from(body).toString('base64'),
+      });
+    }
+    if (path === '/repos/acme/public/issues/I987' && !url.search && init?.credentials === 'omit') {
+      return Response.json({
+        number: 'I987', title: '校对公开教程', state: issueState, body: '小林周五前补充示例。',
+        repository: { full_name: 'acme/public', private: false }, html_url: 'https://gitee.com/acme/public/issues/I987',
+      });
+    }
     if (url.searchParams.get('access_token') !== 'test-market-access') return Response.json({}, { status: 401 });
     if (path === '/user') return Response.json({ login: 'demo', name: '阿青' });
     if (path === '/user/repos') {
@@ -74,12 +92,18 @@ function query(name: string, args: Record<string, string>, evidence: string, ans
   ]);
 }
 
+const guestReads: string[] = [];
 const app = await openApplication({ dataDir: dir, delayMs: 1, connectorFetch, testWecomCliRelease: fixture.release,
+  guestReader: async url => {
+    guestReads.push(url);
+    if (!url.endsWith('D'.repeat(27))) throw new Error('No guest access');
+    return { url, title: '访客指南', body: '更新范围见第二节。' };
+  },
   testProviders: [provider.provider] });
 const other = app.bots.create({ name: '核验助手', purpose: '测试切换对话与回执' }, 'market-other').bot;
 const server = await createHttpServer(app);
 server.get('/__e2e/state', () => ({
-  otherId: other.botId, downloads: fixture.requests.length, gitee, unexpected, models, docId: DOC_ID,
+  otherId: other.botId, downloads: fixture.requests.length, gitee, guestReads, unexpected, models, docId: DOC_ID,
   domains: [...feishu.hosts], requests: feishu.requests, sent: feishu.sent.length,
   wikiNode: WIKI_NODE_ID, wikiDoc: WIKI_DOC_ID, wikiAlias: WIKI_ALIAS_NODE_ID,
 }));
@@ -95,6 +119,17 @@ server.post<{ Params: { status: string } }>('/__e2e/gitee-next/:status', request
 });
 server.post<{ Params: { id: string } }>('/__e2e/next/:id', request => {
   switch (request.params.id) {
+    case 'then':
+    case 'now': {
+      const day = request.params.id === 'then' ? '周三' : '周四';
+      const person = request.params.id === 'then' ? '小禾' : '小乔';
+      provider.appendResponses([context => {
+        const input = JSON.stringify(context.messages);
+        const valid = input.includes(day) && !/测试名单勿附带|不应携带的草稿/u.test(input);
+        return fauxAssistantMessage(fauxText(valid ? '行动项：清单｜负责人：' + person + '｜期限：' + day : '合成资料范围有误'));
+      }]);
+      break;
+    }
     case 'gitee':
       query('gitee_list_issues', { repo: 'acme/widgets' }, '批量导出进度', '尚未关闭 #I987 · 批量导出进度。');
       break;

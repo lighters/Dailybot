@@ -118,10 +118,9 @@ export class PageService {
       !['chat', 'group', 'delegation'].includes(task.origin ?? 'chat')) throw new AppError(DENIED, 403);
   }
 
-  private authority(task: TaskRecord, instruction: string): ReturnType<typeof pageIntent> {
-    this.active(task);
-    if (!instructionBound(task.prompt, instruction)) throw new AppError('发布指令必须摘自当前用户消息', 403);
-    if (task.origin !== 'delegation') return pageIntent(task.prompt);
+  /** A delegated objective written by a model never supplies the user's permission to publish. */
+  private userRequest(task: TaskRecord): string {
+    if (task.origin !== 'delegation') return task.prompt;
     const parent = task.parentTaskId ? this.store.get<TaskRecord>('task', task.parentTaskId) : undefined;
     if (!parent || parent.parentTaskId || !taskDelegations(parent).some(item => item.childTaskId === task.taskId &&
       item.botId === task.botId) || parent.groupId !== task.groupId) throw new AppError(DENIED, 403);
@@ -129,16 +128,43 @@ export class PageService {
     if (parent.pageReference?.action === 'read' ||
       (parent.pageReference && parent.pageReference.id !== task.pageReference?.id)) throw new AppError(DENIED, 403);
     if (parent.origin === 'group') {
-      if (!parent.groupMentions?.includes(task.botId) || !instructionBound(parent.prompt, instruction) ||
-        !['create', 'revise'].includes(pageIntent(parent.prompt) ?? '')) throw new AppError(DENIED, 403);
-      return pageIntent(parent.prompt);
-    } else {
-      const selection = namedDelegation(parent);
-      const target = selection && !('question' in selection)
-        ? selection.targets.find(item => item.candidate.botId === task.botId) : undefined;
-      if (!target || !instructionBound(target.objective, instruction) ||
-        !['create', 'revise'].includes(pageIntent(target.objective) ?? '')) throw new AppError(DENIED, 403);
-      return pageIntent(target.objective);
+      if (!parent.groupMentions?.includes(task.botId)) throw new AppError(DENIED, 403);
+      return parent.prompt;
+    }
+    const selection = namedDelegation(parent);
+    const target = selection && !('question' in selection)
+      ? selection.targets.find(item => item.candidate.botId === task.botId) : undefined;
+    if (!target) throw new AppError(DENIED, 403);
+    return target.objective;
+  }
+
+  private matchesRequest(task: TaskRecord, request: string) {
+    if (task.pageReference?.action === 'read') return false;
+    return pageIntent(request) === (task.pageReference ? 'revise' : 'create');
+  }
+
+  private editionToRevise(task: TaskRecord) {
+    const reference = task.pageReference;
+    if (!reference) return;
+    const previous = this.read(reference.id).deliverable;
+    if (previous.botId !== task.botId || previous.groupId !== task.groupId || reference.botId !== task.botId ||
+      reference.groupId !== task.groupId || reference.rootId !== previous.rootId || reference.version !== previous.version ||
+      this.versions(previous).at(-1)?.id !== previous.id) {
+      throw new AppError('文档版本冲突，请打开最新版本后再修改', 409);
+    }
+    return previous;
+  }
+
+  /** Filter the tool before the first model call. The write still rechecks the task and the exact quoted instruction. */
+  canOfferPublication(task: TaskRecord): boolean {
+    try {
+      if (!this.matchesRequest(task, this.userRequest(task))) return false;
+      this.active(task);
+      this.editionToRevise(task);
+      return !this.store.get<Deliverable>('deliverable', deliverableId(task.taskId));
+    } catch (error) {
+      if (error instanceof AppError) return false;
+      throw error;
     }
   }
 
@@ -150,22 +176,15 @@ export class PageService {
     return this.store.once(`page:${taskId}`, JSON.stringify(input), () => {
       const task = this.store.get<TaskRecord>('task', taskId);
       if (!task) throw new AppError('任务不存在', 404);
-      const intent = this.authority(task, instruction);
-      const reference = task.pageReference;
-      if (reference?.action === 'read' || (reference ? intent !== 'revise' : intent !== 'create')) {
+      this.active(task);
+      if (!instructionBound(task.prompt, instruction)) throw new AppError('发布指令必须摘自当前用户消息', 403);
+      const request = this.userRequest(task);
+      if (!this.matchesRequest(task, request) || !instructionBound(request, instruction)) {
         throw new AppError(DENIED, 403);
       }
       const existing = this.store.get<Deliverable>('deliverable', deliverableId(taskId));
       if (existing) throw new AppError('这个任务已有成果，不能再次发布', 409);
-      let previous: Deliverable | undefined;
-      if (reference) {
-        previous = this.read(reference.id).deliverable;
-        const latest = this.versions(previous).at(-1);
-        if (previous.botId !== task.botId || previous.groupId !== task.groupId || reference.botId !== task.botId ||
-          reference.rootId !== previous.rootId || reference.version !== previous.version || latest?.id !== previous.id) {
-          throw new AppError('文档版本冲突，请打开最新版本后再修改', 409);
-        }
-      }
+      const previous = this.editionToRevise(task);
       const id = deliverableId(taskId);
       const deliverable: Deliverable = {
         id, taskId, botId: task.botId, title, createdAt: new Date().toISOString(),

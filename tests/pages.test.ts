@@ -36,6 +36,19 @@ function setup() {
   return { store, bots, bot, tasks, pages, deliverables, send, publish };
 }
 
+test('only offer a Page for the same explicit requests that can authorize its publication', () => {
+  const { pages, send, publish } = setup();
+  for (const prompt of ['帮我准备下周一的会议议程', '按技能出今天的晨报', '整理纪要', '不要写一份项目报告']) {
+    expect(pages.canOfferPublication(send(prompt, prompt))).toBe(false);
+  }
+  const direct = send('direct');
+  expect(pages.canOfferPublication(direct)).toBe(true);
+  expect(pages.canOfferPublication({ ...direct, questionId: 'pending' })).toBe(false);
+  expect(pages.canOfferPublication({ ...direct, cancellationPending: true })).toBe(false);
+  const { version } = publish(direct.taskId);
+  expect(version).toBe(1);
+});
+
 test('long ordinary replies remain candidates, explicit pages survive reply failure and replay', () => {
   const { tasks, pages, send, publish, deliverables, store } = setup();
   const ordinary = send('ordinary', '聊聊天');

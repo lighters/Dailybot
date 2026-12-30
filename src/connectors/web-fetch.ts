@@ -125,6 +125,8 @@ export function htmlToText(html: string): { title: string; text: string } {
 
   let body = html
     .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/gi, '')
+    .replace(/<title\b[^>]*>[\s\S]*?<\/title\s*>/gi, '')
     .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
     .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
     .replace(/<noscript[^>]*>[\s\S]*?<\/noscript>/gi, '');
@@ -270,6 +272,11 @@ export function cutPageText(raw: string): { text: string; truncated: boolean } {
   return raw.length > PAGE_TEXT_MAX ? { text: raw.slice(0, PAGE_TEXT_MAX), truncated: true } : { text: raw, truncated: false };
 }
 
+export function scriptShell(page: PublicPage): boolean {
+  return page.scripted === true && page.contentType.toLowerCase().includes('text/html')
+    && page.text.trim().length < RENDERED_TEXT_MIN;
+}
+
 /**
  * The address another reader (DeepSeek Fetch) may try when the direct read was refused or got a page that needs
  * scripts. It is the address the direct read ended on, so every hop to it already passed the private-address check.
@@ -278,10 +285,7 @@ export function cutPageText(raw: string): { text: string; truncated: boolean } {
  */
 export function fallbackAddress(page: PublicPage): string | undefined {
   const refused = REFUSED_STATUS.includes(page.status);
-  const needsScripts = page.status >= 200 && page.status < 300 && page.status !== 204
-    && page.scripted === true
-    && page.contentType.toLowerCase().includes('text/html')
-    && page.text.trim().length < RENDERED_TEXT_MIN;
+  const needsScripts = page.status >= 200 && page.status < 300 && page.status !== 204 && scriptShell(page);
   if (!refused && !needsScripts) return undefined;
   let parsed: URL;
   try {

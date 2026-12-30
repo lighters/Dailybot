@@ -71,7 +71,7 @@ PR #93审阅补修：非法网关配置拒绝启动，重装/接管继承原地�
 
 首个业务闭环保持为：**会议资料 → 会前准备 / 会后纪要 → 必要的专业助手协作 → 定时跟进 → 成果回传**。
 对标 [Grok Bot](https://x.ai/bot) 的持续委托体验，不追求功能数量或界面复刻。
-国内工作应用优先验证企业微信，飞书 / Lark 双域与 Gitee 已有隔离验证。微信仍是计划中的手机对话渠道。
+国内应用已经验证企微公开公告、飞书访客文档、Gitee 问题、合并请求和两期会议原文。企业内资料、群聊、租户间隔离与撤权仍需在对应授权下实测。微信仍是计划中的手机对话渠道。
 聊天是工作与回执的主上下文；目标、待处理和成果是同一后端事实的索引，不另建工作台。
 用户旅程、需求边界与验收见 [产品 PRD](docs/design/dailybot-prd.md)；本轮取舍见[协作记录](docs/plans/2026-11-03-roadmap-prd-review.md)。
 
@@ -172,7 +172,7 @@ ui-sdk依赖和通用/通知/更新设置控件已从混合工作区独立提取
 | 资料与可修改成果 | PDF / DOCX / 文本、资料检索、版本快照、本次附件、成果保存 / 改稿 / 导出已有；不支持扫描件 OCR，完整来源核验仍需业务验收 | [资料](docs/operations/issue5-documents-acceptance.md)、[成果](docs/operations/result-workspace-acceptance-20261020.md) |
 | 有界专业协作 | 最多 3 位按点名顺序交办，群聊、共享预算、取消和部分失败已有；两助手真实协作有证据，后续修复仍有真实复验欠账 | [协作](docs/operations/multi-delegation-acceptance.md)、[真实模型记录](docs/operations/real-acceptance-20261024.md) |
 | 持续工作与复用 | 计划、技能、记忆、目标与动态已有。目标可关联或新建计划，查看具体交付、比较两期并单独停止任务。真实连续采用和邮件触发仍待现场验收 | [每周交付](docs/research/2026-12-12-grok-bot-weekly-review.md)、[计划](docs/operations/routine-execution-acceptance.md)、[目标](docs/operations/2026-10-28-goals-pr-review.md) |
-| 工作资料连接 | GitHub 真实模型读写有验收。企微真实扫码与身份已验证（10-23），当时微盘读取被拒（851008），获批后的真实资料待复验。企微文档、飞书与 Lark 双域、Gitee 仅有本轮隔离证据。微信与消息渠道未接入 | [连接器](docs/operations/connector-plugins-acceptance.md)、[连接体验](docs/operations/2026-10-23-connector-onboarding-acceptance.md)、[本轮验证](scripts/e2e/README.md#国内应用与插件市场) |
+| 工作资料连接 | GitHub 有真实模型读写验收。企微 10-23 曾验证扫码与身份，当时微盘读取被拒（851008）。第二轮验证官方 CLI 安装出码、企微公开公告、飞书访客文档和 Gitee 公开资料。企业内部资料与 Lark 租户待验证 | [连接器](docs/operations/connector-plugins-acceptance.md)、[第二轮验证](docs/operations/2026-12-30-public-work-acceptance.md) |
 | 可信执行与跨端查看 | 持久预算、任务冻结、审批、恢复、Mac 客户端与局域网访问已有；无云端 24/7、完整公网实体手机与推送闭环 | [恢复](docs/operations/2026-11-02-persistent-recovery-acceptance.md)、[客户端](docs/operations/electron-shell-acceptance.md)、[设备](docs/operations/device-access.md) |
 
 验证基线（2026-11-13）：**302个测试文件/3364项测试**、类型检查与构建通过，明确清单50项E2E全部通过，见
