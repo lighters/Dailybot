@@ -125,6 +125,8 @@ export function htmlToText(html: string): { title: string; text: string } {
 
   let body = html
     .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/gi, '')
+    .replace(/<title\b[^>]*>[\s\S]*?<\/title\s*>/gi, '')
     .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
     .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
     .replace(/<noscript[^>]*>[\s\S]*?<\/noscript>/gi, '');

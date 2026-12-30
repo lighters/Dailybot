@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { articleLink, materialDraft, materialScope, materialSections, workMaterial } from '../src/contracts/work-material.js';
 import { workLink } from '../src/contracts/work-link.js';
+import { withoutFencedCode } from '../src/contracts/markdown-lines.js';
 
 const publicPage = 'https://work.weixin.qq.com/nl/index/updates';
 const article = 'https://www.feishu.cn/hc/zh-CN/articles/1234-查看版本';
@@ -52,6 +53,14 @@ it('recognizes only Gitee Markdown at a known ref and binds an exact section to 
   expect(materialScope(file.content)).toEqual({ scope: '公开章节', partial: false });
   expect(() => workMaterial(link, '纪要', record, 4)).toThrow();
   expect(materialSections({ ...record, truncated: true })).toEqual([]);
+  for (const prefix of ['- ', '1. ', '  * ', '23) ']) {
+    const indent = ' '.repeat(prefix.length);
+    const body = '## 结论\n' + prefix + '~~~text\n' + indent + '示例\n' + indent + '~~~\n\n## 名单\n不应附带';
+    expect(workMaterial(link, '纪要', { ...record, body }, 0).content).not.toContain('不应附带');
+    const masked = withoutFencedCode(body);
+    expect(masked).not.toContain('示例');
+    expect(masked.indexOf('## 名单')).toBe(body.indexOf('## 名单'));
+  }
   for (const heading of [' ## 名单', '  ## 名单', '   # 名单', '##\t名单', '名单\n---', '名单\n===']) {
     const example = { ...record, body: '  ## 结论\n发布已通过\n\n' + heading + '\n请排除名单' };
     const file = workMaterial(link, '纪要', example, 0);

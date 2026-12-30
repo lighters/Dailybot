@@ -91,6 +91,13 @@ describe('web-fetch connector and capability', () => {
     expect(isPublicAddress('::ffff:8.8.8.8', 6)).toBe(true);
   });
 
+  it('does not count a page title as evidence of a body', () => {
+    for (const html of ['<head><title>登录</title></head><body></body>', '<title>登录</title><script>load()</script>']) {
+      expect(htmlToText(html)).toEqual({ title: '登录', text: '' });
+    }
+    expect(htmlToText('<head><title>标题</title></head><body>事实</body>').text).toBe('事实');
+  });
+
   it('htmlToText extracts title, strips scripts/styles and decodes entities', () => {
     const html = `
       <!DOCTYPE html>
