@@ -10,6 +10,9 @@ import { FileCredentials } from '../models/credentials.js';
 import { AppError } from '../contracts/domain.js';
 import type { AnyConnectorPlugin } from '../connectors/framework/contract.js';
 import type { ConnectorFetch } from '../connectors/framework/http.js';
+import { readPublicMaterial } from '../connectors/public-material.js';
+import { desktopReader } from '../connectors/guest-reader.js';
+import type { GuestReader } from '../contracts/feishu-guest.js';
 import type { WecomCliRelease } from '../connectors/framework/wecom-install.js';
 import type { SocketConnect } from '../connectors/framework/imap.js';
 import { CONNECTOR_CREDENTIALS_FILE, CONNECTOR_STATE_DIR, ConnectorService } from '../connectors/framework/service.js';
@@ -80,6 +83,8 @@ export interface AppOptions {
   connectorPlugins?: readonly AnyConnectorPlugin[];
   /** Test-only replacement for the connectors' HTTP client. */
   connectorFetch?: ConnectorFetch;
+  /** Test-only replacement for the bundled Mac client's isolated public document reader. */
+  guestReader?: GuestReader;
   /** Test-only official-package replacement; the fixture also omits externally installed WeCom programs. */
   testWecomCliRelease?: WecomCliRelease;
   /** Test-only plain socket to a fake IMAP server in place of TLS. */
@@ -247,10 +252,23 @@ export async function openApplication(options: AppOptions) {
       return bots.finishArchive(id);
     };
     for (const bot of bots.list().filter(b => b.status === 'archiving')) await archiveBot(bot.botId);
+    const guestSession = new AbortController();
+    const reader = options.guestReader ?? desktopReader(guestSession.signal);
     return {
       dataDir: dir,
       store: product,
       connectors,
+      guestReaderAvailable: !!reader,
+      async previewPublicMaterial(botId: string, url: string, local: boolean) {
+        const check = () => {
+          if (bots.get(botId).status !== 'active') throw new AppError('请先恢复助手', 409);
+          if (!capabilities.get(botId).web) throw new AppError('这位助手未开启读取公开网页', 403);
+        };
+        check();
+        const preview = await readPublicMaterial(url, options.connectorFetch, options.pageFetch, local ? reader : undefined);
+        check();
+        return preview;
+      },
       externalActions,
       bots,
       tasks,
@@ -330,6 +348,7 @@ export async function openApplication(options: AppOptions) {
         };
       },
       async close() {
+        guestSession.abort();
         if (closed) return;
         closed = true;
         workspace.close();

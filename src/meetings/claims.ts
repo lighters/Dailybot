@@ -20,9 +20,9 @@ function claims(body: string) {
     if (/^(?:\x60{3}|~~~)/u.test(clean)) fenced = !fenced;
     if (fenced || clean.startsWith('>')) continue;
     if (result.length > MAX_CLAIMS) break;
-    if (/^决定[：:]/u.test(clean)) {
+    if (/^(?:决定|进展)[：:]/u.test(clean)) {
       const text = value(clean.slice(3));
-      if (text) result.push({ kind: 'decision', text });
+      if (text) result.push({ kind: clean.startsWith('决定') ? 'decision' : 'progress', text });
       continue;
     }
     if (!clean.includes('|')) table = false;
@@ -58,8 +58,13 @@ const date = /(?:[上下本]?周|星期)[一二三四五六日天]|\d{4}-\d{2}-\
 // linking words may remain. A second subject, example or unrecognized syntax stays pending.
 const syntax = /本周|本期|本次|上周|上期|上次|会议|决定|行动项?|仍|改由|负责|顺延至?|延至|延期至|提前至|改为|交付|在|于|前|完成|提交|截止(?:时间|日期|日)?|期限|最晚|为|是|到|至|[，,。；;：:|｜\s]/gu;
 
-function fieldsOf(sentence: string, claim: MeetingClaim) {
+function fieldsOf(original: string, claim: MeetingClaim) {
+  const sentence = original.replace(/^(?:[-+*]|\d+[.、)])\s+/u, '');
   if (unsure.test(sentence)) return;
+  if (claim.kind === 'progress') {
+    const progress = value(sentence.replace(/^(?:本周|本次)?进展[：:]\s*/u, ''));
+    return progress === claim.text && /已(?:经)?(?:完成|提交|上线|通过|交付|修复|发布|合并|调整|解决)/u.test(progress) ? {} : undefined;
+  }
   if (claim.kind === 'decision') {
     const decision = /^(?:本次|本周|本期|会议)?决定[：:]\s*(.+)$/u.exec(sentence);
     return decision && value(decision[1]) === claim.text ? {} : undefined;
@@ -67,6 +72,9 @@ function fieldsOf(sentence: string, claim: MeetingClaim) {
   const people = [...sentence.matchAll(owner)];
   const dates = [...sentence.matchAll(date)];
   if (people.length > 1 || dates.length > 1) return;
+  // In a list "检查编译结果 小周" confirms the literal action, not the person's role or a deadline.
+  if (original !== sentence && claim.owner && !people.length && !dates.length && /^\p{Script=Han}{2,4}$/u.test(claim.owner)
+    && value(sentence) === claim.text + ' ' + claim.owner) return {};
   const action = sentence.replace(owner, '').replace(date, '');
   if (!action.includes(claim.text) || action.replace(claim.text, '').replace(syntax, '')) return;
   const when = dates[0];

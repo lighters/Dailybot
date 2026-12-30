@@ -596,7 +596,7 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     const connectors = app.connectors.catalog(devices.local(request));
     const grants = Object.fromEntries(connectors.filter(entry => entry.install).map(entry =>
       [entry.id, app.connectors.grantView(id, entry.id)]));
-    return { connectors, grants };
+    return { connectors, grants, ...(app.guestReaderAvailable && devices.local(request) ? { guestReader: true } : {}) };
   });
   server.get('/api/search', async () => ({ ...(await searchState(app)), usage: searchUsage(app.store) }));
   server.put<{ Body: { dailyLimit: number } }>('/api/search/budget', {
@@ -1211,6 +1211,15 @@ export async function createHttpServer(app: Application, deviceOptions?: DeviceO
     } } },
     async request => ({ message: app.tasks.react(request.params.id, request.params.messageId, request.body.emoji) }),
   );
+  server.post<{ Params: { id: string }; Body: { url: string } }>('/api/bots/:id/public-material', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['url'],
+      properties: { url: { type: 'string', maxLength: RESOURCE_INPUT_CHARACTERS } },
+    } },
+  }, async (request, reply) => {
+    reply.header('cache-control', 'no-store');
+    return app.previewPublicMaterial(request.params.id, request.body.url, devices.local(request));
+  });
   server.get<{ Params: { id: string } }>('/api/bots/:id/attachments', async request =>
     ({ attachments: app.library.attachments(request.params.id) }));
   server.post<{ Params: { id: string }; Body: AttachmentInput }>('/api/bots/:id/attachments', {

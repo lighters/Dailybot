@@ -107,6 +107,28 @@ it('supports explicit transfers without assuming unspecified dates', () => {
   expect(rows[0].match).toEqual({ text: true, owner: true, due: false });
 });
 
+it('keeps progress separate from decisions and does not promote a trailing name to a confirmed assignee', () => {
+  const reply = '进展：已完成补丁内容提交。\n决定：已完成补丁内容提交。\n行动项：检查编译结果｜负责人：小周｜期限：周五';
+  const original = '- 已完成补丁内容提交\n- 检查编译结果 小周';
+  const result = checkMeetingClaims(reply, [source(original)]);
+  expect(result.rows).toHaveLength(3);
+  expect(result.rows[0]).toMatchObject({ claim: { kind: 'progress' }, match: { text: true }, quotes: [{ line: 1 }] });
+  expect(result.rows[1].match).toEqual(pending);
+  expect(result.rows[2]).toMatchObject({ match: { text: true, due: false, owner: false }, quotes: [{ line: 2 }] });
+  for (const example of ['- 预计已完成补丁内容提交', '- 计划：已完成补丁内容提交', '- 已完成补丁内容提交，等待测试',
+    '尚未确认是否已完成补丁内容提交', '- **示例** 已完成补丁内容提交']) {
+    expect(checkMeetingClaims(reply, [source(example)]).rows[0].match.text).toBe(false);
+  }
+});
+
+it('matches a labelled list item without dropping the marker in the original or trusting a username', () => {
+  const text = '1. ' + quote;
+  const row = checkMeetingClaims(action, [source(text)]).rows[0];
+  expect(row.match).toEqual(matched);
+  expect(row.quotes[0].text).toBe(text);
+  expect(checkMeetingClaims(action, [source('- 清单 小禾与小乔')]).rows[0].match).toEqual(pending);
+});
+
 it('does not silently select the first of two conflicting labels supplied by the assistant', () => {
   const reply = action + '｜负责人：小乔｜截止日：周五';
   const { rows } = checkMeetingClaims(reply, [source(quote)]);

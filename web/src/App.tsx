@@ -22,6 +22,8 @@ import { marketChanged } from './market-changes';
 import { APP_SOURCE_CHANGED, sameAppSource, type AppSource } from '../../src/contracts/app-source';
 import { AppSourceChip, PriorAppSource } from './AppSourceChip';
 import { workLink, type WorkLink } from '../../src/contracts/work-link';
+import { articleLink } from '../../src/contracts/work-material';
+import { MaterialButton } from './WorkMaterial';
 import { WorkLinkHint } from './WorkLinkHint';
 import { connectRequest, type ServiceDomain } from './app-intent';
 import { issueInDraft } from './issue-watch';
@@ -1254,8 +1256,11 @@ export function App() {
     }
   }
   // A file given in the chat is for the next message only; 保存为资料 moves it into the Library afterwards.
-  async function addLibraryFile(file: File) {
-    if (!current || current.status !== 'active' || importing) return;
+  async function addLibraryFile(file: File, replacement?: { before: string; after: string }) {
+    if (!current || current.status !== 'active' || importing || (replacement && (sending || replacement.before !== draft))) {
+      if (replacement) throw new Error('草稿已变化，请重新核对。');
+      return;
+    }
     const id = current.botId;
     const visit = contextVisit.current.sequence;
     setImporting(true);
@@ -1270,11 +1275,13 @@ export function App() {
         // A file read can finish after a user edits or changes the source. Use the latest draft for this visit.
         const live = displayedDraft.current;
         if (live) {
-          const ready = withMaterial(live.text);
+          const ready = replacement && replacement.before === live.text && live.appSource === undefined
+            ? replacement.after : withMaterial(live.text);
           if (ready !== live.text) applyDraft(ready, live.noteIds, live.appSource);
         }
       }
     } catch (e) {
+      if (replacement) throw e;
       if (currentContextVisit(id, visit)) setError((e as Error).message);
       return;
     } finally {
@@ -2130,6 +2137,12 @@ export function App() {
   const marketDraft = target?.cleaned ?? draft;
   const draftLink = useMemo(() => appSource === undefined && !revision && !activePage && draft.includes('https://')
     ? workLink(draft) : undefined, [draft, appSource, revision, activePage]);
+  const materialLink = draftLink ?? (appSource === undefined && !revision && !activePage ? articleLink(draft) : undefined);
+  const materialButton = current?.status === 'active' && materialLink && (
+    <MaterialButton key={current.botId + ':' + materialLink.url + ':' + webEnabled} botId={current.botId}
+      disabled={sending || importing || attachments.length >= LIBRARY_CONTEXT_NOTES}
+      draft={draft} link={materialLink} web={webEnabled} onAttach={addLibraryFile}/>
+  );
   const connect = useMemo(() => appSource === undefined && !revision && !activePage ? connectRequest(draft) : undefined,
     [draft, appSource, revision, activePage]);
   const closeSettings = useCallback(() => {
@@ -2425,7 +2438,14 @@ export function App() {
             disabled={sending}
             onChoose={source => { setDelegationOpen(false); insertDraft(draft, source); }}
             onMarket={() => openMarket(draftLink.connectorId, { link: draftLink })}
-          />
+          >{materialButton}</WorkLinkHint>
+        ) : materialLink?.kind === 'article' && materialButton ? (
+          <div className="work-link-hint" role="group" aria-label="草稿中的工作链接">
+            <span className="app-mark" data-app={materialLink.connectorId} aria-hidden="true"/>
+            <span role="status">{{ wecom: '企业微信 · 官方公告', feishu: '飞书 · 使用帮助',
+              gitee: 'Gitee · Markdown 文件' }[materialLink.connectorId]}</span>
+            {materialButton}
+          </div>
         ) : shownSource === undefined && linkNeedsWeb(draft, webEnabled) && (
           <p className="composer-hint" role="status">
             这个助手还不能读取网页，消息里的链接不会被打开。

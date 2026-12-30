@@ -1,7 +1,7 @@
 import type { TaskRecord } from './domain.js';
 
 export interface MeetingClaim {
-  kind: 'action' | 'decision';
+  kind: 'action' | 'decision' | 'progress';
   text: string;
   owner?: string;
   due?: string;
@@ -17,6 +17,8 @@ export interface MeetingRow {
 
 export interface MeetingSource {
   service: string;
+  /** The file's own scope label, never an app read receipt. */
+  scope?: '手动摘录' | '访客摘录' | '公开快照' | '公开章节';
   title: string;
   readAt: string;
   revision?: number;

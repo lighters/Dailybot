@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { AppSource } from '../../src/contracts/app-source';
 import type { WorkLink } from '../../src/contracts/work-link';
 import { appName, connectorUsable, grantTitle, loadCatalog, type ConnectorCatalog } from './connector-catalog';
@@ -11,10 +11,11 @@ type Props = {
   disabled: boolean;
   onChoose: (source: AppSource) => void;
   onMarket: () => void;
+  children?: ReactNode;
 };
 
 /** The catalog is local. Nothing from the draft goes to the host until the user checks a link or sends a message. */
-export function WorkLinkHint({ botId, link, disabled, onChoose, onMarket }: Props) {
+export function WorkLinkHint({ botId, link, disabled, onChoose, onMarket, children }: Props) {
   const version = useMarketRevision('source');
   const [read, setRead] = useState<{ version: number; catalog?: ConnectorCatalog }>();
   useEffect(() => {
@@ -47,6 +48,7 @@ export function WorkLinkHint({ botId, link, disabled, onChoose, onMarket }: Prop
       <button type="button" disabled={disabled || loading} onClick={() => source ? onChoose(source) : onMarket()}>
         {loading ? '核对中…' : action}
       </button>
+      {children}
     </div>
   );
 }

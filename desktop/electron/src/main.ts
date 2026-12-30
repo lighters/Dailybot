@@ -38,6 +38,8 @@ import {
 } from './updates/recover';
 import { UPDATES_DIR, timestamp } from './updates/state';
 import { ShellWindows, shellUiDir } from './windows';
+import { READER_SWITCH } from '../../../src/contracts/feishu-guest';
+import { runPublicReader } from './public-reader';
 
 const LOG_DIR = 'Library/Logs/Dailybot';
 const PAYLOAD_RESOURCE = 'host';
@@ -449,7 +451,11 @@ function start(): void {
   beginStartup();
 }
 
-// Set before the lock: the single-instance lock file lives in userData.
-app.setPath('userData', clientProfileDir(home));
-if (app.requestSingleInstanceLock()) void app.whenReady().then(start);
-else app.quit();
+if (process.argv.includes(READER_SWITCH)) {
+  void runPublicReader();
+} else {
+  // Set before the lock: the single-instance lock file lives in userData.
+  app.setPath('userData', clientProfileDir(home));
+  if (app.requestSingleInstanceLock()) void app.whenReady().then(start);
+  else app.quit();
+}
