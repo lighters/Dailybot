@@ -2,6 +2,28 @@ import type { AgentEventStream, EntryRecord } from '@earendil-works/pi-durable';
 import type { TaskStep } from '../contracts/events.js';
 import { visibleReplyText } from './reply-text.js';
 import { toolLabel } from '../tools/registry.js';
+import { isRecord } from '../connectors/framework/contract.js';
+
+const SEARCH_NAMES = new Map([
+  ['tavily', 'Tavily'], ['brave', 'Brave'], ['deepseek', 'DeepSeek'], ['minimax', 'MiniMax'], ['zhipu', '智谱'], ['exa', 'Exa'],
+]);
+
+/** Only the host's result for this tool call. Neither the query nor a search hit is a verified page. */
+export function searchStepLabel(step: TaskStep, entry?: EntryRecord): string | undefined {
+  if (step.toolName !== 'web_search') return;
+  const result = entry?.model?.find(message => message.role === 'toolResult'
+    && message.toolCallId === step.toolCallId && message.toolName === step.toolName);
+  if (result?.role !== 'toolResult' || result.content[0]?.type !== 'text') return;
+  try {
+    const data: unknown = JSON.parse(result.content[0].text);
+    if (!isRecord(data)) return;
+    if (step.status === 'failed' && data.code === 'exa_rate_limit') return '联网搜索 · Exa 已限流';
+    const provider = typeof data.provider === 'string' && SEARCH_NAMES.get(data.provider);
+    if (provider && step.status === 'succeeded' && Array.isArray(data.hits)) {
+      return '联网搜索 · ' + provider + ' · ' + data.hits.length + ' 条候选';
+    }
+  } catch { /* Earlier results may not be structured. Keep the registered label. */ }
+}
 
 // Guarded tools answer a refusal as a normal result so the model reads the reason; the step still did not happen.
 function refusedAction(text: string): boolean {

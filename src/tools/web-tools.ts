@@ -2,6 +2,7 @@ import { Type } from '@earendil-works/pi-ai';
 import { defineTool, type ToolRegistration } from '@earendil-works/pi-durable';
 import { WEB_SEARCH_QUERY_MAX, type WebCapability } from '../capabilities/web.js';
 import { PAGE_URL_CHARACTERS } from '../connectors/web-fetch.js';
+import { AppError } from '../contracts/domain.js';
 import { runIdFor, type RunScopeApi } from '../runtime/run-scope.js';
 
 export function createWebTools(options: {
@@ -91,6 +92,7 @@ export function createWebTools(options: {
               type: 'text' as const,
               text: JSON.stringify({
                 error: err instanceof Error ? err.message : '搜索失败',
+                ...(err instanceof AppError && err.code === 'exa_rate_limit' ? { code: err.code } : {}),
               }),
             },
           ],

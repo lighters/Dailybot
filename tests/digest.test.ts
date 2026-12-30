@@ -65,10 +65,19 @@ test('a live run publishes its items as the task\'s digest, once', async () => {
     models: [{ id: 'm1', reasoning: false, contextWindow: 128_000, cost: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } }],
   });
   let toolResult = '';
+  let prompt = '';
+  let fields: string[] = [];
   const application = await open([handle.provider]);
   const bot = research(application);
   handle.appendResponses([
-    fauxAssistantMessage(fauxToolCall('publish_digest', { items: ITEMS }, { id: 'd1' }), { stopReason: 'toolUse' }),
+    async (context: Context) => {
+      const system = context.messages.filter(message => message.role === 'system');
+      const tools = system.flatMap(message => message.toolsAdded ?? []);
+      prompt = JSON.stringify(system.map(message => [message.content, message.sections]));
+      const schema = tools.find(tool => tool.name === 'publish_digest')?.parameters;
+      if (schema && 'properties' in schema && schema.properties) fields = Object.keys(schema.properties);
+      return fauxAssistantMessage(fauxToolCall('publish_digest', { items: ITEMS }, { id: 'd1' }), { stopReason: 'toolUse' });
+    },
     async (context: Context) => {
       const last = context.messages.at(-1);
       if (last?.role === 'toolResult') toolResult = last.content.map(part => (part.type === 'text' ? part.text : '')).join('');
@@ -79,6 +88,10 @@ test('a live run publishes its items as the task\'s digest, once', async () => {
   await application.waitForTask(task.taskId, WAIT_MS);
   expect(application.tasks.get(task.taskId).status).toBe('succeeded');
   expect(JSON.parse(toolResult)).toEqual({ published: 2 });
+  expect(fields).toEqual(['items']);
+  expect(prompt).toContain('publish_digest 只传 items');
+  expect(prompt).not.toContain('所有具备副作用的工具均需传入 instruction');
+  expect(prompt).toContain('逐字摘自本轮用户要求该动作的原文');
   expect(application.tasks.steps(task.taskId).map(step => step.label)).toEqual(['发布动态']);
   expect(application.tasks.get(task.taskId).digest).toEqual(UNREAD);
 });

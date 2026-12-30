@@ -118,10 +118,9 @@ export class PageService {
       !['chat', 'group', 'delegation'].includes(task.origin ?? 'chat')) throw new AppError(DENIED, 403);
   }
 
-  private authority(task: TaskRecord, instruction: string): ReturnType<typeof pageIntent> {
-    this.active(task);
-    if (!instructionBound(task.prompt, instruction)) throw new AppError('发布指令必须摘自当前用户消息', 403);
-    if (task.origin !== 'delegation') return pageIntent(task.prompt);
+  /** A delegated objective written by a model never supplies the user's permission to publish. */
+  private userRequest(task: TaskRecord): string {
+    if (task.origin !== 'delegation') return task.prompt;
     const parent = task.parentTaskId ? this.store.get<TaskRecord>('task', task.parentTaskId) : undefined;
     if (!parent || parent.parentTaskId || !taskDelegations(parent).some(item => item.childTaskId === task.taskId &&
       item.botId === task.botId) || parent.groupId !== task.groupId) throw new AppError(DENIED, 403);
@@ -129,16 +128,30 @@ export class PageService {
     if (parent.pageReference?.action === 'read' ||
       (parent.pageReference && parent.pageReference.id !== task.pageReference?.id)) throw new AppError(DENIED, 403);
     if (parent.origin === 'group') {
-      if (!parent.groupMentions?.includes(task.botId) || !instructionBound(parent.prompt, instruction) ||
-        !['create', 'revise'].includes(pageIntent(parent.prompt) ?? '')) throw new AppError(DENIED, 403);
-      return pageIntent(parent.prompt);
-    } else {
-      const selection = namedDelegation(parent);
-      const target = selection && !('question' in selection)
-        ? selection.targets.find(item => item.candidate.botId === task.botId) : undefined;
-      if (!target || !instructionBound(target.objective, instruction) ||
-        !['create', 'revise'].includes(pageIntent(target.objective) ?? '')) throw new AppError(DENIED, 403);
-      return pageIntent(target.objective);
+      if (!parent.groupMentions?.includes(task.botId)) throw new AppError(DENIED, 403);
+      return parent.prompt;
+    }
+    const selection = namedDelegation(parent);
+    const target = selection && !('question' in selection)
+      ? selection.targets.find(item => item.candidate.botId === task.botId) : undefined;
+    if (!target) throw new AppError(DENIED, 403);
+    return target.objective;
+  }
+
+  private matchesRequest(task: TaskRecord, request: string) {
+    if (task.pageReference?.action === 'read') return false;
+    return pageIntent(request) === (task.pageReference ? 'revise' : 'create');
+  }
+
+  /** Filter the tool before the first model call. The write still rechecks the task and the exact quoted instruction. */
+  canOfferPublication(task: TaskRecord): boolean {
+    try {
+      if (!this.matchesRequest(task, this.userRequest(task))) return false;
+      this.active(task);
+      return true;
+    } catch (error) {
+      if (error instanceof AppError) return false;
+      throw error;
     }
   }
 
@@ -150,9 +163,11 @@ export class PageService {
     return this.store.once(`page:${taskId}`, JSON.stringify(input), () => {
       const task = this.store.get<TaskRecord>('task', taskId);
       if (!task) throw new AppError('任务不存在', 404);
-      const intent = this.authority(task, instruction);
+      this.active(task);
+      if (!instructionBound(task.prompt, instruction)) throw new AppError('发布指令必须摘自当前用户消息', 403);
+      const request = this.userRequest(task);
       const reference = task.pageReference;
-      if (reference?.action === 'read' || (reference ? intent !== 'revise' : intent !== 'create')) {
+      if (!this.matchesRequest(task, request) || !instructionBound(request, instruction)) {
         throw new AppError(DENIED, 403);
       }
       const existing = this.store.get<Deliverable>('deliverable', deliverableId(taskId));

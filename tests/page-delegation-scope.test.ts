@@ -32,6 +32,15 @@ function delegatedPage() {
   return { parentBot, author, parent, child, page };
 }
 
+test('a subtask cannot turn an ordinary request for notes into a Page request', () => {
+  const lead = app.bots.list().find(bot => bot.isMain)!;
+  const author = app.bots.create({ name: '会议助手', purpose: '整理纪要' }, 'minute-taker').bot;
+  const parent = app.tasks.send(lead.botId, '让会议助手整理纪要', 'simple');
+  const child = app.handoffs.admit(parent.taskId, { botId: author.botId, objective: '整理纪要' });
+  expect(app.pages.canOfferPublication(child)).toBe(false);
+  expect(app.pages.canOfferPublication({ ...child, prompt: '写一份项目报告' })).toBe(false);
+});
+
 test('Faux runtime delegates document creation through Handoff and publishes the child Page', async () => {
   const parentBot = app.bots.list().find(bot => bot.isMain)!;
   const author = app.bots.create({ name: '作者', purpose: '撰写文档' }, 'runtime-author').bot;

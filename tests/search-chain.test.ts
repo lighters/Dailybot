@@ -223,6 +223,29 @@ describe('SearchChain', () => {
     expect(hosts()).toEqual(['api.minimaxi.com', 'mcp.exa.ai']);
   });
 
+  it.each(['http', 'mcp'] as const)('distinguishes an Exa %s rate limit through cooldown and recovery', async mode => {
+    const result = { _meta: { 'ai.exa/rateLimited': true }, isError: true, content: [{ type: 'text', text: KEY }] };
+    overrides['mcp.exa.ai'] = () => mode === 'http'
+      ? json({ error: KEY }, 429)
+      : new Response(`event: message\ndata: ${JSON.stringify({ result })}\n\n`);
+    const searcher = chain();
+    for (const query of ['first', 'again']) {
+      await expect(searcher.search(query, { limit: 5 })).rejects.toMatchObject({
+        statusCode: 429,
+        message: 'Exa 公共搜索已限流，请稍后再试。也可以在设置 → 联网搜索里连接其他搜索服务。',
+      });
+    }
+    expect(calls).toHaveLength(1);
+    expect(searcher.lastOutcome()).toMatchObject({ state: 'failed', provider: 'exa', reason: 'rate_limit' });
+    expect(JSON.stringify(searcher.lastOutcome())).not.toContain(KEY);
+    clock += 600_001;
+    delete overrides['mcp.exa.ai'];
+    expect(await searcher.search('retry', { limit: 5 })).toHaveLength(2);
+    expect(searcher.lastOutcome()).not.toHaveProperty('reason');
+    overrides['mcp.exa.ai'] = () => json({}, 503);
+    await expect(searcher.search('unavailable', { limit: 5 })).rejects.toMatchObject({ statusCode: 502 });
+  });
+
   it('with only Exa and Exa unreachable, the error says what to connect', async () => {
     overrides['mcp.exa.ai'] = () => {
       throw new TypeError('fetch failed');

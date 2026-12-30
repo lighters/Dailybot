@@ -270,8 +270,9 @@ export class WebCapability implements WebCapabilityPort {
       }
 
       let hits;
+      let provider: string | undefined;
       try {
-        hits = await this.searchProvider.search(query.trim(), { limit: 5, signal });
+        hits = await this.searchProvider.search(query.trim(), { limit: 5, signal, onProvider: id => { provider = id; } });
       } catch (error) {
         this.store.db
           .prepare('UPDATE capability_calls SET status = ? WHERE id = ?')
@@ -286,7 +287,7 @@ export class WebCapability implements WebCapabilityPort {
         .run('succeeded', callId);
 
       return {
-        value: { hits },
+        value: { hits, ...(provider ? { provider } : {}) },
         evidenceRefs: [],
       };
     }

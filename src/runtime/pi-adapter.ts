@@ -26,7 +26,7 @@ import { NO_CLOSING_MARK } from '../contracts/group-chat.js';
 import { APP_SOURCE_CHANGED } from '../contracts/app-source.js';
 import { RunIndex, RunResult } from './pi-docs.js';
 import { runIdFor } from './run-scope.js';
-import { projectSteps } from './step-projection.js';
+import { projectSteps, searchStepLabel } from './step-projection.js';
 import { AppReads } from './app-reads.js';
 import { RequestBudget, ROUTED_FAILURE_MESSAGES, ROUTER_PROVIDER_ID, payload } from './budget.js';
 import type { RuntimePort } from './port.js';
@@ -190,7 +190,8 @@ export class PiAdapter implements RuntimePort {
     private store: ProductStore,
     private searchAvailable: () => boolean,
     private toolSpecs: readonly ToolSpec[],
-    private appReads: AppReads
+    private appReads: AppReads,
+    private pages: PageService
   ) {}
   static async open(
     path: string,
@@ -792,7 +793,8 @@ export class PiAdapter implements RuntimePort {
       // Search can be connected while the host runs, so each run asks.
       () => Boolean(searchProvider) && searchProvider?.available?.() !== false,
       toolSpecs,
-      appReads
+      appReads,
+      pages
     );
   }
   private modelFor(task: TaskRecord) {
@@ -814,6 +816,7 @@ export class PiAdapter implements RuntimePort {
         this.toolSet.map(t => t.name),
         this.toolSpecs
       );
+      if (visible.has('publish_page') && !this.pages.canOfferPublication(task)) visible.delete('publish_page');
       const tools = this.toolSet.filter(t => visible.has(t.name));
       // The instructions describe exactly the tools the model was given.
       const allowedCreate = visible.has('create_bot');
@@ -862,7 +865,7 @@ export class PiAdapter implements RuntimePort {
       watcher,
       (step, entry) => {
         // Connector tools come from plugins, so the label is looked up in this host's own specs.
-        const label = this.toolSpecs.find(spec => spec.name === step.toolName)?.label ?? step.label;
+        const label = searchStepLabel(step, entry) ?? this.toolSpecs.find(spec => spec.name === step.toolName)?.label ?? step.label;
         const appRead = this.appReads.finish(step, entry);
         this.store.put('task-step', `${task.taskId}:${step.toolCallId}`, { ...step, label, ...(appRead ? { appRead } : {}) });
       },
