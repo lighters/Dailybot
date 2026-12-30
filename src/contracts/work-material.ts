@@ -1,4 +1,5 @@
 import { LIBRARY_NOTE_CHARACTERS } from './library-context.js';
+import { withoutFencedCode } from './markdown-lines.js';
 import { giteeRepoParts, GITEE_WEB, RESOURCE_INPUT_CHARACTERS, singleLink, workLink, type WorkLink } from './work-link.js';
 
 export type GiteeFile = { kind: 'article'; connectorId: 'gitee'; url: string; resource: string; path: string; ref: string };
@@ -82,22 +83,23 @@ export function materialSections(record: PublicMaterial) {
   if (record.truncated || giteeFile(record.url)?.url !== record.url) return [];
   const sections: { title: string; body: string }[] = [];
   const lines = record.body.split(/\r?\n/u);
+  const visible = withoutFencedCode(record.body).split(/\r?\n/u);
   let start = -1;
-  let fence = '';
+  let title = '';
   const finish = (end: number) => {
-    if (start !== -1) sections.push({ title: lines[start].slice(2).trim(), body: lines.slice(start, end).join('\n').trim() });
+    if (start !== -1) sections.push({ title, body: lines.slice(start, end).join('\n').trim() });
     start = -1;
   };
-  for (const [index, line] of lines.entries()) {
-    const marker = /^ {0,3}(\x60{3,}|~{3,})/u.exec(line)?.[1];
-    if (fence) {
-      if (marker?.startsWith(fence) && line.trim() === marker) fence = '';
-      continue;
-    }
-    if (marker) fence = marker;
-    if (/^#{1,2}[ \t]/u.test(line)) {
+  for (const [index, line] of visible.entries()) {
+    const heading = /^ {0,3}(#{1,2})(?:[ \t]+(.*))?$/u.exec(line);
+    if (heading) {
       finish(index);
-      if (/^##[ \t]+\S/u.test(line)) start = index;
+      title = heading[2]?.trim() ?? '';
+      if (heading[1] === '##' && title) start = index;
+    } else if (/^ {0,3}(?:=+|-+)[ \t]*$/u.test(line) && visible[index - 1]?.trim() && index - 1 !== start) {
+      finish(index - 1);
+      title = visible[index - 1].trim();
+      if (line.trimStart().startsWith('-')) start = index - 1;
     }
   }
   finish(lines.length);

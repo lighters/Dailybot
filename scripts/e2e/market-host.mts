@@ -38,7 +38,7 @@ const connectorFetch: ConnectorFetch = async (input, init) => {
     }
     if (/^\/repos\/acme\/public\/contents\/(then|now)\.md$/u.test(path) && url.search === '?ref=main' && init?.credentials === 'omit') {
       const name = path.split('/').at(-1)!;
-      const action = name === 'then.md' ? '由小禾在周三前提交清单。' : '清单顺延至周四，仍由小禾负责。';
+      const action = name === 'then.md' ? '由小禾在周三前提交清单。' : '清单由小乔负责，截止改为周四。';
       const body = '# 研发周会\n## 参会人\n测试名单勿附带\n## 会议结论\n' + action + '\n## 其他\n不应携带的草稿';
       return Response.json({
         name, type: 'file', path: name, size: Buffer.byteLength(body), html_url: 'https://gitee.com/acme/public/blob/main/' + name,
@@ -122,10 +122,11 @@ server.post<{ Params: { id: string } }>('/__e2e/next/:id', request => {
     case 'then':
     case 'now': {
       const day = request.params.id === 'then' ? '周三' : '周四';
+      const person = request.params.id === 'then' ? '小禾' : '小乔';
       provider.appendResponses([context => {
         const input = JSON.stringify(context.messages);
         const valid = input.includes(day) && !/测试名单勿附带|不应携带的草稿/u.test(input);
-        return fauxAssistantMessage(fauxText(valid ? '行动项：清单｜负责人：小禾｜期限：' + day : '合成资料范围有误'));
+        return fauxAssistantMessage(fauxText(valid ? '行动项：清单｜负责人：' + person + '｜期限：' + day : '合成资料范围有误'));
       }]);
       break;
     }

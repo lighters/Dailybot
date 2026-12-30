@@ -1256,7 +1256,7 @@ export function App() {
     }
   }
   // A file given in the chat is for the next message only; 保存为资料 moves it into the Library afterwards.
-  async function addLibraryFile(file: File, replacement?: { before: string; after: string }) {
+  async function addLibraryFile(file: File, replacement?: { before: string; after: string; requestId: string }) {
     if (!current || current.status !== 'active' || importing || (replacement && (sending || replacement.before !== draft))) {
       if (replacement) throw new Error('草稿已变化，请重新核对。');
       return;
@@ -1268,7 +1268,9 @@ export function App() {
     try {
       const parsed = await readLibraryFile(file);
       const body = 'kind' in parsed ? { fileName: parsed.fileName, bytes: parsed.bytes } : parsed;
-      const attached = await api<BotAttachment>(`/api/bots/${id}/attachments`, { requestId: newRequestId(), ...body });
+      const attached = await api<BotAttachment>(`/api/bots/${id}/attachments`, {
+        requestId: replacement?.requestId ?? newRequestId(), ...body,
+      });
       if (currentContextVisit(id, visit)) {
         invalidateContextReads();
         setAttachments(previous => previous.some(item => item.id === attached.id) ? previous : [...previous, attached]);
@@ -2140,7 +2142,7 @@ export function App() {
   const materialLink = draftLink ?? (appSource === undefined && !revision && !activePage ? articleLink(draft) : undefined);
   const materialButton = current?.status === 'active' && materialLink && (
     <MaterialButton key={current.botId + ':' + materialLink.url + ':' + webEnabled} botId={current.botId}
-      disabled={sending || importing || attachments.length >= LIBRARY_CONTEXT_NOTES}
+      disabled={sending || importing || attachments.length + (selectedNoteIds?.length ?? 0) >= LIBRARY_CONTEXT_NOTES}
       draft={draft} link={materialLink} web={webEnabled} onAttach={addLibraryFile}/>
   );
   const connect = useMemo(() => appSource === undefined && !revision && !activePage ? connectRequest(draft) : undefined,

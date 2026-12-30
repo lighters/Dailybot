@@ -108,13 +108,39 @@ async function compare(page) {
   }
   await button(last, '核对行动项和决定').click();
   const review = last.getByRole('region', { name: '会议原文核对' });
-  await review.getByText(/清单顺延至周四/u).waitFor();
+  await review.getByText(/截止改为周四/u).waitFor();
   assert(!(await review.innerText()).includes('由小禾在周三'));
   await review.getByLabel('选择之前的会议附件').selectOption({ index: 1 });
   await review.getByText(/由小禾在周三/u).waitFor();
+  assert.match(await review.innerText(), /周三 → 周四/u);
+  assert.match(await review.innerText(), /小禾 \/ 小乔（两期不同，待核）/u);
   assert.doesNotMatch(await review.innerText(), /测试名单勿附带|不应携带的草稿/u);
   await capture(page, 'compare');
 }
+async function retry(page) {
+  const path = '**/api/bots/' + main.botId + '/attachments';
+  const ids = [];
+  await page.route(path, async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    ids.push(route.request().postDataJSON().requestId);
+    if (ids.length > 1) return route.continue();
+    assert((await route.fetch()).ok());
+    await route.abort('failed');
+  });
+  await composer(page).fill('https://doc.weixin.qq.com/doc/w3_retry');
+  await button(hint(page), '附原文').click();
+  await dialog(page).getByLabel('原文摘录').fill('只应保存一次');
+  await button(dialog(page), '仅附到本次').click();
+  await dialog(page).getByRole('alert').waitFor();
+  await button(dialog(page), '仅附到本次').click();
+  await dialog(page).waitFor({ state: 'hidden' });
+  assert.equal(ids.length, 2);
+  assert.equal(ids[1], ids[0]);
+  const files = await attachments();
+  assert.equal(files.length, 1);
+  await button(page, '移除 ' + files[0].title).click();
+  await page.locator('.attachment-chips').waitFor({ state: 'hidden' });
+}
 await runBrowser([['gitee', 1280, 800, 'light', gitee]]);
 await runBrowser([['wecom', 375, 667, 'dark', excerpt], ['feishu', 390, 844, 'light', excerpt]], { touch: true });
-await runBrowser([['compare', 1280, 800, 'light', compare]]);
+await runBrowser([['compare', 1280, 800, 'light', compare], ['retry', 390, 844, 'light', retry]]);

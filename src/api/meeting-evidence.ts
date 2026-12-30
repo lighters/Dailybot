@@ -61,8 +61,7 @@ function attachmentComparison(app: Application, task: TaskRecord, compareTaskId?
   const choices: MeetingComparison['choices'] = [];
   let previous: MeetingReview | undefined;
   if (task.libraryContext?.some(note => note.attachment)) {
-    const recent = app.store.listWhere<TaskRecord>('task', { botId: task.botId, order: 'desc', limit: 30, topLevel: true });
-    for (const prior of recent.reverse()) {
+    for (const prior of app.store.earlierChatsWithFiles(task.botId, task.createdAt)) {
       if (prior.createdAt >= task.createdAt || prior.botId !== task.botId || prior.appSource || prior.origin !== 'chat'
         || prior.botSnapshot.ownerId !== task.botSnapshot.ownerId || !canCheckMeeting(prior)) continue;
       const files = prior.libraryContext?.filter(note => note.attachment);
@@ -72,6 +71,7 @@ function attachmentComparison(app: Application, task: TaskRecord, compareTaskId?
       const { title, revision, readAt } = material.source;
       choices.push({ taskId: prior.taskId, title, revision, readAt });
       if (prior.taskId === compareTaskId) previous = review(bodyFor(app, prior), [material]);
+      if (choices.length === 30) break;
     }
   }
   if (compareTaskId && !previous) throw new AppError('对照资料已不可用，请重新选择。', 409);

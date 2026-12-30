@@ -1,4 +1,5 @@
 import type { MeetingClaim, MeetingRow } from '../contracts/meeting-evidence.js';
+import { withoutFencedCode } from '../contracts/markdown-lines.js';
 
 const MAX_CLAIMS = 20;
 const MAX_QUOTES = 4;
@@ -13,12 +14,10 @@ function value(text = '') {
 // Parse the delivered text only. A model-supplied link, reference, quote or line number cannot grant a read.
 function claims(body: string) {
   const result: MeetingClaim[] = [];
-  let fenced = false;
   let table = false;
-  for (const line of body.split(/\r?\n/u)) {
+  for (const line of withoutFencedCode(body).split(/\r?\n/u)) {
     const clean = line.trim().replace(/\*\*/gu, '').replace(/^(?:[-+*]|\d+[.、)])\s*/u, '');
-    if (/^(?:\x60{3}|~~~)/u.test(clean)) fenced = !fenced;
-    if (fenced || clean.startsWith('>')) continue;
+    if (clean.startsWith('>')) continue;
     if (result.length > MAX_CLAIMS) break;
     if (/^(?:决定|进展)[：:]/u.test(clean)) {
       const text = value(clean.slice(3));
@@ -73,8 +72,10 @@ function fieldsOf(original: string, claim: MeetingClaim) {
   const dates = [...sentence.matchAll(date)];
   if (people.length > 1 || dates.length > 1) return;
   // In a list "检查编译结果 小周" confirms the literal action, not the person's role or a deadline.
-  if (original !== sentence && claim.owner && !people.length && !dates.length && /^\p{Script=Han}{2,4}$/u.test(claim.owner)
-    && value(sentence) === claim.text + ' ' + claim.owner) return {};
+  if (original !== sentence && !people.length && !dates.length && sentence.startsWith(claim.text + ' ')) {
+    const suffix = sentence.slice(claim.text.length).trim();
+    if (/^\p{Script=Han}{2,4}$/u.test(suffix) && !/[与及和等]|负责|完成|延迟|延期|变更|取消|暂停|失败|推迟/u.test(suffix)) return {};
+  }
   const action = sentence.replace(owner, '').replace(date, '');
   if (!action.includes(claim.text) || action.replace(claim.text, '').replace(syntax, '')) return;
   const when = dates[0];
@@ -129,6 +130,7 @@ function review(claim: MeetingClaim, sources: SourceText[]): MeetingRow {
 
 export function checkMeetingClaims(body: string, sources: SourceText[]) {
   const items = claims(body);
-  return { rows: items.slice(0, MAX_CLAIMS).map(item => review(item, sources)),
+  const literal = sources.map(source => ({ ...source, content: withoutFencedCode(source.content) }));
+  return { rows: items.slice(0, MAX_CLAIMS).map(item => review(item, literal)),
     ...(items.length > MAX_CLAIMS ? { omitted: true as const } : {}) };
 }

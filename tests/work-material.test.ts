@@ -52,6 +52,12 @@ it('recognizes only Gitee Markdown at a known ref and binds an exact section to 
   expect(materialScope(file.content)).toEqual({ scope: '公开章节', partial: false });
   expect(() => workMaterial(link, '纪要', record, 4)).toThrow();
   expect(materialSections({ ...record, truncated: true })).toEqual([]);
+  for (const heading of [' ## 名单', '  ## 名单', '   # 名单', '##\t名单', '名单\n---', '名单\n===']) {
+    const example = { ...record, body: '  ## 结论\n发布已通过\n\n' + heading + '\n请排除名单' };
+    const file = workMaterial(link, '纪要', example, 0);
+    expect(file.content).toContain('发布已通过');
+    expect(file.content).not.toContain('名单');
+  }
 });
 
 it('distinguishes an unverified excerpt from a captured public record without granting access', () => {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   canPreview, MATERIAL_NAME_LIMIT, MATERIAL_TEXT_LIMIT, materialDraft, materialSections, workMaterial,
@@ -9,6 +9,7 @@ import { api } from './api';
 import { loadCatalog } from './connector-catalog';
 import { guestDocument } from '../../src/contracts/feishu-guest';
 import { useModal } from './modal';
+import { intentRequestId, type RequestIntent } from './request-id';
 import { SettingsButton } from './SettingsButton';
 import { linkService } from './work-link-draft';
 
@@ -18,7 +19,7 @@ type Props = {
   disabled: boolean;
   web: boolean;
   draft: string;
-  onAttach: (file: File, replacement: { before: string; after: string }) => Promise<void>;
+  onAttach: (file: File, replacement: { before: string; after: string; requestId: string }) => Promise<void>;
 };
 
 function initialName(link: MaterialLink) {
@@ -61,6 +62,7 @@ function MaterialDialog({ botId, link, web, draft, disabled, onAttach, close }: 
   const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const intent = useRef<RequestIntent>(undefined);
   const titleId = useId();
   const modal = useModal(saving ? undefined : close);
   const [available, setAvailable] = useState(false);
@@ -104,7 +106,8 @@ function MaterialDialog({ botId, link, web, draft, disabled, onAttach, close }: 
       const { fileName, content } = workMaterial(link, name, record ?? excerpt, section);
       const after = materialDraft(draft, link, fileName.slice(0, -4));
       if (!after) throw new Error('草稿已变化，请重新核对。');
-      await onAttach(new File([content], fileName, { type: 'text/plain' }), { before: draft, after });
+      const requestId = intentRequestId(intent, JSON.stringify([fileName, content]));
+      await onAttach(new File([content], fileName, { type: 'text/plain' }), { before: draft, after, requestId });
       close();
     } catch (e) {
       setError((e as Error).message);

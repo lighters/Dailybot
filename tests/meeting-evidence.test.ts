@@ -223,6 +223,11 @@ it('compares just a chosen earlier meeting attachment in the same chat and reche
   const unrelated = await useAttachment('书单', quote, '书单', botId, '总结这份书单');
   const current = await useAttachment('这周', quote);
   const future = await useAttachment('下周', quote);
+  // Long follow-up conversations after the current meeting must not push a usable earlier record out of view.
+  for (let i = 0; i < 33; i++) {
+    const id = 'later-' + i;
+    app.store.put('task', id, { ...app.tasks.get(future.taskId), taskId: id, libraryContext: [], prompt: '打个招呼' });
+  }
   const initial = await review(current.taskId);
   expect(initial.choices).toMatchObject([{ title: '上周.txt', taskId: prior.taskId }]);
   expect(initial.previous).toBeUndefined();

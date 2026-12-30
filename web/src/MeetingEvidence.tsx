@@ -33,7 +33,11 @@ function Field({ row, prior, name }: { row: MeetingRow; prior?: MeetingRow; name
   const value = row.claim[name];
   const before = prior?.match[name] && prior.claim[name];
   const changed = !!before && row.match[name] && before !== value;
-  const explicitlyChanged = row.quotes.some(quote => (name === 'due' ? /顺延|提前|改为|延期|推迟/u : /改由|接替|改为/u).test(quote.text));
+  const transition = name === 'due' ? /(?:顺延|提前|延期|推迟|改为)(?:至|到)?\s*$/u : /(?:改由|改为|接替者为)\s*$/u;
+  const explicitlyChanged = changed && value && row.quotes.some(quote => {
+    const index = quote.text.lastIndexOf(value);
+    return index > 0 && transition.test(quote.text.slice(0, index));
+  });
   const conflict = changed && !explicitlyChanged;
   const pending = !row.match[name] || conflict;
   const display = changed ? before + (conflict ? ' / ' : ' → ') + value : value;
