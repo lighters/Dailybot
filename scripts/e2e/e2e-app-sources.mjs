@@ -131,6 +131,25 @@ async function keyboard(page) {
 
 async function touch(page) {
   const composer = page.locator('#chat-composer');
+  // The first list response selects the assistant and restores its draft. A user must never be able to type
+  // into the gap before that restoration, even if the host is slow.
+  await page.evaluate(() => localStorage.removeItem('dailybot.selected'));
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    const gate = new Promise(resolve => { window.releaseBots = resolve; });
+    window.fetch = async (input, options) => {
+      if (new URL(input.url ?? input, location.href).pathname === '/api/bots') await gate;
+      return original(input, options);
+    };
+  });
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await composer.waitFor();
+    assert(await composer.isDisabled(), 'An unassigned composer would lose its first keystrokes');
+  } finally {
+    await page.evaluate(() => window.releaseBots());
+  }
+  await page.locator('#chat-composer:enabled').waitFor();
   await composer.fill('保留正文');
   await page.locator('.composer-plus').click();
   await page.getByRole('menuitem', { name: /引用应用资料/ }).click();

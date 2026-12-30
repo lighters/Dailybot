@@ -2551,7 +2551,7 @@ export function App() {
               plusRef={composerPlus}
               isMain={Boolean(current?.isMain && shownSource === undefined)}
               open={plusOpen}
-              disabled={sending || importing}
+              disabled={sending || importing || !current}
               onToggle={() => { sources.dismiss(); setPlusOpen(!plusOpen); }}
               onClose={closePlus}
               onAddFile={() => libraryInput.current?.click()}
@@ -2577,7 +2577,7 @@ export function App() {
               sources.edit(e.currentTarget, e.nativeEvent);
             }}
             onClick={sources.dismiss}
-            disabled={sending}
+            disabled={sending || !current}
             onKeyDown={e => {
               if (sources.key(e)) return;
               // Enter while an input method is composing confirms the candidate, it must not send.
