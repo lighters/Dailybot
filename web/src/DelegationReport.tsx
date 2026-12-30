@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ListedDelegation } from '../../src/tasks/delegation-report';
+import { requestsWebSource, webSourceGap } from '../../src/contracts/delegation-web';
 import { api } from './api';
 import { MessageContent } from './MessageContent';
 import { TaskArtifactLink } from './TaskArtifacts';
@@ -14,10 +15,7 @@ export function shortReport(value: string) {
 /** A returned answer is distinct from opening a source. Only use the reading receipts for this child. */
 export function unverifiedWebRequest(child: ListedDelegation) {
   if (!child.report || child.report.sources.length || child.messageRecalledAt) return false;
-  return child.prompt.split(/[，。；！？,;!?\n]/u).some(part =>
-    !/(?:不必|不需要|无需|不用|不要|禁止|别|不附)/u.test(part)
-    && /(?:附上?|列出|给出|提供|注明|标明|核对|核实|查阅|引用|带上?)(?:可点击的?|对应的?|相关的?|原始的?|公开的?)?(?:网页|网站|官网|网络|原文)(?:链接|来源|出处|网址|地址)/u.test(part)
-  );
+  return requestsWebSource(child.prompt);
 }
 
 export function DelegationReport({ child, name }: { child: ListedDelegation; name: string }) {
@@ -36,7 +34,7 @@ export function DelegationReport({ child, name }: { child: ListedDelegation; nam
     else if (prior.truncated) gaps.push(prior.botName + '的回复有截断');
   }
   if (!brief?.trim()) gaps.push('没有收到文字回复');
-  if (unverifiedWebRequest(child)) gaps.push(child.capabilities?.web === false ? '交办时未开启网页读取' : '未找到可核对的网页读取记录');
+  if (unverifiedWebRequest(child)) gaps.push(webSourceGap(child.capabilities?.web));
   else if (!report?.sources.length && !notes.length) gaps.push('未找到可回看的读取记录');
 
   async function open() {

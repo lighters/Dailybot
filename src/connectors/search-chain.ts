@@ -172,17 +172,18 @@ export class SearchChain implements SearchProvider {
 
   async search(query: string, options: Parameters<SearchProvider['search']>[1]): Promise<SearchHit[]> {
     this.syncUser();
-    const revision = this.userRevision;
     const usable = await this.usable();
+    this.syncUser();
     // The user's own key problem (rejected or out of quota) is the one thing the user can fix, so it wins over the
     // generic message when nothing else answers either.
     let userProblem: AppError | undefined;
     for (const provider of usable) {
       if (this.coolingDown(provider)) continue;
+      const revision = this.deps.user.revision();
       const source = provider === 'user' ? this.deps.user.describe().current?.provider : provider;
       try {
         const hits = await this.run(provider, query, options);
-        this.record('ok', provider);
+        if (provider !== 'user' || this.deps.user.revision() === revision) this.record('ok', provider);
         // This request's provider, independent of searches running in other conversations.
         if (source) options.onProvider?.(source);
         return hits.slice(0, options.limit);

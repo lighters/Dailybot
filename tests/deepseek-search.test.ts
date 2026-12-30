@@ -214,7 +214,10 @@ test('a script-rendered shell falls back; a readable or plain short page never r
   await reopen();
 
   const noContent = await openWithDeepSeek(page({ status: 204, text: '', scripted: true }));
-  expect((await noContent.read()).value).toMatchObject({ title: '原页面' });
+  const blank = await noContent.read();
+  expect(blank.value).toMatchObject({ title: '原页面' });
+  expect(blank.evidenceRefs).toEqual([]);
+  expect(app!.store.fetchedPages(noContent.task.botId, noContent.task.taskId)).toEqual([]);
   expect(requests).toEqual([]);
   expect(todaySearches(app!.store)).toBe(0);
 });
@@ -300,7 +303,10 @@ test('no fallback at the daily limit, for a link with a password, or when DeepSe
 
   reply = url => (url === SEARCH_URL ? json(searchAnswer) : json({ error: { message: 'blocked', type: 'x', code: 'x' } }, 404));
   const failing = await openWithDeepSeek(page({ status: 403, text: 'Access denied', title: 'Denied' }));
-  expect((await failing.read()).value).toMatchObject({ title: 'Denied' });
+  const blocked = await failing.read();
+  expect(blocked.value).toMatchObject({ title: 'Denied' });
+  expect(blocked.evidenceRefs).toEqual([]);
+  expect(app!.store.fetchedPages(failing.task.botId, failing.task.taskId)).toEqual([]);
   expect(requests).toHaveLength(1);
   // A failed request is not billed, but like a failed search it still counts toward today's limit.
   expect(todaySearches(app!.store)).toBe(1);

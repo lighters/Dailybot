@@ -31,6 +31,7 @@ export function createWebTools(options: {
           runId,
           ctx.abortSignal
         );
+        if (!result.evidenceRefs.length) throw new AppError('网页未返回可用正文，不能作为已核实来源。', 502);
         return {
           content: [
             {

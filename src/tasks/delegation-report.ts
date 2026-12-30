@@ -1,4 +1,5 @@
 import { AppError, taskDelegations, type TaskRecord } from '../contracts/domain.js';
+import { requestsWebSource, webSourceGap } from '../contracts/delegation-web.js';
 import type { ProductStore } from '../storage/product-store.js';
 
 const INLINE_REPLY_MAX = 280;
@@ -45,6 +46,12 @@ function sources(store: ProductStore, accepted: Map<string, string>) {
     links.set(taskId, items);
   }
   return links;
+}
+
+/** Tell the summarizer there is a gap without disclosing a URL, search query or page text. */
+export function delegationGap(store: ProductStore, child: TaskRecord) {
+  if (child.status !== 'succeeded' || child.messageRecalledAt || !requestsWebSource(child.prompt)) return;
+  if (!sources(store, new Map([[child.taskId, child.botId]])).has(child.taskId)) return webSourceGap(child.capabilities?.web);
 }
 
 /** A chat update should not reload a specialist's long answer and all earlier assistants' input copies. */

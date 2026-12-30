@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { openApplication, type Application } from '../src/app/bootstrap.js';
 import { createHttpServer } from '../src/api/routes.js';
 import type { TaskRecord } from '../src/contracts/domain.js';
+import { delegationGap } from '../src/tasks/delegation-report.js';
 
 let app: Application;
 let dir: string;
@@ -97,4 +98,14 @@ test('stopping a specialist never accepts a late reply or cancels its parent or 
   app.tasks.finish(separate.taskId, 'succeeded', '独立回答');
   expect((await result(parent, child)).statusCode).toBe(404);
   expect((await server.inject('/api/bots/' + main + '/chat')).body).not.toContain('迟到回复');
+});
+test('the parent gets the same source gap without receiving URLs or relying on the reply', () => {
+  const { child } = setup('gap');
+  const current: TaskRecord = { ...child, status: 'succeeded', prompt: '请分别附网页来源', response: '已核对 https://example.org' };
+  const link = (url: string) => app.store.put('web-evidence', 'proof', { botId: child.botId, taskId: child.taskId, finalUrl: url });
+  expect(delegationGap(app.store, current)).toContain('网页');
+  link('https://example.org/?access_token=synthetic');
+  expect(delegationGap(app.store, current)).toContain('网页');
+  link('https://example.org/article');
+  expect(delegationGap(app.store, current)).toBeUndefined();
 });

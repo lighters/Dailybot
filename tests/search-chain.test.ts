@@ -146,6 +146,29 @@ describe('SearchChain', () => {
     expect(searcher.lastOutcome()).toMatchObject({ state: 'ok', provider: 'exa' });
   });
 
+  it('retains the new cooldown and per-request provider when an old key succeeds late', async () => {
+    const user = new WebSearchService(join(dir, 'search-credentials.json'), fetcher);
+    await user.connect('tavily', 'first-fixture');
+    let finish!: () => void;
+    overrides['api.tavily.com'] = () => new Promise(resolve => {
+      finish = () => resolve(ROUTES['api.tavily.com']());
+    });
+    const searcher = chain(user);
+    const source = vi.fn();
+    const pending = searcher.search('first', { limit: 5, onProvider: source });
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    delete overrides['api.tavily.com'];
+    await user.connect('tavily', 'second-fixture');
+    overrides['api.tavily.com'] = () => json({}, 401);
+    await searcher.search('second', { limit: 5 });
+    expect(searcher.failing()).toContain('user');
+    finish();
+    expect((await pending)[0].title).toBe('Tavily hit');
+    expect(source).toHaveBeenCalledWith('tavily');
+    expect(searcher.failing()).toContain('user');
+    expect(searcher.lastOutcome()).toMatchObject({ state: 'ok', provider: 'exa' });
+  });
+
   it("when everything fails, the user's key problem is the error so the user knows what to fix", async () => {
     const user = new WebSearchService(join(dir, 'search-credentials.json'), fetcher);
     await user.connect('tavily', 'tv-key');
